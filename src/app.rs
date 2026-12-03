@@ -5,10 +5,13 @@ use std::time::Duration;
 use leptos::{html, prelude::*};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Element, Event, HtmlIFrameElement, HtmlInputElement, HtmlTextAreaElement, Node};
+use web_sys::{
+    Document, Element, Event, HtmlElement, HtmlInputElement, HtmlTextAreaElement, KeyboardEvent,
+    MouseEvent, Node,
+};
 
 use crate::{
-    highlight, render, source, storage, style, sync, theme,
+    highlight, link_controls, render, source, storage, style, sync, theme, toc,
     toolbar::{Group, Item, Toolbar},
     wysiwyg,
 };
@@ -51,6 +54,7 @@ fn icon_for(label: &str) -> &'static str {
 /// Re-rendering on every keystroke is wasteful; this is short enough to feel live.
 const RENDER_DEBOUNCE: Duration = Duration::from_millis(150);
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+const PREVIEW_URL: &str = "about:srcdoc";
 
 /// The preview iframe is built once and then mutated in place. Re-assigning
 /// `srcdoc` would reload it and throw away the scroll position on every render.
@@ -108,10 +112,10 @@ body{margin:0;padding:1.25rem 1.5rem;min-height:100%;box-sizing:border-box;curso
  * being an editing host, so it gets none of the ring a browser draws around
  * one of those by itself.
  */
-[data-edit-line]{border-radius:3px}
-[data-edit-line]:hover{background:color-mix(in srgb,var(--ade-preview-accent,#7fb4ff) 8%,transparent)}
-[data-edit-line]:focus{outline:2px solid color-mix(in srgb,var(--ade-preview-accent,#7fb4ff) 55%,transparent);outline-offset:4px}
-[data-edit-line]:focus-visible{outline:2px solid color-mix(in srgb,var(--ade-preview-accent,#7fb4ff) 55%,transparent);outline-offset:4px}
+:is([data-edit-line],[data-edit-toc-title]){border-radius:3px}
+:is([data-edit-line],[data-edit-toc-title]):hover{background:color-mix(in srgb,var(--ade-preview-accent,#7fb4ff) 8%,transparent)}
+:is([data-edit-line],[data-edit-toc-title]):focus{outline:2px solid color-mix(in srgb,var(--ade-preview-accent,#7fb4ff) 55%,transparent);outline-offset:4px}
+:is([data-edit-line],[data-edit-toc-title]):focus-visible{outline:2px solid color-mix(in srgb,var(--ade-preview-accent,#7fb4ff) 55%,transparent);outline-offset:4px}
 /*
  * Admonition icons. The renderer only emits Font Awesome glyphs when the
  * document may enable `icons`, which safe mode forbids, and a webfont would
@@ -204,10 +208,15 @@ pub fn App(
     let settled = RwSignal::new(source.get_untracked());
     let warnings = RwSignal::new(Vec::<render::Warning>::new());
     let preview_ready = RwSignal::new(false);
+    let toc_title = StoredValue::new(None::<toc::Title>);
+    let link_actions = RwSignal::new(Vec::<link_controls::Control>::new());
+    let preview_source = StoredValue::new(String::new());
 
     let textarea = NodeRef::<html::Textarea>::new();
     let overlay = NodeRef::<html::Pre>::new();
     let frame = NodeRef::<html::Iframe>::new();
+    let link_destination = NodeRef::<html::Input>::new();
+    let link_picker = NodeRef::<html::Select>::new();
     follow_color_scheme(frame);
 
     // The image panel, and anything it has to say back.
@@ -224,6 +233,11 @@ pub fn App(
     let link_panel = RwSignal::new(false);
     let link_url = RwSignal::new(String::new());
     let link_text = RwSignal::new(String::new());
+    let link_initial_text = StoredValue::new(String::new());
+    let link_action = RwSignal::new(None::<link_controls::Action>);
+    let editable_links = RwSignal::new(Vec::<link_controls::Control>::new());
+    let chosen_link = RwSignal::new(None::<usize>);
+    let link_source_at_open = StoredValue::new(String::new());
     // The selection the link will be written over, kept alive while the panel
     // is filled in.
     let link_range = StoredValue::new(None::<web_sys::Range>);
@@ -304,17 +318,29 @@ pub fn App(
     // the caret across a re-render.
     let rerender = move |focus_line: Option<usize>| {
         let src = source.get_untracked();
-        let (html, warns) = render::render(&src);
+        let rich = mode.get_untracked() == Mode::Rich;
+        let preview = render::render(&src, rich);
 
         // Cheap, and it picks up a theme the page changed since.
         carry_theme(frame);
 
         if let Some(content) = preview_content(frame) {
-            content.set_inner_html(&html);
+            content.set_inner_html(&preview.html);
 
-            if mode.get_untracked() == Mode::Rich {
-                wysiwyg::mark_editable(&content, &src);
+            if rich {
+                wysiwyg::mark_editable(&content, &src, &preview.paragraphs);
             }
+            if preview.toc_title.is_some() {
+                mark_toc_title(&content);
+            }
+            let actions = if rich {
+                link_controls::mark(&content, &preview.toc_entries, &preview.links)
+            } else {
+                Vec::new()
+            };
+            toc_title.set_value(preview.toc_title);
+            link_actions.set(actions);
+            preview_source.set_value(src);
 
             if let Some(line) = focus_line {
                 focus_block(frame, &content, line);
@@ -332,7 +358,7 @@ pub fn App(
             }
         }
 
-        warnings.set(warns);
+        warnings.set(preview.warnings);
     };
 
     // Undo and redo move a step between the two stacks, leaving `settled` in
@@ -378,6 +404,13 @@ pub fn App(
 
     // The selection is taken now: filling in the panel moves focus out of the
     // document, and with it any idea of what was selected.
+    let show_link_panel = move || {
+        link_source_at_open.set_value(source.get_untracked());
+        image_panel.set(false);
+        notice.set(None);
+        link_panel.set(true);
+    };
+
     let open_link_panel = move || {
         let Some(document) = preview_document(frame) else {
             return;
@@ -386,32 +419,139 @@ pub fn App(
             return;
         };
 
+        link_action.set(None);
+        editable_links.set(Vec::new());
+        chosen_link.set(None);
         link_selected.set(!selected.is_empty());
         link_range.set_value(Some(range));
         link_text.set(selected);
         link_url.set(String::new());
-        image_panel.set(false);
-        notice.set(None);
-        link_panel.set(true);
+        show_link_panel();
     };
 
-    let add_link = move || {
+    let open_section_panel = move || {
+        editable_links.set(Vec::new());
+        chosen_link.set(None);
+        link_url.set(String::new());
+        link_text.set(String::new());
+        link_action.set(Some(link_controls::Action::AddSection));
+        link_range.set_value(None);
+        show_link_panel();
+    };
+
+    let choose_link = move |index: Option<usize>| {
+        chosen_link.set(index);
+        let control = index
+            .and_then(|index| editable_links.with_untracked(|links| links.get(index).cloned()));
+        if let Some(control) = control {
+            link_url.set(control.action.target());
+            link_initial_text.set_value(control.label.clone());
+            link_text.set(control.label);
+            link_action.set(Some(control.action));
+        } else {
+            link_url.set(String::new());
+            link_text.set(String::new());
+            link_action.set(None);
+        }
+    };
+
+    let open_existing_links = move || {
+        let mut selected =
+            preview_document(frame).and_then(|document| link_controls::selected(&document));
+        if !source.with_untracked(|src| preview_source.with_value(|shown| shown == src)) {
+            // The held preview may be behind the source while the writer types.
+            // Carry forward the selection only when the link is unambiguous.
+            let previous = selected.and_then(|index| {
+                link_actions.with_untracked(|links| {
+                    let action = &links.get(index)?.action;
+                    action.unique_match(links).map(|_| action.clone())
+                })
+            });
+            rerender(None);
+            selected = previous
+                .and_then(|action| link_actions.with_untracked(|links| action.unique_match(links)));
+        }
+        let links = link_actions.get_untracked();
+        if links.is_empty() {
+            notice.set(Some(
+                "There are no editable links in this document.".to_string(),
+            ));
+            return;
+        }
+        editable_links.set(links);
+        choose_link(selected);
+        link_range.set_value(None);
+        show_link_panel();
+    };
+
+    let close_link_panel = move || {
+        link_panel.set(false);
+        link_action.set(None);
+        editable_links.set(Vec::new());
+        chosen_link.set(None);
+        link_range.set_value(None);
+        link_source_at_open.set_value(String::new());
+        notice.set(None);
+    };
+
+    let save_link = move || {
+        if !source.with_untracked(|src| link_source_at_open.with_value(|original| original == src))
+        {
+            notice.set(Some(
+                "The document changed. Close and reopen the link form.".to_string(),
+            ));
+            return;
+        }
+        let url = link_url.get_untracked();
+        let text = link_text.get_untracked();
+        if let Some(action) = link_action.get_untracked() {
+            let changed_label = link_initial_text.with_value(|label| *label != text);
+            let id = url.trim().strip_prefix('#').unwrap_or(url.trim());
+            let edited = source.with_untracked(|src| match &action {
+                link_controls::Action::EditInline(edit) => {
+                    edit.write(src, url.trim(), changed_label.then_some(text.as_str()))
+                }
+                link_controls::Action::EditSection(entry) => {
+                    let title = if changed_label {
+                        text.trim()
+                    } else {
+                        entry.title()
+                    };
+                    entry.write_link(src, title, id)
+                }
+                link_controls::Action::AddSection => toc::append_section(src, text.trim(), id),
+            });
+            let Some(edited) = edited else {
+                let message = match action {
+                    link_controls::Action::EditInline(_) => {
+                        "This link could not be updated. Check its address and text, or close and reopen the form."
+                    }
+                    link_controls::Action::EditSection(_) => {
+                        "Use a unique section address. An address that other links use cannot be changed here."
+                    }
+                    link_controls::Action::AddSection => {
+                        "This section could not be added. Check its title and address."
+                    }
+                };
+                notice.set(Some(message.to_string()));
+                return;
+            };
+            if source.with_untracked(|src| *src != edited) {
+                source.set(edited);
+                rerender(None);
+            }
+            close_link_panel();
+            return;
+        }
+
         let (Some(document), Some(range)) = (preview_document(frame), link_range.get_value())
         else {
             return;
         };
 
-        wysiwyg::insert_link(
-            &document,
-            source,
-            &range,
-            &link_url.get_untracked(),
-            &link_text.get_untracked(),
-            &rerender,
-        );
+        wysiwyg::insert_link(&document, source, &range, &url, &text, &rerender);
 
-        link_panel.set(false);
-        link_range.set_value(None);
+        close_link_panel();
     };
 
     let apply_title = move |add: bool| {
@@ -653,6 +793,18 @@ pub fn App(
         }
     });
 
+    Effect::new(move |_| {
+        if link_panel.get() {
+            if editable_links.with(Vec::is_empty) {
+                if let Some(input) = link_destination.get() {
+                    let _ = input.focus();
+                }
+            } else if let Some(picker) = link_picker.get() {
+                let _ = picker.focus();
+            }
+        }
+    });
+
     // Show in the document itself where a new block would land.
     Effect::new(move |_| {
         let target = image_panel.get().then(|| insert_after.get()).flatten();
@@ -666,7 +818,14 @@ pub fn App(
     Effect::new(move |_| {
         settled.track();
         mode.track();
-        if !preview_ready.get() || editing.get_untracked().is_some() {
+        if !preview_ready.get()
+            || editing.get_untracked().is_some()
+            || preview_document(frame)
+                .and_then(|document| document.active_element())
+                .is_some_and(|element| {
+                    element.has_attribute(wysiwyg::TOC_TITLE) || link_controls::has_focus(&element)
+                })
+        {
             return;
         }
 
@@ -700,7 +859,12 @@ pub fn App(
                     <button
                         class="button"
                         class:active=move || mode.get() == Mode::Source
-                        on:click=move |_| mode.set(Mode::Source)
+                        on:click=move |_| {
+                            if link_panel.get_untracked() {
+                                close_link_panel();
+                            }
+                            mode.set(Mode::Source);
+                        }
                     >
                         "Source"
                     </button>
@@ -739,10 +903,20 @@ pub fn App(
                                 !editing.get().is_some_and(|block| wysiwyg::takes_links(block.kind))
                             }
                             class:active=move || link_panel.get()
+                                && editable_links.with(Vec::is_empty) && link_action.get().is_none()
                             on:mousedown=|ev| ev.prevent_default()
                             on:click=move |_| open_link_panel()
                         >
                             "🔗"
+                        </button>
+                        <button
+                            class="button"
+                            disabled=move || link_actions.with(Vec::is_empty)
+                            class:active=move || link_panel.get() && !editable_links.with(Vec::is_empty)
+                            on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| open_existing_links()
+                        >
+                            "Edit link"
                         </button>
                     })}
                     {toolbar.shows(Item::Code).then(|| view! {
@@ -935,6 +1109,16 @@ pub fn App(
                             }
                         })
                         .collect_view())}
+                    {toolbar.shows(Item::Headings).then(|| view! {
+                        <button
+                            class="button"
+                            class:active=move || link_panel.get()
+                                && matches!(link_action.get(), Some(link_controls::Action::AddSection))
+                            on:click=move |_| open_section_panel()
+                        >
+                            "Add section"
+                        </button>
+                    })}
                 </div>
                 })}
             </Show>
@@ -997,7 +1181,7 @@ pub fn App(
                     on:click=move |_| {
                         notice.set(None);
                         let opening = !image_panel.get_untracked();
-                        link_panel.set(false);
+                        close_link_panel();
                         editing_image.set(None);
                         image_url.set(String::new());
                         image_alt.set(String::new());
@@ -1019,6 +1203,9 @@ pub fn App(
                         on:change=move |ev| {
                             let input: HtmlInputElement = event_target(&ev);
                             if let Some(file) = input.files().and_then(|f| f.get(0)) {
+                                if link_panel.get_untracked() {
+                                    close_link_panel();
+                                }
                                 storage::read_file(&file, move |text| source.set(text));
                             }
                         }
@@ -1251,20 +1438,56 @@ pub fn App(
         // The panels hang over the top of the panes, just below whatever
         // toolbars the page kept, however many rows those wrapped into.
         <div class="panes" class:rich=move || mode.get() == Mode::Rich>
-        <Show when=move || link_panel.get()>
-            <div class="panel">
-                <span class="chip">
-                    {move || match link_selected.get() {
-                        true => "Over the selection",
-                        false => "At the caret",
-                    }}
-                </span>
+        <Show when=move || mode.get() == Mode::Rich && link_panel.get()>
+            <form class="panel link-panel" on:submit=move |event| {
+                event.prevent_default();
+                save_link();
+            } on:keydown=move |event: KeyboardEvent| {
+                if event.key() == "Escape" && !event.is_composing() {
+                    event.prevent_default();
+                    close_link_panel();
+                }
+            }>
+                <Show when=move || editable_links.with(Vec::is_empty) fallback=move || view! {
+                    <label class="link-picker">
+                        "Link in document"
+                        <select node_ref=link_picker on:change=move |event| choose_link(event_target_value(&event).parse().ok())>
+                            <option value="" disabled=true selected=move || chosen_link.get().is_none()>"Choose a link"</option>
+                            {move || editable_links.with(|links| {
+                                let mut seen = std::collections::HashMap::new();
+                                links.iter().enumerate().map(|(index, link)| {
+                                    let name = format!("{} ({})", link.label, link.action.target());
+                                    let occurrence = seen.entry(name.clone()).or_insert(0);
+                                    *occurrence += 1;
+                                    let name = if *occurrence == 1 { name } else { format!("{name} ({occurrence})") };
+                                    view! {
+                                        <option value=index.to_string() selected=move || chosen_link.get() == Some(index)>{name}</option>
+                                    }
+                                }).collect_view()
+                            })}
+                        </select>
+                    </label>
+                }>
+                    <span class="chip">
+                        {move || match link_action.get() {
+                            Some(link_controls::Action::AddSection) => "New section at end of document",
+                            _ if link_selected.get() => "Over the selection",
+                            _ => "At the caret",
+                        }}
+                    </span>
+                </Show>
 
                 <label>
                     "Link to"
                     <input
+                        node_ref=link_destination
                         type="text"
-                        placeholder="https://example.com or guide.html"
+                        placeholder=move || match link_action.get() {
+                            Some(link_controls::Action::EditSection(_)) => "#section-id",
+                            Some(link_controls::Action::AddSection) => "Automatic section address",
+                            _ => "https://example.com or guide.html",
+                        }
+                        disabled=move || !editable_links.with(Vec::is_empty) && chosen_link.get().is_none()
                         prop:value=link_url
                         on:input=move |ev| link_url.set(event_target_value(&ev))
                     />
@@ -1274,6 +1497,7 @@ pub fn App(
                     <input
                         type="text"
                         placeholder="What the link says"
+                        disabled=move || !editable_links.with(Vec::is_empty) && chosen_link.get().is_none()
                         prop:value=link_text
                         on:input=move |ev| link_text.set(event_target_value(&ev))
                     />
@@ -1281,17 +1505,28 @@ pub fn App(
 
                 <button
                     class="button"
-                    disabled=move || link_url.get().trim().is_empty()
-                    on:click=move |_| add_link()
+                    type="submit"
+                    disabled=move || match link_action.get() {
+                        Some(link_controls::Action::AddSection) => link_text.get().trim().is_empty(),
+                        Some(link_controls::Action::EditSection(_)) => {
+                            link_text.get().trim().is_empty() || link_url.get().trim().is_empty()
+                        }
+                        _ => link_url.get().trim().is_empty(),
+                    }
                 >
-                    "Insert link"
+                    {move || match link_action.get() {
+                        Some(link_controls::Action::AddSection) => "Add section",
+                        Some(_) => "Save link",
+                        None if !editable_links.with(Vec::is_empty) => "Save link",
+                        None => "Insert link",
+                    }}
                 </button>
 
                 <div class="spacer"></div>
-                <button class="button" on:click=move |_| link_panel.set(false)>
+                <button class="button" type="button" on:click=move |_| close_link_panel()>
                     "Close"
                 </button>
-            </div>
+            </form>
         </Show>
 
         <Show when=move || image_panel.get()>
@@ -1396,11 +1631,11 @@ pub fn App(
                     node_ref=frame
                     srcdoc=preview_shell(base.as_deref())
                     on:load=move |_| {
-                        attach_click_to_locate(frame, textarea, source, mode);
-
-                        if let (Some(document), Some(content)) =
-                            (preview_document(frame), preview_content(frame))
+                        if let Some(document) = preview_document(frame)
+                            && let Some(content) = document.get_element_by_id("content")
                         {
+                            attach_preview_clicks(&document, textarea, source, mode);
+                            attach_toc_title(&document, source, toc_title);
                             if let Err(error) =
                                 style::adopt(&document, &preview_style(), PREVIEW_STYLE_ID)
                             {
@@ -1577,15 +1812,17 @@ fn follow_color_scheme(frame: NodeRef<html::Iframe>) {
     });
 }
 
-/// The document inside the preview iframe.
-fn preview_document(frame: NodeRef<html::Iframe>) -> Option<web_sys::Document> {
-    frame.get_untracked()?.content_document()
+/// The editor's shell inside the iframe. A followed link can load a separate
+/// document in the same frame, including a page with its own `#content`.
+fn preview_document(frame: NodeRef<html::Iframe>) -> Option<Document> {
+    let document = frame.get_untracked()?.content_document()?;
+    let url = document.url().ok()?;
+    (url.split('#').next() == Some(PREVIEW_URL)).then_some(document)
 }
 
 /// The `#content` div inside the preview iframe.
 fn preview_content(frame: NodeRef<html::Iframe>) -> Option<Element> {
-    let frame: HtmlIFrameElement = frame.get_untracked()?;
-    frame.content_document()?.get_element_by_id("content")
+    preview_document(frame)?.get_element_by_id("content")
 }
 
 /// Whether to sync even though the caret has not moved to a different line.
@@ -1619,7 +1856,7 @@ fn sync_cursor(
     }
     last_line.set_value(line);
 
-    if let Some(document) = frame.get_untracked().and_then(|f| f.content_document()) {
+    if let Some(document) = preview_document(frame) {
         sync::scroll_preview_to_line(&document, line);
     }
 }
@@ -1634,34 +1871,21 @@ fn editor_has_focus(textarea: NodeRef<html::Textarea>) -> bool {
         .is_some_and(|active| active.is_same_node(Some(&ta)))
 }
 
-/// Clicking a block in the preview puts the caret on the line that produced it.
-fn attach_click_to_locate(
-    frame: NodeRef<html::Iframe>,
+/// Follows local links in the preview and locates blocks in source mode.
+fn attach_preview_clicks(
+    document: &Document,
     textarea: NodeRef<html::Textarea>,
     source: RwSignal<String>,
     mode: RwSignal<Mode>,
 ) {
-    let Some(document) = frame.get_untracked().and_then(|f| f.content_document()) else {
-        return;
-    };
-
-    let on_click = Closure::<dyn FnMut(Event)>::new(move |ev: Event| {
-        // In rich-text mode a click is placing the caret for editing, not
-        // asking to jump to the source.
-        if mode.get_untracked() == Mode::Rich {
-            return;
-        }
-
-        // `dyn_into` would test `instanceof` against *this* realm's `Element`,
-        // and nodes from inside the iframe belong to the iframe's realm — the
-        // cast always fails. Check the node type instead and cast unchecked.
-        let Some(target) = ev.target().map(|t| t.unchecked_into::<Node>()) else {
+    let on_click = Closure::<dyn FnMut(MouseEvent)>::new(move |ev: MouseEvent| {
+        let Some(target) = preview_event_element(ev.as_ref()) else {
             return;
         };
-        if target.node_type() != Node::ELEMENT_NODE {
+        if follow_preview_fragment(&target, &ev).is_some() || mode.get_untracked() == Mode::Rich {
             return;
         }
-        let target: Element = target.unchecked_into();
+
         let Some(line) = sync::source_line_of_click(&target) else {
             return;
         };
@@ -1679,6 +1903,102 @@ fn attach_click_to_locate(
     let _ = document.add_event_listener_with_callback("click", on_click.as_ref().unchecked_ref());
     // Lives as long as the iframe, which lives as long as the app.
     on_click.forget();
+}
+
+fn preview_event_element(event: &Event) -> Option<Element> {
+    // The node belongs to the iframe's JavaScript realm.
+    let target: Node = event.target()?.unchecked_into();
+    (target.node_type() == Node::ELEMENT_NODE).then(|| target.unchecked_into())
+}
+
+fn mark_toc_title(content: &Element) -> Option<()> {
+    let title = content
+        .query_selector(":scope > #toc > #toctitle, :scope > #preamble > #toc > #toctitle")
+        .ok()??;
+    if title.child_element_count() != 0 {
+        return None;
+    }
+    title
+        .set_attribute(
+            wysiwyg::TOC_TITLE,
+            &title.text_content().unwrap_or_default(),
+        )
+        .ok()?;
+    title
+        .set_attribute("contenteditable", "plaintext-only")
+        .ok()?;
+    title.set_attribute("role", "textbox").ok()?;
+    title
+        .set_attribute("aria-label", "Table of contents title")
+        .ok()
+}
+
+fn attach_toc_title(
+    document: &Document,
+    source: RwSignal<String>,
+    plan: StoredValue<Option<toc::Title>>,
+) {
+    wysiwyg::listen(document, "focusout", move |event: Event| {
+        let Some(title) = preview_event_element(&event) else {
+            return;
+        };
+        let Some(original) = title.get_attribute(wysiwyg::TOC_TITLE) else {
+            return;
+        };
+        let text = title.text_content().unwrap_or_default();
+        if text == original {
+            return;
+        }
+        let edited =
+            plan.with_value(|plan| source.with_untracked(|src| plan.as_ref()?.write(src, &text)));
+        if let Some(edited) = edited {
+            let _ = title.set_attribute(wysiwyg::TOC_TITLE, &text);
+            plan.set_value(render::toc_title(&edited));
+            source.set(edited);
+        }
+    });
+    wysiwyg::listen(document, "keydown", move |event: KeyboardEvent| {
+        if event.key() == "Enter"
+            && !event.is_composing()
+            && let Some(title) = preview_event_element(event.as_ref())
+            && title.has_attribute(wysiwyg::TOC_TITLE)
+        {
+            event.prevent_default();
+            let _ = title.unchecked_ref::<HtmlElement>().blur();
+        }
+    });
+}
+
+/// A bare fragment resolves against the host page or the configured base URL.
+/// Navigate to the preview's actual URL so even clicking the current fragment
+/// scrolls to it. Keep the authored href available to the source serializer.
+fn follow_preview_fragment(target: &Element, ev: &MouseEvent) -> Option<()> {
+    if ev.default_prevented()
+        || ev.button() != 0
+        || ev.alt_key()
+        || ev.ctrl_key()
+        || ev.meta_key()
+        || ev.shift_key()
+    {
+        return None;
+    }
+    let link = target.closest("a[href]").ok()??;
+    let frame_target = link.get_attribute("target").unwrap_or_default();
+    if link.has_attribute("download")
+        || (!frame_target.is_empty() && !frame_target.eq_ignore_ascii_case("_self"))
+    {
+        return None;
+    }
+    let href = link.get_attribute("href")?;
+    let href = href.trim();
+    if !href.starts_with('#') {
+        return None;
+    }
+
+    let location = link.owner_document()?.default_view()?.location();
+    ev.prevent_default();
+    let _ = location.set_href(&format!("{PREVIEW_URL}{href}"));
+    Some(())
 }
 
 /// Approximates the scroll offset of a line.

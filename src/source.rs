@@ -568,6 +568,27 @@ pub fn heading_text(line: &str) -> &str {
     }
 }
 
+/// Each explicit hard break's spelling and the indentation of the next line.
+pub fn hard_break_markers(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.lines()
+        .zip(text.lines().skip(1).chain(std::iter::once("")))
+        .filter_map(|(line, next)| {
+            let marker = hard_break_start(line)?;
+            // A blank line spelled ` +` owns that space as part of its next
+            // marker, so the preceding break must not also restore it.
+            let continuation = &next[..hard_break_start(next).unwrap_or(next.len())];
+            let indent = continuation.len() - continuation.trim_start_matches([' ', '\t']).len();
+            Some((&line[marker..], &continuation[..indent]))
+        })
+}
+
+fn hard_break_start(line: &str) -> Option<usize> {
+    let before = line.trim_end_matches([' ', '\t']).strip_suffix(" +")?;
+    // The built-in empty attribute can put a break on a visually empty line.
+    // The final round-trip check verifies its expansion.
+    Some(before.strip_suffix("{empty}").unwrap_or(before).len())
+}
+
 /// Re-casts a block as a list of `marker`, or back into body text.
 ///
 /// The text may already be a list, in which case its markers are swapped while
@@ -581,14 +602,19 @@ pub fn as_list(text: &str, marker: Option<char>) -> String {
             return text.to_string();
         }
 
-        return text
-            .lines()
-            .map(|line| match list_marker(line) {
-                Some(found) => line.trim_start()[found.len()..].trim(),
-                None => line.trim(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        let mut paragraphs = String::new();
+        for (index, line) in text.lines().enumerate() {
+            let marker = list_marker(line);
+            if index > 0 {
+                paragraphs.push_str(if marker.is_some() { "\n\n" } else { "\n" });
+            }
+            let content = match marker {
+                Some(found) => line.trim_start()[found.len()..].trim_start(),
+                None => line,
+            };
+            paragraphs.push_str(content);
+        }
+        return paragraphs;
     };
 
     if !was_list {
@@ -602,9 +628,9 @@ pub fn as_list(text: &str, marker: Option<char>) -> String {
             Some(found) => format!(
                 "{} {}",
                 marker.to_string().repeat(found.len()),
-                line.trim_start()[found.len()..].trim()
+                line.trim_start()[found.len()..].trim_start()
             ),
-            None => line.trim().to_string(),
+            None => line.to_string(),
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -616,7 +642,11 @@ pub fn as_list(text: &str, marker: Option<char>) -> String {
 /// into spaces.
 pub fn as_block(text: &str, level: Option<usize>) -> String {
     match level {
-        Some(level) => format!("{} {}", "=".repeat(level), text.replace('\n', " ").trim()),
+        Some(level) => format!(
+            "{} {}",
+            "=".repeat(level),
+            text.replace('\n', " ").trim_start()
+        ),
         None => text.to_string(),
     }
 }
@@ -1043,6 +1073,32 @@ mod tests {
     #[test]
     fn turns_a_list_back_into_paragraphs() {
         assert_eq!(as_list("* one\n* two", None), "one\n\ntwo");
+    }
+
+    #[test]
+    fn keeps_an_items_hard_breaks_when_removing_list_markers() {
+        assert_eq!(
+            as_list("* One +\n +\nTwo\n* Three", None),
+            "One +\n +\nTwo\n\nThree"
+        );
+    }
+
+    #[test]
+    fn keeps_an_items_hard_breaks_when_changing_list_markers() {
+        assert_eq!(
+            as_list("* One +\n +\nTwo\n** Three", Some('.')),
+            ". One +\n +\nTwo\n.. Three"
+        );
+    }
+
+    #[test]
+    fn keeps_hard_break_padding_and_continuation_indent() {
+        let text = "One  + \t\n  Two\n{empty} +\n +\nThree\n+\nFour\t+\nFive+";
+
+        assert_eq!(
+            hard_break_markers(text).collect::<Vec<_>>(),
+            [(" + \t", "  "), ("{empty} +", ""), (" +", "")]
+        );
     }
 
     #[test]

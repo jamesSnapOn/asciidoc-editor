@@ -377,13 +377,25 @@ HTML goes into an iframe. Blocks in the iframe are made `contenteditable`; when
 one changes, its DOM is written back out as AsciiDoc and spliced over the lines
 it came from.
 
-A block is only made editable if writing its DOM back reproduces its source
-exactly. Anything that fails that check is left alone and can still be edited
-in source mode — better a block that refuses to be edited in place than one
-that quietly rewrites itself.
+The editor uses source matching to decide which blocks can accept visual text
+edits. The [compatibility audit](docs/asciidoc-compatibility.md) tracks which
+constructs render, accept edits, and preserve the original source around those
+edits.
 
 The block being edited is never re-rendered, or the caret would be lost; the
 line numbers of the blocks below it are shifted instead.
+
+### Editing links and contents
+
+In Rich text, choose **Edit link** in the toolbar and select a link from the
+document. The form fills its destination and text. Clicking a link in the
+document follows it. Editing a generated contents entry changes its section
+title or anchor. A title-only edit keeps the address, and addresses with
+detected incoming references are protected.
+
+**Add section** in the toolbar appends a top-level section. Leave the address
+blank to have AsciiDoc generate it. The document's existing contents settings
+determine whether and where the entry appears.
 
 ### What stays source-only
 

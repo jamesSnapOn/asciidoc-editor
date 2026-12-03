@@ -27,7 +27,7 @@ use wasm_bindgen::{JsCast, convert::FromWasmAbi, prelude::Closure};
 use web_sys::{Document, Element, Event, HtmlDocument, KeyboardEvent, Node, Range};
 
 use crate::{
-    inline, list,
+    inline, link_controls, list, prose,
     source::{self, LineRange},
     table,
 };
@@ -78,6 +78,7 @@ pub enum Kind {
 
 /// Start line of the source the block was rendered from.
 const LINE: &str = "data-edit-line";
+pub(crate) const TOC_TITLE: &str = "data-edit-toc-title";
 /// Last line of that source; absent for a block with no source yet.
 const END: &str = "data-edit-end";
 /// Heading level, or `0` for body text.
@@ -124,14 +125,26 @@ const FIXED: &str = "data-edit-fixed-columns";
 const REFUSED: &str = "This block can only be edited in source mode";
 
 /// Makes every safely editable block in the rendered document editable.
-pub fn mark_editable(content: &Element, src: &str) {
+pub fn mark_editable(content: &Element, src: &str, paragraphs: &prose::Paragraphs) {
     for block in select(content, "div.paragraph[data-source-line]") {
         let (Some(line), Ok(Some(paragraph))) = (line_of(&block), block.query_selector("p")) else {
             continue;
         };
 
         let range = source::paragraph_range(src, line);
-        offer(&paragraph, range, Kind::Body, &source::text_of(src, range));
+        let expected = source::text_of(src, range);
+        if !round_trips(&paragraph, &expected)
+            && let Some(candidate) = paragraphs
+                .get(&line)
+                .and_then(|plan| plan.annotate(&paragraph, &expected))
+                .or_else(|| prose::with_line_padding(&paragraph, &expected))
+            && (round_trips(&candidate, &expected) || restore_hard_breaks(&candidate, &expected))
+            && paragraph.replace_with_with_node_1(&candidate).is_ok()
+        {
+            make_editable(&candidate, range, Kind::Body);
+            continue;
+        }
+        offer(&paragraph, range, Kind::Body, &expected);
     }
 
     for level in 1..=6 {
@@ -140,6 +153,9 @@ pub fn mark_editable(content: &Element, src: &str) {
                 continue;
             };
 
+            // The renderer counts attached attributes and anchors as part
+            // of a section. Only the heading line is replaced on edit.
+            let line = source::paragraph_range(src, line).start;
             let title = source::text_of(src, LineRange::single(line));
             if source::heading_level(&title) == Some(level) {
                 offer(
@@ -266,7 +282,7 @@ pub fn mark_editable(content: &Element, src: &str) {
     }
 
     for table in select(content, "table[data-source-line]") {
-        let (Some(line), rendered) = (line_of(&table), table::cells_from_dom(&table)) else {
+        let Some(line) = line_of(&table) else {
             continue;
         };
 
@@ -279,9 +295,9 @@ pub fn mark_editable(content: &Element, src: &str) {
         let Some((written, shape)) = table::parse(&source::text_of(src, range)) else {
             continue;
         };
-        if rendered != written {
+        let Some(table) = table_for_editing(table, &written) else {
             continue;
-        }
+        };
 
         // A cell has no line of its own, so each carries the range of the rows
         // as a whole and writes all of them back.
@@ -410,16 +426,103 @@ pub fn mark_editable(content: &Element, src: &str) {
             source::heading_text(&source::text_of(src, range)),
         );
     }
+
+    // Links inside an editing host otherwise fall out of the browser's tab
+    // order. Focusing one gives Enter to navigation instead of text editing.
+    for anchor in select(
+        content,
+        r#"[contenteditable="true"] a[href]:not([tabindex])"#,
+    ) {
+        let _ = anchor.set_attribute("tabindex", "0");
+    }
 }
 
 /// Makes `element` editable if it survives the round trip, and says why not
 /// when it does not.
 fn offer(element: &Element, range: LineRange, kind: Kind, expected: &str) {
-    if round_trips(element, expected) {
+    let supports_breaks = matches!(kind, Kind::Heading(_) | Kind::Admonition(_))
+        || (kind == Kind::Body && (element.tag_name() == "P" || is_list(element)));
+    if round_trips(element, expected) || (supports_breaks && restore_hard_breaks(element, expected))
+    {
         make_editable(element, range, kind);
     } else {
         let _ = element.set_attribute("title", REFUSED);
     }
+}
+
+/// Recognizes explicit ` +` breaks when they account for every rendered break
+/// and the block still writes back exactly. Keep the original marker spelling
+/// and any continuation indent lost by the renderer with the rendered break.
+fn restore_hard_breaks(element: &Element, expected: &str) -> bool {
+    let markers: Vec<_> = source::hard_break_markers(expected).collect();
+    if markers.is_empty() {
+        return false;
+    }
+
+    let breaks = select(element, "br");
+    if breaks.len() != markers.len() {
+        return false;
+    }
+
+    let mut marked = Vec::new();
+    let mut formatting_newlines = Vec::new();
+    for (line_break, (marker, indent)) in breaks.into_iter().zip(markers) {
+        if line_break.has_attribute(inline::HARD_BREAK) {
+            continue;
+        }
+        let mut token = marker.to_string();
+        if let Some(next) = line_break.next_sibling()
+            && next.node_type() == Node::TEXT_NODE
+            && let Some(text) = next.node_value()
+            && let Some(rest) = text.strip_prefix('\n')
+        {
+            token.push('\n');
+            let visible = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+            if let Some(hidden) = indent.strip_suffix(&rest[..visible]) {
+                token.push_str(hidden);
+            }
+            next.set_node_value(Some(rest));
+            formatting_newlines.push((next, text));
+        }
+        let _ = line_break.set_attribute(inline::HARD_BREAK, &token);
+        marked.push(line_break);
+    }
+
+    if round_trips(element, expected) {
+        return true;
+    }
+
+    for line_break in marked {
+        let _ = line_break.remove_attribute(inline::HARD_BREAK);
+    }
+    for (node, text) in formatting_newlines {
+        node.set_node_value(Some(&text));
+    }
+    false
+}
+
+/// A terminal hard break still fits in a single-line table cell. Try to
+/// recover those markers on a detached table before altering the preview.
+fn table_for_editing(table: Element, expected: &[String]) -> Option<Element> {
+    let rendered = table::cells_from_dom(&table);
+    if rendered == expected {
+        return Some(table);
+    }
+    if rendered.len() != expected.len() {
+        return None;
+    }
+    table.query_selector("br").ok()??;
+
+    let candidate: Element = table.clone_node_with_deep(true).ok()?.unchecked_into();
+    let cells = table::rows_of(&candidate).flat_map(|row| table::cells_of(&row));
+    if !cells
+        .zip(rendered.iter().zip(expected))
+        .all(|(cell, (actual, source))| actual == source || restore_hard_breaks(&cell, source))
+    {
+        return None;
+    }
+    table.replace_with_with_node_1(&candidate).ok()?;
+    Some(candidate)
 }
 
 /// The line holding the document title.
@@ -431,7 +534,7 @@ fn title_line(src: &str) -> Option<usize> {
 
 /// Whether writing this element back out reproduces its source exactly.
 fn round_trips(element: &Element, expected: &str) -> bool {
-    serialize(element) == expected.trim_end()
+    serialize(element).trim_end() == expected.trim_end()
 }
 
 fn make_editable(element: &Element, range: LineRange, kind: Kind) {
@@ -478,9 +581,17 @@ fn serialize(element: &Element) -> String {
         return list::to_asciidoc(&items, marker);
     }
 
-    inline::to_asciidoc(&inline::from_node(element))
-        .trim()
-        .to_string()
+    inline::block_text(&inline::from_node(element))
+}
+
+/// Uses soft breaks for conversions that fold paragraph lines together.
+fn serialize_for_one_line(element: &Element) -> String {
+    if element.tag_name() == "P" {
+        return inline::to_asciidoc_with_soft_breaks(&inline::from_node(element))
+            .trim()
+            .to_string();
+    }
+    serialize(element)
 }
 
 /// The line of the block's title, whether the block *is* the title or merely
@@ -1026,21 +1137,7 @@ fn write_block(block: &Element, content: &Element, source: RwSignal<String>, wri
         }
         // The label is part of the source line but not of what is rendered,
         // and a title of its own occupies the line above.
-        Kind::Admonition(_) => {
-            let text = format!(
-                "{}{}",
-                block.get_attribute(LEAD).unwrap_or_default(),
-                written
-            );
-
-            match block_title_in(block) {
-                Some(title) => format!(
-                    "{}\n{text}",
-                    source::as_title(&title.text_content().unwrap_or_default())
-                ),
-                None => text,
-            }
-        }
+        Kind::Admonition(_) => admonition_source(block, written),
         _ => written.to_string(),
     };
 
@@ -1066,6 +1163,21 @@ fn write_block(block: &Element, content: &Element, source: RwSignal<String>, wri
     shift_lines_below(content, start, added + separator, removed);
 
     source.set(edited);
+}
+
+fn admonition_source(block: &Element, written: &str) -> String {
+    let text = format!(
+        "{}{}",
+        block.get_attribute(LEAD).unwrap_or_default(),
+        written
+    );
+    match block_title_in(block) {
+        Some(title) => format!(
+            "{}\n{text}",
+            source::as_title(&title.text_content().unwrap_or_default())
+        ),
+        None => text,
+    }
 }
 
 /// Adjusts the recorded line numbers of the blocks after `start`.
@@ -1140,8 +1252,28 @@ pub fn attach<R, T, F, E>(
         }
     };
 
+    let navigating_link = StoredValue::new_local(None::<Element>);
     let on_focus_in = move |ev: Event| {
-        editing.set(editable_target(&ev).and_then(|block| {
+        let block = editable_target(&ev);
+        if block.is_some()
+            && let Some(anchor) = ev
+                .target()
+                .map(JsCast::unchecked_into::<Node>)
+                .filter(|node| node.node_type() == Node::ELEMENT_NODE)
+                .map(JsCast::unchecked_into::<Element>)
+                .filter(|element| {
+                    element.tag_name() == "A"
+                        && element.has_attribute("href")
+                        && !element.has_attribute("contenteditable")
+                })
+        {
+            // While keyboard focus is on a link, keep Chromium from moving it
+            // to the containing text editor before dispatching Enter.
+            if anchor.set_attribute("contenteditable", "false").is_ok() {
+                navigating_link.set_value(Some(anchor));
+            }
+        }
+        editing.set(block.and_then(|block| {
             Some(Block {
                 line: attr(&block, LINE)?,
                 inside: enclosing_style(&block),
@@ -1156,6 +1288,9 @@ pub fn attach<R, T, F, E>(
         let document = document.clone();
         let rerender = rerender.clone();
         move |_: Event| {
+            if let Some(anchor) = navigating_link.try_update_value(Option::take).flatten() {
+                let _ = anchor.remove_attribute("contenteditable");
+            }
             // Read the new focus *after* the browser has moved it. Moving
             // between two blocks must not re-render, or the click that caused
             // the move would land on a replaced DOM.
@@ -1163,9 +1298,11 @@ pub fn attach<R, T, F, E>(
             let rerender = rerender.clone();
             set_timeout(
                 move || {
-                    let still_editing = document
-                        .active_element()
-                        .is_some_and(|active| active.has_attribute(LINE));
+                    let still_editing = document.active_element().is_some_and(|active| {
+                        active.has_attribute(LINE)
+                            || active.has_attribute(TOC_TITLE)
+                            || link_controls::has_focus(&active)
+                    });
 
                     // A panel takes focus while pointing at something in the
                     // document; re-rendering now would replace what it points
@@ -1186,6 +1323,26 @@ pub fn attach<R, T, F, E>(
         let document = document.clone();
         let content = content.clone();
         move |ev: KeyboardEvent| {
+            if let Some(anchor) = document
+                .active_element()
+                .filter(|active| active.tag_name() == "A" && active.has_attribute("href"))
+            {
+                // Chromium does not activate a focused anchor inside an
+                // editing host on Enter. Use the same click path as the mouse.
+                if ev.key() == "Enter"
+                    && !ev.is_composing()
+                    && !ev.default_prevented()
+                    && !ev.alt_key()
+                    && !ev.ctrl_key()
+                    && !ev.meta_key()
+                    && !ev.shift_key()
+                    && editable_target(ev.as_ref()).is_some()
+                {
+                    ev.prevent_default();
+                    anchor.unchecked_ref::<web_sys::HtmlElement>().click();
+                }
+                return;
+            }
             let Some(block) = editable_target(ev.as_ref()) else {
                 return;
             };
@@ -1195,7 +1352,11 @@ pub fn attach<R, T, F, E>(
                 // starts a new item, and the input that follows writes the
                 // whole list back out. A verbatim block wants the line break
                 // itself.
-                if is_list(&block) || block.has_attribute(VERBATIM) {
+                if is_list(&block) {
+                    consume_list_break_at_caret(&document);
+                    return;
+                }
+                if block.has_attribute(VERBATIM) {
                     return;
                 }
 
@@ -1581,7 +1742,12 @@ pub fn set_level<R>(
     };
     let end = attr(&block, END).unwrap_or(start);
 
-    let text = source::as_block(&serialize(&block), level);
+    let text = if level.is_some() {
+        serialize_for_one_line(&block)
+    } else {
+        serialize(&block)
+    };
+    let text = source::as_block(&text, level);
     source.set(source::replace(
         &source.get_untracked(),
         LineRange { start, end },
@@ -1610,7 +1776,12 @@ pub fn set_list<R>(
     };
     let end = attr(&block, END).unwrap_or(start);
 
-    let text = source::as_list(&serialize(&block), marker);
+    let text = if marker.is_some() {
+        serialize_for_one_line(&block)
+    } else {
+        serialize(&block)
+    };
+    let text = source::as_list(&text, marker);
     source.set(source::replace(
         &source.get_untracked(),
         LineRange { start, end },
@@ -1790,7 +1961,12 @@ fn split_block<R>(
     if !text.is_char_boundary(offset) {
         return;
     }
-    let (before, after) = text.split_at(offset);
+    // A paragraph boundary takes the place of a hard break at the caret.
+    // Leaving the marker on its own line would turn it into block syntax.
+    let (before, after) = hard_break_at_offset(document, block, &text, offset).map_or_else(
+        || text.split_at(offset),
+        |(_, start, end)| (&text[..start], &text[end..]),
+    );
 
     if after.trim().is_empty() {
         // Nothing to carry down, so there is no block to render yet. Give the
@@ -1799,14 +1975,20 @@ fn split_block<R>(
         return;
     }
 
-    let replacement = format!("{}\n\n{}", before.trim_end(), after.trim_start());
+    let before = before.trim_end();
+    let before = if block.has_attribute(LEAD) {
+        admonition_source(block, before)
+    } else {
+        before.to_string()
+    };
+    let replacement = format!("{before}\n\n{}", after.trim_start());
     source.set(source::replace(
         &source.get_untracked(),
         LineRange { start, end },
         &replacement,
     ));
 
-    rerender(Some(start + before.trim_end().split('\n').count() + 1));
+    rerender(Some(start + before.split('\n').count() + 1));
 }
 
 /// Adds an empty paragraph that has no source behind it yet.
@@ -1820,10 +2002,17 @@ fn start_pending_block(document: &Document, content: &Element, after: &Element, 
     // rather than inside it. A paragraph added at the end of the document has
     // no wrapper yet, so climbing would step over the content altogether and
     // leave the new block outside the document.
-    let wrapper = match after.parent_element() {
-        Some(parent) if !parent.is_same_node(Some(content)) => parent,
-        _ => after.clone(),
-    };
+    let wrapper = if after.has_attribute(LEAD) {
+        after
+            .closest(".admonitionblock[data-source-line]")
+            .ok()
+            .flatten()
+    } else {
+        after
+            .parent_element()
+            .filter(|parent| !parent.is_same_node(Some(content)))
+    }
+    .unwrap_or_else(|| after.clone());
     let container = wrapper.parent_element().unwrap_or_else(|| content.clone());
     let _ = container.insert_before(&paragraph, wrapper.next_sibling().as_ref());
 
@@ -1981,12 +2170,69 @@ fn offset_within(document: &Document, block: &Element, node: &Node, offset: u32)
     range.set_start(block, 0).ok()?;
     range.set_end(node, offset).ok()?;
 
+    serialized_prefix_len(&range)
+}
+
+fn serialized_prefix_len(range: &Range) -> Option<usize> {
     let fragment = range.clone_contents().ok()?;
     Some(
         inline::to_asciidoc(&inline::from_node(&fragment))
             .trim_start()
             .len(),
     )
+}
+
+fn hard_break_at_offset(
+    document: &Document,
+    block: &Element,
+    text: &str,
+    offset: usize,
+) -> Option<(Element, usize, usize)> {
+    let breaks = select(block, &format!("br[{}]", inline::HARD_BREAK));
+    let range = document.create_range().ok()?;
+    range.set_start(block, 0).ok()?;
+
+    for line_break in breaks {
+        range.set_end_before(&line_break).ok()?;
+        let start = serialized_prefix_len(&range)?;
+        let token = line_break.get_attribute(inline::HARD_BREAK)?;
+        let full_end = start + token.len();
+        // Deleting all text after a break makes its continuation whitespace
+        // terminal, which the block serializer trims.
+        let written = if full_end > text.len() {
+            token.split('\n').next().unwrap_or_default()
+        } else {
+            &token
+        };
+        let end = start + written.len();
+        if (offset == start || offset == end || offset == full_end)
+            && text.get(start..end) == Some(written)
+        {
+            return Some((line_break, start, end));
+        }
+    }
+    None
+}
+
+/// A native list split creates its own item boundary. Drop a hard break at
+/// that boundary before the browser moves it into one of the resulting items.
+fn consume_list_break_at_caret(document: &Document) -> Option<()> {
+    let selection = document.get_selection().ok()??;
+    if !selection.is_collapsed() {
+        return None;
+    }
+    let focus = selection.focus_node()?;
+    let item = caret_item(document)?;
+    let paragraph = item.query_selector(":scope > p").ok()??;
+    if !paragraph.contains(Some(&focus)) {
+        return None;
+    }
+
+    let offset = offset_within(document, &paragraph, &focus, selection.focus_offset())?;
+    let (line_break, _, _) =
+        hard_break_at_offset(document, &paragraph, &serialize(&paragraph), offset)?;
+    line_break.remove();
+    Some(())
 }
 
 /// Whether the caret sits on the block's first or last line.
@@ -2131,7 +2377,7 @@ fn files_of(data: &web_sys::DataTransfer, any_file: bool) -> Vec<web_sys::File> 
     }
 }
 
-fn listen<E, F>(document: &Document, event: &str, handler: F)
+pub(crate) fn listen<E, F>(document: &Document, event: &str, handler: F)
 where
     E: FromWasmAbi + 'static,
     F: FnMut(E) + 'static,

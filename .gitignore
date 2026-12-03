@@ -1,6 +1,7 @@
 /target
 /dist
 /pkg
+/CustomerDocumentation/
 
 rustc-ice-*.txt
 .direnv/

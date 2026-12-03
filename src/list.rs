@@ -49,8 +49,7 @@ fn write(list: &List, marker: char, depth: usize, lines: &mut Vec<String>) {
     let marker = if list.ordered { '.' } else { marker };
 
     for item in &list.items {
-        let text = inline::to_asciidoc(&item.content);
-        let text = text.trim();
+        let text = inline::block_text(&item.content);
 
         // An item with neither text nor children is one the user has started
         // but not filled in; it has nothing to write.

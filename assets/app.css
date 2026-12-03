@@ -311,6 +311,20 @@
 .asciidoc-editor .panel input[type="text"]:focus { outline: none; border-color: var(--_ade-accent); }
 .asciidoc-editor .panel input[type="file"] { display: none; }
 
+.asciidoc-editor .link-panel { flex-wrap: wrap; }
+.asciidoc-editor .link-panel label { min-width: 0; max-width: 100%; }
+.asciidoc-editor .link-panel input[type="text"] { min-width: 0; }
+.asciidoc-editor .link-picker select {
+  width: min(20rem, 100%);
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-input-bg);
+  color: var(--_ade-fg);
+  font: inherit;
+}
+.asciidoc-editor .link-picker select:focus-visible { outline: 2px solid var(--_ade-accent); }
+
 /* ---- panes ---- */
 
 /* Context bar: what is focused, and what can be done to it. */

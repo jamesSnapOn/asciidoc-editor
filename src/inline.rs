@@ -9,6 +9,11 @@
 use wasm_bindgen::JsCast;
 use web_sys::{Element, Node};
 
+/// A rendered break that was verified against an explicit ` +` in the source.
+pub const HARD_BREAK: &str = "data-edit-hard-break";
+pub const PROTECTED_SOURCE: &str = "data-edit-inline-source";
+pub const SOURCE_DELIMITER: &str = "data-edit-inline-delimiter";
+
 /// An inline construct the rich-text surface understands.
 ///
 /// Anything absent from this list — footnotes, images, attribute references,
@@ -17,15 +22,48 @@ use web_sys::{Element, Node};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inline {
     Text(String),
+    Source(String),
     Strong(Vec<Inline>),
     Emphasis(Vec<Inline>),
     Code(Vec<Inline>),
-    Link { href: String, children: Vec<Inline> },
+    Delimited {
+        delimiter: String,
+        children: Vec<Inline>,
+    },
+    Link {
+        href: String,
+        children: Vec<Inline>,
+    },
     LineBreak,
+    HardLineBreak(String),
 }
 
 /// Writes a tree back out as AsciiDoc.
 pub fn to_asciidoc(nodes: &[Inline]) -> String {
+    write(nodes, false)
+}
+
+/// Trims the renderer's surrounding whitespace, retaining the original
+/// padding after a hard-break marker even at the end of an item or block.
+pub fn block_text(nodes: &[Inline]) -> String {
+    let mut written = to_asciidoc(nodes).trim().to_string();
+    let last = nodes
+        .iter()
+        .rev()
+        .find(|node| !matches!(node, Inline::Text(text) if text.trim().is_empty()));
+    if let Some(Inline::HardLineBreak(source)) = last {
+        let marker = source.split('\n').next().unwrap_or_default();
+        written.push_str(&marker[marker.trim_end_matches([' ', '\t']).len()..]);
+    }
+    written
+}
+
+/// Keeps inline formatting when converting a paragraph into a single line.
+pub fn to_asciidoc_with_soft_breaks(nodes: &[Inline]) -> String {
+    write(nodes, true)
+}
+
+fn write(nodes: &[Inline], soften_breaks: bool) -> String {
     let mut out = String::new();
 
     for node in nodes {
@@ -35,12 +73,19 @@ pub fn to_asciidoc(nodes: &[Inline]) -> String {
             // the source leaves invisible characters that AsciiDoc does not
             // treat as word boundaries.
             Inline::Text(text) => out.push_str(&text.replace('\u{a0}', " ")),
-            Inline::Strong(children) => wrap(&mut out, "*", children),
-            Inline::Emphasis(children) => wrap(&mut out, "_", children),
-            Inline::Code(children) => wrap(&mut out, "`", children),
+            Inline::Source(source) => out.push_str(source),
+            Inline::Strong(children) => wrap(&mut out, "*", children, soften_breaks),
+            Inline::Emphasis(children) => wrap(&mut out, "_", children, soften_breaks),
+            Inline::Code(children) => wrap(&mut out, "`", children, soften_breaks),
+            Inline::Delimited {
+                delimiter,
+                children,
+            } => wrap(&mut out, delimiter, children, soften_breaks),
             Inline::LineBreak => out.push('\n'),
+            Inline::HardLineBreak(_) if soften_breaks => out.push('\n'),
+            Inline::HardLineBreak(source) => out.push_str(source),
             Inline::Link { href, children } => {
-                let text = to_asciidoc(children);
+                let text = write(children, soften_breaks);
 
                 // A recognised target shown as itself renders from the bare
                 // URL; anything else needs the macro, and a target AsciiDoc
@@ -59,8 +104,8 @@ pub fn to_asciidoc(nodes: &[Inline]) -> String {
 
 /// Wraps formatted content in its markers, dropping empty formatting outright
 /// — an empty `**` would be literal text rather than emphasis.
-fn wrap(out: &mut String, marker: &str, children: &[Inline]) {
-    let text = to_asciidoc(children);
+fn wrap(out: &mut String, marker: &str, children: &[Inline], soften_breaks: bool) {
+    let text = write(children, soften_breaks);
     if text.is_empty() {
         return;
     }
@@ -110,6 +155,10 @@ fn visit(node: &Node, out: &mut Vec<Inline>) {
             // Cast unchecked: nodes from the preview iframe belong to its own
             // realm, where an `instanceof` check would fail.
             let element: &Element = node.unchecked_ref();
+            if let Some(source) = element.get_attribute(PROTECTED_SOURCE) {
+                out.push(Inline::Source(source));
+                return;
+            }
 
             // A block title is a label the renderer places inside the block —
             // an admonition keeps one in the same cell as its text — and is
@@ -121,12 +170,24 @@ fn visit(node: &Node, out: &mut Vec<Inline>) {
             let mut children = Vec::new();
             collect(node, &mut children);
 
+            if let Some(delimiter) = element.get_attribute(SOURCE_DELIMITER) {
+                out.push(Inline::Delimited {
+                    delimiter,
+                    children,
+                });
+                return;
+            }
+
             match element.tag_name().to_ascii_uppercase().as_str() {
                 // `execCommand` emits `b`/`i`; the renderer emits `strong`/`em`.
                 "STRONG" | "B" => out.push(Inline::Strong(children)),
                 "EM" | "I" => out.push(Inline::Emphasis(children)),
                 "CODE" => out.push(Inline::Code(children)),
-                "BR" => out.push(Inline::LineBreak),
+                "BR" => out.push(
+                    element
+                        .get_attribute(HARD_BREAK)
+                        .map_or(Inline::LineBreak, Inline::HardLineBreak),
+                ),
                 "A" => out.push(Inline::Link {
                     href: element.get_attribute("href").unwrap_or_default(),
                     children,
@@ -221,5 +282,38 @@ mod tests {
         let tree = vec![text("one"), Inline::LineBreak, text("two")];
 
         assert_eq!(to_asciidoc(&tree), "one\ntwo");
+    }
+
+    #[test]
+    fn hard_line_breaks_keep_the_asciidoc_marker() {
+        let tree = vec![
+            text("one"),
+            Inline::HardLineBreak(" +\n".into()),
+            text("two"),
+        ];
+
+        assert_eq!(to_asciidoc(&tree), "one +\ntwo");
+    }
+
+    #[test]
+    fn block_text_keeps_break_padding_when_the_continuation_is_empty() {
+        let tree = vec![
+            text("\none"),
+            Inline::HardLineBreak(" + \t\n  ".into()),
+            text("\n"),
+        ];
+
+        assert_eq!(block_text(&tree), "one + \t");
+    }
+
+    #[test]
+    fn converting_hard_breaks_leaves_literal_plus_signs() {
+        let tree = vec![Inline::Strong(vec![
+            text("one + two"),
+            Inline::HardLineBreak(" +\n".into()),
+            text("three"),
+        ])];
+
+        assert_eq!(to_asciidoc_with_soft_breaks(&tree), "*one + two\nthree*");
     }
 }

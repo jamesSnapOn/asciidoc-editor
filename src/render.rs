@@ -3,11 +3,13 @@
 //! Only the in-memory entry points are used. `convert_file`/`load_file` compile
 //! for wasm but hit `std::fs`, which does not exist in the browser.
 
-use std::sync::OnceLock;
 use asciidoc_html5::{Options, ReferenceTime, SafeMode};
+use std::sync::OnceLock;
+
+use crate::{link_edit, prose, toc};
 
 /// Body-only HTML for the preview pane, annotated with `data-source-line`.
-fn preview_options() -> Options {
+pub(crate) fn preview_options() -> Options {
     // The document title is part of what a rich-text editor should show and
     // let you edit; embedded output leaves it out unless asked.
     pinned(
@@ -54,9 +56,19 @@ fn now() -> ReferenceTime {
     ReferenceTime::from_unix_timestamp(secs)
 }
 
-/// Renders `src` for the preview iframe, alongside any parser warnings.
-pub fn render(src: &str) -> (String, Vec<Warning>) {
-    let doc = asciidoc_html5::load_with(src, &preview_options());
+pub struct Preview {
+    pub html: String,
+    pub warnings: Vec<Warning>,
+    pub paragraphs: prose::Paragraphs,
+    pub toc_title: Option<toc::Title>,
+    pub toc_entries: toc::Entries,
+    pub links: link_edit::Links,
+}
+
+/// Renders `src` and records which generated content maps back to its source.
+pub fn render(src: &str, rich: bool) -> Preview {
+    let options = preview_options();
+    let doc = asciidoc_html5::load_with(src, &options);
     let warnings = doc
         .warnings()
         .map(|w| Warning {
@@ -65,10 +77,36 @@ pub fn render(src: &str) -> (String, Vec<Warning>) {
         })
         .collect();
 
-    (
-        asciidoc_html5::convert_document_with(&doc, &preview_options()),
+    Preview {
+        html: asciidoc_html5::convert_document_with(&doc, &options),
         warnings,
-    )
+        paragraphs: if rich {
+            prose::from_document(&doc, src)
+        } else {
+            prose::Paragraphs::new()
+        },
+        toc_title: if rich {
+            toc::from_document(&doc, src)
+        } else {
+            None
+        },
+        toc_entries: if rich {
+            toc::entries_from_document(&doc, src)
+        } else {
+            toc::Entries::default()
+        },
+        links: if rich {
+            link_edit::from_document(&doc, src)
+        } else {
+            link_edit::Links::default()
+        },
+    }
+}
+
+/// Refreshes the edit plan when the title changes while the preview is held.
+pub fn toc_title(src: &str) -> Option<toc::Title> {
+    let doc = asciidoc_html5::load_with(src, &preview_options());
+    toc::from_document(&doc, src)
 }
 
 /// Renders a complete, self-contained HTML file for download.
@@ -158,7 +196,7 @@ mod tests {
 
     #[test]
     fn renders_body_only_with_source_lines() {
-        let (html, warnings) = render("= Title\n\nHello *world*.");
+        let Preview { html, warnings, .. } = render("= Title\n\nHello *world*.", true);
 
         assert!(html.contains("<strong>world</strong>"));
         assert!(html.contains("data-source-line="));
@@ -169,7 +207,7 @@ mod tests {
     /// Time-dependent attributes must resolve without touching `SystemTime`.
     #[test]
     fn resolves_date_attributes() {
-        let (html, _) = render("= Title\n\nBuilt {docdate} at {doctime}.");
+        let html = render("= Title\n\nBuilt {docdate} at {doctime}.", false).html;
 
         assert!(
             !html.contains("{docdate}"),
@@ -212,10 +250,9 @@ mod tests {
     #[test]
     fn warnings_carry_a_line_number() {
         // An unterminated delimited block is a classic silent-failure mode.
-        let (_, warnings) = render("= Title\n\n----\nnever closed\n");
+        let warnings = render("= Title\n\n----\nnever closed\n", false).warnings;
 
         assert!(!warnings.is_empty(), "expected a warning");
         assert!(warnings[0].line > 0);
     }
 }
-

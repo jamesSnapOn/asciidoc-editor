@@ -21,7 +21,10 @@ mod app;
 mod highlight;
 mod inline;
 mod line_ends;
+mod link_controls;
+mod link_edit;
 mod list;
+mod prose;
 mod render;
 mod source;
 mod storage;
@@ -29,6 +32,7 @@ mod style;
 mod sync;
 mod table;
 mod theme;
+mod toc;
 mod toolbar;
 mod wysiwyg;
 

@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 asciidoc-html5 = "0.2.2"
+asciidoc-parser = "0.31.1"
 console_error_panic_hook = "0.1.7"
 js-sys = "0.3"
 leptos = { version = "0.8.20", features = ["csr"] }
@@ -25,7 +26,7 @@ send_wrapper = "0.6"
 wasm-bindgen = "=0.2.127"
 # Waits on the promise a page's `onFile` may answer with.
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["HtmlIFrameElement", "HtmlTextAreaElement", "HtmlAnchorElement", "HtmlInputElement", "Document", "Element", "HtmlElement", "Window", "Storage", "Blob", "BlobPropertyBag", "Url", "File", "FileList", "FileReader", "ScrollIntoViewOptions", "ScrollBehavior", "ScrollLogicalPosition", "DomTokenList", "CssStyleDeclaration", "Event", "MouseEvent", "EventTarget", "NodeList", "console", "Range", "DocumentFragment", "Selection", "KeyboardEvent", "DomStringMap", "HtmlDocument", "DomRect", "ClipboardEvent", "DataTransfer", "DragEvent", "MediaQueryList"] }
+web-sys = { version = "0.3", features = ["HtmlIFrameElement", "HtmlTextAreaElement", "HtmlAnchorElement", "HtmlInputElement", "Document", "Element", "Text", "HtmlElement", "Window", "Location", "Storage", "Blob", "BlobPropertyBag", "Url", "File", "FileList", "FileReader", "ScrollIntoViewOptions", "ScrollBehavior", "ScrollLogicalPosition", "DomTokenList", "CssStyleDeclaration", "Event", "MouseEvent", "EventTarget", "NodeList", "console", "Range", "DocumentFragment", "Selection", "KeyboardEvent", "DomStringMap", "HtmlDocument", "DomRect", "ClipboardEvent", "DataTransfer", "DragEvent", "MediaQueryList"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
