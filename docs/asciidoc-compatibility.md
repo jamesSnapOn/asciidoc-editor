@@ -27,7 +27,7 @@ Antora resolves includes, cross-references and images using its component, versi
 
 Keep authoring commands and property forms outside the rendered document. With the viewport and styles held fixed, selecting a link or opening its form should leave the positions and dimensions of rendered content unchanged. A section insertion should update the document through ordinary section syntax and let the existing template and TOC settings determine its appearance.
 
-The current canvas uses the editor's HTML5 renderer. The documentation project uses Asciidoctor PDF themes. For a faithful PDF preview, render the current revision with the same converter version, theme, fonts, assets, includes and project root as the publication workflow. Verify the resulting pages for layout, page numbers, running headers and footers, and TOC entries. [Applying an Asciidoctor PDF theme](https://docs.asciidoctor.org/pdf-converter/latest/theme/apply-theme/)
+The canvas uses the editor's HTML5 renderer. The optional [local PDF preview](../README.md#previewing-a-publishing-theme-locally) renders the current draft with Asciidoctor PDF using a configured entry and publishing working directory. To verify a publishing profile, use its converter version, theme, fonts, assets, includes and project root. Compare the resulting pages with a direct publishing run for layout, page numbers, running headers and footers, and TOC entries. [Applying an Asciidoctor PDF theme](https://docs.asciidoctor.org/pdf-converter/latest/theme/apply-theme/)
 
 ## What the editor can promise and test
 
@@ -55,9 +55,142 @@ PLAYWRIGHT_MODULE="$PWD/target/compatibility-tools/node_modules/playwright/index
   node tests/compatibility/run.mjs http://127.0.0.1:8080/
 ```
 
-The default run reports the baseline. Add `--strict` to exit with a nonzero status when any measured check fails. Processor parity, full publishing builds, and complete visual authoring are follow-on measurements. The browser audit uses the Rust-backed preview and compares exact saves against hand-authored expectations.
+The default run reports the baseline. With `--strict`, failures, unmeasured
+imports and unknown workflow IDs cause a nonzero exit. The tests compare exact
+saves with expected AsciiDoc. They watch for focus, input and visibility on
+the Source pane during editing, preview, navigation and reopening.
 
-### Measured baseline
+### Checking the writer matrix
+
+The [case index](../tests/compatibility/matrix.json) follows the row order
+of the [writer matrix](asciidoc-formatting-coverage.md). Run
+`node tests/compatibility/check-matrix.mjs --inventory` to detect missing rows
+or stale case names without starting a browser. It checks registration only.
+
+Run the browser checks sequentially on a static build. Set `EDITOR_DIST`
+to the directory the test publishers should serve and `ASCIIDOCTOR_PDF`
+to the publishing executable. The full check uses Chrome, Playwright,
+Poppler, a Python interpreter with Pillow and pypdf in `PDF_GEOMETRY_PYTHON`,
+and the configured Ruby installations for Rouge, Mathematical, PlantUML and
+Graphviz. The full media test generates short local clips with ffmpeg.
+Select two working templates with `PDF_TABLE_TEMPLATE` and `PDF_SECOND_TEMPLATE`.
+The running content fixture expects fields from **Treadreader Emea Ramp**
+in the second template. The other project and profile suites use disposable
+files and their own catalogs. The diagnostic fixture uses `PDF_INVALID_TEMPLATE`
+and `PDF_INVALID_TEMPLATE_FILE` for an unusable catalog entry.
+Use a test service with its **own disposable writer template directory**.
+The template workflow saves real copies there. Project tests use temporary
+files and loopback publishers.
+
+```sh
+export PDF_TABLE_TEMPLATE=Treadreader PDF_SECOND_TEMPLATE='Treadreader Emea Ramp'
+export PDF_INVALID_TEMPLATE='Treadreader Na Ramp' PDF_INVALID_TEMPLATE_FILE=treadreader-theme-na-ramp.yml
+node tests/compatibility/run.mjs 'http://127.0.0.1:8082/?pdf-preview&writer-templates' --strict --report=target/editor.json
+VERIFY_MATH_PDF=1 node tests/compatibility/project-profiles.mjs --report=target/projects.json
+node tests/compatibility/publishing-profiles.mjs --report=target/profiles.json
+TEST_GRAPHVIZ=1 node tests/compatibility/diagram-profile.mjs --report=target/diagrams.json
+node tests/compatibility/check-matrix.mjs --html=target/writer-coverage.html target/editor.json target/projects.json target/profiles.json target/diagrams.json
+```
+
+Open the optional HTML report locally to search for a writer action and
+expand its results. It contains case names and outcomes without document
+contents. Each registered case must have a result and belong to at least
+one story. The overall count includes each case once. A checkpoint from an
+interrupted run is marked incomplete. To rerun a case, pass `--case=ID` to
+the editor runner or a positional name to the project or profile runner.
+Use `--list` to find valid names. Save reruns in separate files and pass
+those files last. A later result for the same ID supersedes the earlier one.
+Keep the reports to distinguish a complete run from targeted retesting.
+The checker rejects unknown IDs, duplicates within a report, unfinished runs
+and standalone editor results that could omit the PDF assertions.
+
+### Checking a project for protected prose
+
+With a standalone editor running locally, the optional corpus check imports
+each AsciiDoc file into an isolated Chrome session and keeps Source hidden.
+It blocks network requests after startup and never writes to the project.
+
+```sh
+PLAYWRIGHT_MODULE="$PWD/target/compatibility-tools/node_modules/playwright/index.mjs" \
+  node tests/compatibility/audit-prose.mjs --strict --exercise /path/to/project > target/prose-audit.json
+```
+
+Set `AUDIT_ORIGIN` to choose another local standalone server. The report
+separates include references from author text and code samples from exposed
+block macros. It checks individual text nodes for editability. An editable
+paragraph whose words are all locked fails inspection. An include link with
+no mapped directive is flagged for review. A deliberately authored link
+with an include role can also trigger this check.
+
+Use `--exercise` for one trial insertion per file with editable prose or
+`--exercise-all` to type into each visible editable paragraph in batches
+of up to 20. Both modes check the exact byte changes on Save, Undo to the
+original file, reopening and exporting again. Chrome discards temporary
+downloads. Add `--check-includes` to open each mapped include in its
+property form, verify the populated target against the original directive,
+press Escape and check that saving retains the original bytes. Omitting
+all three flags checks only the rendered document. The workflow runner and
+project check monitor Source visibility and input
+while the writer works. The project check alone cannot certify edits
+inside each text style, list, heading or table.
+
+### Checking the publishing preview
+
+Generate a reference PDF using the normal publishing command for the
+document configured in the running local preview service. With `pypdf`,
+`mutool` and `pdftotext` installed, run the comparison against that file.
+
+```sh
+python3 tests/compatibility/compare-preview.py --port 8081 path/to/published.pdf
+```
+
+The check sends the profile’s own saved document back to the same loopback
+service. It compares page boxes, text including page breaks, link rectangles
+and destinations, and page pixels at 72 DPI. It processes the two PDFs
+sequentially and retains only checksums of the rendered pages.
+
+### Desktop checks on 15 December 2026
+
+Chrome 159 exercised all 34 [writer stories](asciidoc-formatting-coverage.md)
+with Source hidden. The editor checks combine a full run, added workflows
+and focused reruns after changes. Only the latest result for an ID counts.
+The matrix counts each test once even if it is useful for several stories.
+
+| Scope | Passed | What the check exercised |
+| --- | ---: | --- |
+| Editor | 585 | 35 imported fixtures with exact exports, 10 toolbar and history checks, 540 canvas and publishing workflows |
+| Isolated projects | 70 | File selection and ownership, project links, included documents, media, alternative profiles and saving |
+| Publishing profiles | 11 | Template copies, style inheritance, printed media, covers, columns, icons, source listings and fallback behavior |
+| Diagram families | 2 | PlantUML sequences and Graphviz graphs, including nested record fields and named connections |
+
+After deploying the final deletion changes, Chrome passed 47 targeted
+standalone checks on port 8080 and 99 checks on port 8081. These included
+the startup introduction with a hard break, generated contents, existing
+bullets, cancelling image edits, cutting full paragraphs and removing
+figures in table cells with and without incoming links. These reruns do
+not add to the distinct case count above.
+
+The read-only audit imported 187 project files. In the 105 files with
+visible prose, Chrome made 1,178 trial insertions, one in each visible
+paragraph. It verified the exact surrounding bytes, Undo and reopening.
+All 465 include property forms opened with the expected path. Cancelling
+and exporting preserved the originals. No protected paragraphs, exposed
+block directives or unmapped includes were found in this collection. The
+audit checks editing references in standalone files. Actual resolution
+is covered separately by the project and PDF checks.
+
+The read-only Flush Frame comparison matched the direct publishing run
+on all 32 pages and 46 links, including text, page boxes and 72 DPI
+rendering. Treadreader and Treadreader Emea Ramp produced usable previews.
+The installed NA Ramp file has invalid YAML at line 28, column 14. Its
+diagnostic is tested separately from successful PDF generation.
+
+The results cover the named actions and configurations. Arbitrary extensions,
+active HTML, ambiguous references, and other combinations outside these
+fixtures require separate assessment. An exact unchanged export of an
+unknown construct is evidence of preservation only.
+
+### Historical baseline
 
 Chrome 158 against the local Trunk server, with `asciidoc-parser` 0.31.1 and `asciidoc-html5` 0.2.2 from `Cargo.lock`.
 
@@ -76,15 +209,174 @@ Chrome 158 against the local Trunk server, with `asciidoc-parser` 0.31.1 and `as
 
 The audit now also exercises the shared link form for paragraph links,
 cross-references, and generated contents entries. Targeted runs can select
-fixtures with repeated `--case=<id>` options. In this follow-up run, 24 of 35
-targeted edits saved exactly and rendered after reopening. The edited local
-links also navigated within the preview, and all nine creation workflows
-passed through undo and redo. The original source-ownership and compound quote
-failures remain open.
+fixtures with repeated `--case=<id>` options. In the desktop authoring run,
+all 35 fixtures saved unchanged when opened and saved without editing.
+27 of 35 targeted edits saved the expected bytes and rendered after reopening.
+All 10 toolbar checks and all six canvas checks passed. This run verifies
+CRLF saves, edits around active and inactive conditionals, edits inside
+AsciiDoc table cells, and unwrapping a compound quote without losing its other
+paragraphs. Canvas checks cover link navigation, rollover geometry, creating
+and reopening a blank document, insertion beside a nested list item, and
+section deletion with undo and redo.
 
-## Coverage matrix to build
+That earlier run identified numbered linked headings, explicit ordered lists,
+list continuations, description lists, callouts, and inline passthrough as open
+cases. It also exposed spacing changes when editing an escaped table separator
+or a quote attribution.
 
-For every construct and profile, track preview, open/save identity, visual creation, editing content and properties, applicable structural operations, undo/redo, and reopening the saved files. Use `pass`, `fail`, or `untested` for each applicable action. Fixture cases should include ordinary syntax, equivalent spellings, combinations with adjacent constructs, and malformed or incomplete input during editing. Preservation by itself supplies evidence for the preservation column.
+The expanded authoring suite checks the new visual forms and structural
+controls with Source hidden. Numbered linked headings, explicit ordered items,
+continued list text, and description definitions now pass the edit, exact
+export, and reopen checks. Focused Chrome reruns also verified that escaped
+table separators and quote attributions retain their source spacing. The
+single-text passthrough fixture now retains its original HTML wrapper when the
+writer changes the displayed text. The [formatting inventory](asciidoc-formatting-coverage.md)
+records the remaining writer workflows and the relevant converter checks.
+
+An earlier Chrome run passed all 35 preview, exact-save, edit and reopen
+fixtures. It also passed 10 visual toolbar checks and 30 document canvas
+checks. The callout fixture verifies editing adjacent code while preserving
+its marker. A separate callout workflow now exercises adding, moving,
+renumbering and removing paired markers and explanations. The runner checks
+that the Source pane is hidden and waits for each file to finish opening
+before interacting with the canvas.
+
+An earlier strict Chrome run passed 104 checks with Source hidden. The run
+covered 35 import, preview, exact-save, edit and reopen fixtures, 10 toolbar
+checks, and 59 canvas workflows. The canvas checks include typed and reopened
+bullets with apostrophes, Escape from image editing, clearing formatting through
+a link and editing it after reopen, compound block conversion, table imports and
+spans, paired code callouts, conditional blocks, adjacent include links,
+bibliography citations, and page-break orientation. The [coverage inventory](asciidoc-formatting-coverage.md)
+records which variants and publishing behaviors still need work.
+
+A strict Chrome run passed 225 checks with Source hidden, including
+35 import fixtures, 10 toolbar workflows, and 180 canvas workflows. The
+browser cases use actual mouse drags and Shift+Arrow across paragraph
+boundaries. They clear formatting, copy and cut formatted text, and limit
+replacements to the selected text. The same runner checks structural table
+edits through spans, editable blocks within a table cell, renaming local
+figure and contents destinations, and save and reopen from a blank themed
+draft. It checks that converting a typed paragraph into bullets retains the
+caret so Enter adds the next item in order. Separate fixtures exercise
+managed includes, optional diagram and mathematical publishing profiles,
+and the two-column PDF profile. A later focused run checks a legacy title
+conversion and the full two-template draft and publishing workflows on the
+same build. These checks cover named workflows and source
+layouts. The formatting inventory tracks the combinations still open.
+
+The full strict Chrome audit passed 318 workflows with Source hidden. Two
+browser shards used the same build and pinned publishing profile. They
+covered 35 import and editing fixtures, 10 toolbar and history checks, and
+273 canvas and publishing workflows. The run covered the 5.4 MiB image
+round trip, mixed line endings through visual movement and Undo, named
+paper sizes, description-list layout, and hard breaks in native tables.
+Separate browser fixtures cover managed includes and optional publishers.
+
+The 454-case Chrome audit exercised 35 import and editing fixtures,
+10 toolbar and history workflows, and 409 canvas and publishing workflows
+with Source hidden against the pinned Asciidoctor PDF service. Two publishing
+checks exceeded a short test timeout under parallel load and passed when
+replayed against the same editor with the normal publishing timeout. The audit covered
+independent cell Undo, formatted link creation, editing authored bullets,
+Escape from image properties, and writing a themed document from a blank
+page. Subsequent focused runs covered editing a manually placed table of
+contents, moving or promoting sections, choosing a named figure, table,
+listing, sidebar or bookmark destination, navigating a project cross-reference,
+and copying an inline image with surrounding formatted text. The local
+coverage inventory records current workflow limitations.
+
+A later strict run passed 474 workflows with Source hidden across four Chrome
+shards on one editor build and the pinned PDF profiles. This covered 35
+import fixtures, 10 toolbar and history workflows, and 429 canvas and
+publishing workflows. The inventory still tracks individual cases that
+require more authoring or publishing coverage.
+
+Later Source-hidden Chrome runs verified that the default sample’s opening
+paragraph stays editable through its inline code, bold phrase, hard break,
+and adjacent soft wrap. An imported disclosure keeps its trailing spaces
+and authored hard break when its text is edited. Enter between two sentences
+keeps both paragraphs inside the same disclosure. The tests save, undo and
+reopen the exact AsciiDoc. Additional runs in Default and Treadreader cover
+pasting a multi-level outline into the first paragraph of a new Book and
+editing nested list items stored inside a quoted CSV or TSV cell. Pinned
+Treadreader runs also verify the nested list when a preceding item owns a
+compact admonition and when a peer list follows outside the cell.
+Enter also splits a list item inside a quoted CSV or TSV cell. Chrome
+checks focus, immediate typing, exact neighboring fields, Undo and reopen.
+An Enter at the end of the last item creates an editable sibling. The
+pinned Treadreader PDF keeps the original item and its attachment in order.
+
+Default and Treadreader also pass moving an authored keyboard shortcut,
+button label, menu path, or live document attribute through the clipboard.
+The destination resolves the authored attribute in its local context and
+the PDF prints the selected variant. Chrome verifies exact source, Undo,
+reopen, and restoring each populated property form. Copying an attribute
+into a paragraph that disables attribute processing leaves that paragraph
+intact and keeps the original source available.
+
+## Publishing preview check
+
+The local preview and direct publishing command both used Asciidoctor PDF
+2.3.28 with Asciidoctor 2.0.26 from the manual's publishing working directory.
+The Flush Frame manual produced 32 A4 pages in both runs. Extracted text and
+page breaks matched, all 32 pages had identical rendered pixels at 72 DPI,
+and all 46 internal link annotations matched. The local publishing profile also
+assembles all 17 directly and transitively included files in the HTML editing
+canvas. The publishing and browser checks use the original project files without
+changing them.
+
+Chrome also rendered a PDF whose figure asset was missing. The preview showed
+the converter's warning alongside the PDF. Removing the figure through Rich
+text cleared the warning on the next render. Undo restored the figure and the
+warning. A separate two-column PDF fixture verified that selecting **Next
+column** placed the following paragraph in the right column of the same page.
+
+A separate draft contained two native cross-references, including one whose
+target only exists in PDF. The pinned preview flagged the unresolved link and
+opened the existing link form with its label and target populated. Chrome
+verified Escape, repairing it by choosing the destination, exact source,
+the actual named PDF destination, Undo, and reopening.
+
+A separate blank draft used the TreadReader theme selected in **New document**.
+Both test paragraphs appeared on page 1 before the edit. The second moved to
+page 2 after inserting a page break in Rich text. The template, author, text,
+and break survived saving and reopening the AsciiDoc file.
+
+A second draft selected **Treadreader Emea Ramp**, A4, and landscape in the
+visual settings. Its two paragraphs began on page 1. Adding a break moved
+the second paragraph to page 2, and Undo returned it to page 1. The generated
+PDFs had 2, 3, and 2 pages respectively, including the theme's additional
+page, and each used the requested 841.89 × 595.28 pt landscape page size.
+
+A publishing layout comparison used the internal CustomerDocumentation theme.
+Changing the left and right margins to 30 mm moved the body text from
+72.00 to 85.04 pt. Branded running content and the back cover still appeared.
+The converter also verified omitting the cover, substituting a blank page
+or an image, and restoring the original branded cover. A page rotated to
+landscape measured 841.89 × 595.28 pt and used its separate 1.5 in margin.
+
+Inline and displayed AsciiMath and LaTeX expressions save as standard AsciiDoc.
+The canvas displays equation notation in an editable document. A separate
+local PDF profile used Asciidoctor Mathematical 0.3.5, Mathematical 1.6.20,
+and AsciiMath 2.0.6 with Asciidoctor PDF 2.3.28. Chrome kept Source hidden
+while creating, editing, reopening and printing an inline equation. Poppler
+confirmed vector paths for the inline LaTeX fraction and displayed AsciiMath
+root in the printed page. The publisher without that extension displays
+equation notation as text. [Asciidoctor PDF STEM support](https://docs.asciidoctor.org/pdf-converter/latest/stem/)
+
+Run `node tests/compatibility/project-content.mjs --math` with those gems
+available in the publishing installation and `pdftotext` and `pdftocairo`
+on the test PATH. The fixture enables the extension and SVG output in a
+temporary project and checks that generated files stay outside the project.
+
+## Coverage requirements
+
+The [formatting coverage matrix](asciidoc-formatting-coverage.md) tracks visual
+authoring and publishing separately from preservation. Exercise creation,
+editing, structural changes, Undo and Redo, and reopening with Source hidden.
+Test ordinary syntax, equivalent spellings, combinations with adjacent
+constructs, and incomplete input during editing.
 
 | Area | Cases and writer actions to cover |
 | --- | --- |
@@ -106,6 +398,18 @@ For every construct and profile, track preview, open/save identity, visual creat
 
 ### Block deletion
 
-The current image and table delete commands rebuild the document with LF line endings and keep both surrounding blank lines. A general **Delete block** action should identify the exact target in its label, such as **Delete paragraph** inside a quote or **Delete quote** for the whole enclosure. Verify a current parser-derived span against the owning file before removing it. Include metadata and fences that belong to the selected block. Preserve neighboring comments, directives, blank lines that separate other blocks, and their original bytes. [Current removal helper](../src/source.rs#L382)
+Choose the object to remove on the canvas. A section action addresses
+the heading and its descendants. Within a container, the selected block
+and the container have distinct actions. For an incoming local link, the
+writer can choose a surviving destination or cancel the operation. The
+removal and redirection share one Undo step.
 
-Reparse the candidate before applying the edit. Adjacent lists can merge after removal, and a standalone list continuation marker can become detached. Sections need a distinct subtree operation because removing a heading can reparent its content. Verify that surviving siblings keep their structure and anchors, then apply one undoable change and move focus to a surviving block. Start with fixtures for a titled block amid CRLF and comments, a paragraph in a compound quote, a continued list item, and the final block in a file without a trailing newline.
+The [block editor](../src/block_edit.rs) identifies the source range,
+includes owned metadata and applicable continuation markers, and reparses
+the candidate. The [table editor](../src/table_structure.rs) checks the
+surviving rows, cells and nested blocks. Unclear ownership, a changed
+neighboring structure or a link that cannot be redirected prevents the
+operation. The [line ending layout](../src/line_ends.rs) restores the
+document's physical line endings and byte order mark on save. The browser
+checks compare the resulting bytes, including surrounding comments, blank
+separators and an unterminated final line.

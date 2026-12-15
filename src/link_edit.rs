@@ -1,14 +1,15 @@
 //! Source-backed edit plans for links rendered inside paragraphs.
 
+use regex::Regex;
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use asciidoc_parser::{
     Document, HasSpan, Span,
-    blocks::{Block, FindBlocks, SimpleBlockStyle},
+    blocks::{Block, FindBlocks, IsBlock, ListItemMarker, SimpleBlockStyle, TableCellContent},
     inlines::{InlineNode, LinkForm, Ref, RefVariant},
     parser::{Fidelity, XrefStyle},
 };
@@ -48,6 +49,99 @@ enum Label {
     Missing,
 }
 
+pub(crate) struct ProjectedLabel<'a> {
+    pub prefix: &'a str,
+    pub label: &'a str,
+    pub suffix: &'a str,
+    pub body: &'a str,
+}
+
+/// Own only the authored label. The bracket parser already separates it from
+/// the destination, quotes, and option spelling used by the link panel.
+pub(crate) fn projected_label<'a>(raw: &'a str, reference: &Ref<'_>) -> Option<ProjectedLabel<'a>> {
+    if reference.variant != RefVariant::Link {
+        return None;
+    }
+    let (form, start) = if raw.starts_with("link:") {
+        (Form::Link, "link:".len())
+    } else if reference.link_form == Some(LinkForm::AutoOrFormal) {
+        (Form::Url, 0)
+    } else {
+        return None;
+    };
+    let (
+        _,
+        target,
+        Label::Existing {
+            range,
+            has_options: true,
+            ..
+        },
+    ) = bracketed(raw, reference, form, start)?
+    else {
+        return None;
+    };
+    let label = raw.get(range.clone())?;
+    let body = raw.get(target.end + 1..)?.strip_suffix(']')?;
+    if label.is_empty() || reference.children.is_empty() || before_unquoted(body, ']')? != body {
+        return None;
+    }
+    Some(ProjectedLabel {
+        prefix: raw.get(..range.start)?,
+        label,
+        suffix: raw.get(range.end..)?,
+        body,
+    })
+}
+
+/// Writes rich label markup without letting typed punctuation start a new
+/// option or end the link. Keep an unchanged authored payload byte for byte.
+pub(crate) fn write_projected_label(
+    prefix: &str,
+    original: &str,
+    suffix: &str,
+    label: &str,
+) -> String {
+    if label == original {
+        return format!("{prefix}{original}{suffix}");
+    }
+    let quoted = prefix.ends_with('"') && suffix.starts_with('"');
+    let add_quotes = !quoted
+        && (label.contains([',', '"', ']', '#'])
+            || named_attribute(label)
+            || label.ends_with(['^', '\\']));
+    let mut written = String::from(prefix);
+    if add_quotes {
+        written.push('"');
+    }
+    let mut escaped = false;
+    let mut characters = label.chars().peekable();
+    while let Some(character) = characters.next() {
+        if escaped {
+            written.push(character);
+            escaped = false;
+            continue;
+        }
+        match character {
+            '"' => written.push_str("&quot;"),
+            ']' => written.push_str("&#93;"),
+            '^' if characters.peek().is_none() => written.push_str("&#94;"),
+            '\\' if characters.peek().is_none() => written.push_str("&#92;"),
+            '\n' | '\r' => written.push(' '),
+            '\\' => {
+                written.push(character);
+                escaped = true;
+            }
+            _ => written.push(character),
+        }
+    }
+    if add_quotes {
+        written.push('"');
+    }
+    written.push_str(suffix);
+    written
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct LinkOptions {
     window: Option<String>,
@@ -56,6 +150,68 @@ struct LinkOptions {
     options: Vec<String>,
     named: Vec<(String, String)>,
     xrefstyle: Option<XrefStyle>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LinkBehavior {
+    pub(crate) window: String,
+    pub(crate) tooltip: String,
+    pub(crate) nofollow: bool,
+    pub(crate) noopener: bool,
+}
+
+impl LinkBehavior {
+    const OPTIONS: &[&str] = &["nofollow", "noopener"];
+
+    pub(crate) fn write_fields(&self, before: &Self, fields: &mut crate::media_properties::AttrFields) -> Option<()> {
+        if self.window != before.window {
+            if self.window.chars().any(|character| character.is_whitespace() || character.is_control()
+                || matches!(character, '[' | ']' | '<' | '>' | '\'' | '"' | ',' | '{' | '}'))
+            {
+                return None;
+            }
+            fields.set("window", None, &self.window);
+        }
+        if self.tooltip != before.tooltip {
+            if self.tooltip.chars().any(char::is_control) {
+                return None;
+            }
+            let tooltip = self.tooltip.replace('&', "&amp;").replace('"', "&quot;")
+                .replace('[', "&#91;").replace(']', "&#93;").replace('<', "&lt;")
+                .replace('>', "&gt;");
+            fields.set("title", None, &tooltip);
+        }
+        let changes: Vec<_> = [
+            ("nofollow", self.nofollow, before.nofollow),
+            ("noopener", self.noopener, before.noopener),
+        ].into_iter().filter_map(|(name, after, before)| (after != before).then_some((name, after))).collect();
+        fields.options(&changes, Self::OPTIONS).ok()
+    }
+
+    pub(crate) fn new_link(
+        &self,
+        url: &str,
+        label: &str,
+        formatted: Option<&str>,
+    ) -> Option<crate::inline_authoring::InlineMarkup> {
+        if !valid_target(url) || label.chars().any(char::is_control) {
+            return None;
+        }
+        let initial = quote_link_label(&formatted.map_or_else(|| encode_label(label), encode_formatted_label));
+        let mut fields = crate::media_properties::AttrFields::parse(&initial).ok()?;
+        self.write_fields(&Self::default(), &mut fields)?;
+        let source = format!("link:{url}[{}]", fields.finish());
+        let document = asciidoc_html5::load_with(&source, &crate::render::preview_options());
+        if !source_references(&document, &source).iter().any(|link| {
+            link.authored() == source && link.target() == url && link.behavior().as_ref() == Some(self)
+        }) {
+            return None;
+        }
+        Some(crate::inline_authoring::InlineMarkup {
+            source,
+            display: if label.is_empty() { url.to_owned() } else { label.to_owned() },
+        })
+    }
 }
 
 impl LinkOptions {
@@ -86,6 +242,14 @@ impl LinkOptions {
                 .collect(),
             xrefstyle: reference.xrefstyle,
         }
+    }
+
+    fn unrelated_to_behavior(&self) -> Self {
+        let mut options = self.clone();
+        options.window = None;
+        options.named.retain(|(name, _)| !matches!(name.as_str(), "window" | "title" | "opts" | "options"));
+        options.options.retain(|option| !LinkBehavior::OPTIONS.contains(&option.as_str()));
+        options
     }
 }
 
@@ -119,6 +283,7 @@ pub fn from_document(document: &Document<'_>, source: &str) -> Links {
             &lines,
             paragraph.content().inlines(),
             &mut edits,
+            true,
         )
         .is_some()
             && !edits.is_empty()
@@ -129,32 +294,198 @@ pub fn from_document(document: &Document<'_>, source: &str) -> Links {
     links
 }
 
+/// Find individual proven reference spans throughout this file. Repairing a
+/// destination does not require the complete paragraph to map to DOM links.
+pub(crate) fn source_references(document: &Document<'_>, source: &str) -> Vec<Edit> {
+    let lines: Vec<_> = std::iter::once(0)
+        .chain(source.match_indices('\n').map(|(index, _)| index + 1))
+        .collect();
+    let snapshot: Arc<str> = Arc::from(source);
+    let mut edits = Vec::new();
+    visit_source_inlines(document, |inlines| {
+        let _ = collect(document, &snapshot, &lines, inlines, &mut edits, false);
+    });
+    edits.sort_unstable_by_key(|edit| (edit.range.start, edit.range.end));
+    edits.dedup_by(|left, right| left.range == right.range);
+    edits
+}
+
+pub(crate) fn visit_source_inlines(document: &Document<'_>, mut visit: impl FnMut(&[InlineNode<'_>])) {
+    for block in document.descendant_blocks() {
+        if let Some(title) = block.title_content() {
+            visit(title.inlines());
+        }
+        match block {
+            Block::Section(section) => visit(section.section_title_inlines()),
+            Block::Simple(paragraph) => visit(paragraph.content().inlines()),
+            Block::RawDelimited(block) => visit(block.content().inlines()),
+            Block::Quote(quote) => {
+                if let Some(content) = quote.content() {
+                    visit(content.inlines());
+                }
+            }
+            Block::ListItem(item) => {
+                if let ListItemMarker::DefinedTerm { term, .. } = item.list_item_marker() {
+                    visit(term.inlines());
+                }
+            }
+            Block::Table(table) => {
+                for row in table
+                    .header_row()
+                    .into_iter()
+                    .chain(table.body_rows())
+                    .chain(table.footer_row())
+                {
+                    for cell in row.cells() {
+                        if let TableCellContent::Simple(content) = cell.content() {
+                            visit(content.inlines());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Return source ranges for both the named footnote definition and the
+/// occurrences the parser resolves as references to it.
+pub(crate) fn source_footnotes(
+    document: &Document<'_>,
+    source: &str,
+    id: Option<&str>,
+) -> Option<Vec<(Range<usize>, bool)>> {
+    fn visit_notes(
+        nodes: &[InlineNode<'_>],
+        id: Option<&str>,
+        inspect: &mut impl FnMut(Span<'_>, bool),
+    ) {
+        for node in nodes {
+            match node {
+                InlineNode::Footnote(note) => {
+                    if note.id.as_deref() == id {
+                        inspect(note.span(), note.is_reference);
+                    }
+                    visit_notes(&note.children, id, inspect);
+                }
+                InlineNode::Styled(styled) => visit_notes(&styled.children, id, inspect),
+                InlineNode::Ref(reference) => visit_notes(&reference.children, id, inspect),
+                _ => {}
+            }
+        }
+    }
+
+    let lines: Vec<_> = std::iter::once(0)
+        .chain(source.match_indices('\n').map(|(index, _)| index + 1))
+        .collect();
+    let mut spans = Vec::new();
+    let mut unmapped = false;
+    visit_source_inlines(document, |inlines| {
+        visit_notes(inlines, id, &mut |span, reference| {
+            if let Some(range) = local_span(document, source, &lines, span) {
+                spans.push((range, reference));
+            } else {
+                unmapped = true;
+            }
+        });
+    });
+    spans.sort_unstable_by_key(|(range, _)| (range.start, range.end));
+    spans.dedup();
+    (!unmapped).then_some(spans)
+}
+
+pub(crate) fn source_index_terms(
+    document: &Document<'_>,
+    source: &str,
+    spelling: &str,
+) -> Option<Vec<Range<usize>>> {
+    fn visit_terms(nodes: &[InlineNode<'_>], spelling: &str, inspect: &mut impl FnMut(Span<'_>)) {
+        for node in nodes {
+            match node {
+                InlineNode::IndexTerm(term) => {
+                    if term.span().data() == spelling {
+                        inspect(term.span());
+                    }
+                    visit_terms(&term.children, spelling, inspect);
+                }
+                InlineNode::Footnote(note) => visit_terms(&note.children, spelling, inspect),
+                InlineNode::Styled(styled) => visit_terms(&styled.children, spelling, inspect),
+                InlineNode::Ref(reference) => visit_terms(&reference.children, spelling, inspect),
+                _ => {}
+            }
+        }
+    }
+    let lines: Vec<_> = std::iter::once(0)
+        .chain(source.match_indices('\n').map(|(index, _)| index + 1))
+        .collect();
+    let mut spans = Vec::new();
+    let mut unmapped = false;
+    visit_source_inlines(document, |inlines| {
+        visit_terms(inlines, spelling, &mut |span| {
+            if let Some(range) = local_span(document, source, &lines, span) {
+                spans.push(range);
+            } else {
+                unmapped = true;
+            }
+        });
+    });
+    spans.sort_unstable_by_key(|range| (range.start, range.end));
+    spans.dedup();
+    (!unmapped).then_some(spans)
+}
+
 fn collect(
     document: &Document<'_>,
     source: &Arc<str>,
     lines: &[usize],
     nodes: &[InlineNode<'_>],
     edits: &mut Vec<Edit>,
+    require_complete: bool,
 ) -> Option<()> {
     for node in nodes {
         match node {
             InlineNode::Ref(reference) => {
-                let span = reference.span();
-                let range = local_span(document, source, lines, span)?;
-                edits.push(Edit::new(Arc::clone(source), range, reference)?);
+                let edit = local_span(document, source, lines, reference.span())
+                    .and_then(|range| Edit::new(Arc::clone(source), range, reference));
+                if let Some(edit) = edit {
+                    edits.push(edit);
+                } else if require_complete {
+                    return None;
+                }
             }
             InlineNode::Styled(styled) => {
-                collect(document, source, lines, &styled.children, edits)?;
+                collect(
+                    document,
+                    source,
+                    lines,
+                    &styled.children,
+                    edits,
+                    require_complete,
+                )?;
             }
-            // These can emit anchors independent of the Ref nodes in the paragraph.
-            InlineNode::Raw { .. } | InlineNode::Footnote(_) | InlineNode::Image(_) => return None,
+            InlineNode::Footnote(footnote) if !require_complete => {
+                collect(
+                    document,
+                    source,
+                    lines,
+                    &footnote.children,
+                    edits,
+                    require_complete,
+                )?;
+            }
+            // These may emit anchors beyond the refs in a rendered paragraph.
+            InlineNode::Raw { .. } | InlineNode::Footnote(_) | InlineNode::Image(_)
+                if require_complete =>
+            {
+                return None;
+            }
             _ => {}
         }
     }
     Some(())
 }
 
-fn local_span(
+pub(crate) fn local_span(
     document: &Document<'_>,
     source: &str,
     lines: &[usize],
@@ -253,13 +584,291 @@ impl Edit {
         &self.target
     }
 
+    pub(crate) fn is_cross_reference(&self) -> bool {
+        matches!(self.form, Form::Xref | Form::Shorthand)
+    }
+
+    pub(crate) fn has_generated_label(&self) -> bool {
+        self.is_cross_reference()
+            && self.target.starts_with('#')
+            && match &self.label {
+                Label::Existing { range, .. } => range.is_empty(),
+                Label::BeforeOptions(_) | Label::Missing => true,
+            }
+    }
+
+    pub(crate) fn reference_style(&self) -> String {
+        if self.form != Form::Xref {
+            return String::new();
+        }
+        let body = self.authored()[self.target_range.end..]
+            .strip_prefix('[')
+            .and_then(|body| body.strip_suffix(']'));
+        body.and_then(|body| crate::media_properties::AttrFields::parse(body).ok())
+            .and_then(|fields| fields.named("xrefstyle").map(str::to_owned))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn write_reference_style(
+        &self,
+        source: &str,
+        target: &str,
+        label: Option<&str>,
+        style: &str,
+    ) -> Option<String> {
+        let mut edited = self.write(source, target, label)?;
+        if self.reference_style() == style {
+            return Some(edited);
+        }
+        if !["", "basic", "short", "full"].contains(&style) {
+            return None;
+        }
+        let options = crate::render::preview_options();
+        let parsed = asciidoc_html5::load_with(&edited, &options);
+        let current = source_references(&parsed, &edited).into_iter()
+            .find(|candidate| candidate.range.start == self.range.start)?;
+        if !current.has_generated_label() {
+            return None;
+        }
+        let (target, fields) = if current.form == Form::Shorthand {
+            (current.href().strip_prefix('#')?, "")
+        } else {
+            let raw = current.authored();
+            let body = raw[current.target_range.end..].strip_prefix('[')?.strip_suffix(']')?;
+            (&raw[current.target_range.clone()], body)
+        };
+        let mut fields = crate::media_properties::AttrFields::parse(fields).ok()?;
+        fields.set("xrefstyle", None, style);
+        let replacement = format!("xref:{target}[{}]", fields.finish());
+        edited.replace_range(current.range.clone(), &replacement);
+        let parsed = asciidoc_html5::load_with(&edited, &options);
+        let expected = current.range.start..current.range.start + replacement.len();
+        source_references(&parsed, &edited).iter().any(|candidate| {
+            candidate.range == expected
+                && candidate.href() == current.href()
+                && candidate.has_generated_label()
+                && candidate.reference_style() == style
+                && candidate.options.window == current.options.window
+                && candidate.options.roles == current.options.roles
+        }).then_some(edited)
+    }
+
+    pub(crate) fn behavior(&self) -> Option<LinkBehavior> {
+        if self.is_cross_reference() {
+            return None;
+        }
+        let named = |key| self.options.named.iter().rev().find(|(name, _)| name == key)
+            .map(|(_, value)| value);
+        Some(LinkBehavior {
+            window: self.options.window.clone().or_else(|| named("window").cloned()).unwrap_or_default(),
+            tooltip: named("title")
+                .map_or_else(String::new, |value| {
+                    unescape_html(&value.replace("&#91;", "[").replace("&#93;", "]"))
+                }),
+            nofollow: self.options.options.iter().any(|option| option == "nofollow"),
+            noopener: self.options.options.iter().any(|option| option == "noopener"),
+        })
+    }
+
+    pub(crate) fn write_with_behavior(&self, source: &str, target: &str, label: Option<&str>, behavior: &LinkBehavior) -> Option<String> {
+        let edited = self.write(source, target, label)?;
+        let Some(initial) = self.behavior() else { return Some(edited) };
+        if &initial == behavior {
+            return Some(edited);
+        }
+        let options = crate::render::preview_options();
+        let document = asciidoc_html5::load_with(&edited, &options);
+        let current = source_references(&document, &edited).into_iter()
+            .find(|candidate| candidate.range.start == self.range.start)?;
+        let raw = current.authored();
+        let (prefix, body) = if matches!(current.form, Form::BareUrl | Form::AngledUrl) {
+            (format!("link:{}", &raw[current.target_range.clone()]), String::new())
+        } else {
+            let end = current.target_range.end;
+            let mut body = raw[end..].strip_prefix('[')?.strip_suffix(']')?.to_owned();
+            if let Label::Existing { range, has_options, .. } = &current.label {
+                let end_label = range.end.checked_sub(end + 1)?;
+                if initial.window != behavior.window && body.as_bytes().get(end_label) == Some(&b'^') {
+                    body.remove(end_label);
+                }
+                if !has_options {
+                    body = quote_link_label(&body);
+                }
+            }
+            (raw[..end].to_owned(), body)
+        };
+        let mut fields = crate::media_properties::AttrFields::parse(&body).ok()?;
+        behavior.write_fields(&initial, &mut fields)?;
+        let amended = fields.has_named();
+        let body = fields.finish();
+        let body = if amended { &body } else { unquote_link_label(&body) };
+        let replacement = format!("{prefix}[{body}]");
+        let mut result = edited;
+        result.replace_range(current.range.clone(), &replacement);
+        let verified = asciidoc_html5::load_with(&result, &options);
+        let expected = current.range.start..current.range.start + replacement.len();
+        source_references(&verified, &result).iter().any(|candidate| {
+            candidate.range == expected && candidate.href() == current.href()
+                && candidate.behavior().as_ref() == Some(behavior)
+                && candidate.options.unrelated_to_behavior() == current.options.unrelated_to_behavior()
+        }).then_some(result)
+    }
+
     pub fn authored(&self) -> &str {
         &self.source[self.range.clone()]
+    }
+
+    pub fn line(&self) -> usize {
+        1 + self.source[..self.range.start]
+            .bytes()
+            .filter(|&byte| byte == b'\n')
+            .count()
+    }
+
+    pub(crate) fn authored_range(&self) -> Range<usize> {
+        self.range.clone()
+    }
+
+    pub(crate) fn literal_fragment_range(&self) -> Option<Range<usize>> {
+        let target = self.href.strip_prefix('#')?;
+        let raw = self.authored().get(self.target_range.clone())?;
+        let trimmed = raw.trim();
+        let id = trimmed.strip_prefix('#').unwrap_or(trimmed);
+        if id != target {
+            return None;
+        }
+        let prefix = raw.len() - raw.trim_start().len() + trimmed.len() - id.len();
+        let start = self.range.start + self.target_range.start + prefix;
+        Some(start..start + id.len())
+    }
+
+    pub(crate) fn destination_patch(
+        &self,
+        source: &str,
+        target: &str,
+    ) -> Option<(Range<usize>, String)> {
+        let updated = self.write(source, target, None)?;
+        let replacement = updated
+            .strip_prefix(&source[..self.range.start])?
+            .strip_suffix(&source[self.range.end..])?;
+        Some((self.range.clone(), replacement.into()))
+    }
+
+    pub(crate) fn destination_patch_in_dsv(
+        &self,
+        source: &str,
+        target: &str,
+        separator: &str,
+    ) -> Option<(Range<usize>, String)> {
+        if self.source.as_ref() != source || !valid_target(target) {
+            return None;
+        }
+        let id = target.strip_prefix('#')?;
+        let authored = self.authored();
+        let written_target = match self.form {
+            Form::Shorthand | Form::Xref if !id.contains(',') => {
+                if self.form == Form::Shorthand
+                    || !authored[self.target_range.clone()].starts_with('#')
+                {
+                    id
+                } else {
+                    target
+                }
+            }
+            Form::Link => target,
+            _ => return None,
+        };
+        // The delimiter would split the field if the ordinary link writer
+        // reparsed here. The table transaction verifies the escaped result.
+        let escaped = written_target.replace(separator, &format!("\\{separator}"));
+        let mut replacement = authored.to_owned();
+        replacement.replace_range(self.target_range.clone(), &escaped);
+        Some((self.range.clone(), replacement))
+    }
+
+    /// Remove the selected destination only if rendering proves that the
+    /// same label and surrounding document survive.
+    pub fn unlink(&self, source: &str, displayed_label: &str) -> Option<String> {
+        if self.source.as_ref() != source || displayed_label.trim().is_empty() {
+            return None;
+        }
+        let authored = match &self.label {
+            Label::Existing { range, .. } => self.authored().get(range.clone()),
+            _ => None,
+        };
+        let options = crate::render::preview_options();
+        let original = asciidoc_html5::convert_with(source, &options);
+        let link_escape = format!("\\{displayed_label}");
+        let literal = crate::clipboard::plain_blocks(displayed_label);
+        let id_prefix = self
+            .options
+            .id
+            .as_ref()
+            .map(|id| format!("[[{id}]]"))
+            .unwrap_or_default();
+        let empty_anchor = self
+            .options
+            .id
+            .as_ref()
+            .map(|id| format!(r#"<a id="{id}"></a>"#))
+            .unwrap_or_default();
+
+        static ANCHOR: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r#"(?s)<a\s+(?:[^">]|"[^"]*")*?\bhref="[^"]*"[^>]*>(.*?)</a>"#)
+                .expect("anchor with a link target")
+        });
+        for label in authored
+            .into_iter()
+            .chain([link_escape.as_str(), literal.as_str()])
+        {
+            if label.is_empty() || label.contains(['\n', '\r']) {
+                continue;
+            }
+            let mut candidate = source.to_string();
+            candidate.replace_range(self.range.clone(), &format!("{id_prefix}{label}"));
+            let rendered = asciidoc_html5::convert_with(&candidate, &options);
+            if ANCHOR.captures_iter(&original).any(|anchor| {
+                let entire = anchor.get(0).expect("matched anchor");
+                rendered
+                    .strip_prefix(&original[..entire.start()])
+                    .and_then(|tail| tail.strip_prefix(&empty_anchor))
+                    .and_then(|tail| tail.strip_prefix(&anchor[1]))
+                    == Some(&original[entire.end()..])
+            }) {
+                return Some(candidate);
+            }
+        }
+        None
     }
 
     /// Apply just the changed fields, leaving the original spelling of a
     /// generated or formatted label intact when the writer only changes the URL.
     pub fn write(&self, source: &str, target: &str, label: Option<&str>) -> Option<String> {
+        self.write_variant(source, target, label, false)
+    }
+
+    pub(crate) fn write_to_project_document(
+        &self,
+        source: &str,
+        target: &str,
+        label: Option<&str>,
+    ) -> Option<String> {
+        let target = target.trim();
+        if target == self.target() || !self.is_cross_reference() {
+            return self.write(source, target, label);
+        }
+        let legacy = crate::inline_authoring::project_reference_shorthand(target);
+        let heading = if (legacy || self.form == Form::Shorthand) && !target.contains('#') { "#" } else { "" };
+        self.write_variant(source, &format!("{target}{heading}"), label, legacy)
+    }
+
+    fn write_variant(
+        &self,
+        source: &str,
+        target: &str,
+        label: Option<&str>,
+        portable_shorthand: bool,
+    ) -> Option<String> {
         if self.source.as_ref() != source {
             return None;
         }
@@ -350,6 +959,14 @@ impl Edit {
                 replacement.insert_str(0, "link:");
             }
         }
+        if portable_shorthand && self.form == Form::Xref {
+            let (destination, body) = replacement.strip_prefix("xref:")?
+                .strip_suffix(']')?.split_once('[')?;
+            if body.contains(">>") {
+                return None;
+            }
+            replacement = format!("<<{destination},{body}>>");
+        }
         self.replace_verified(source, &replacement, target)
     }
 
@@ -361,9 +978,8 @@ impl Edit {
         }
         let parsed = asciidoc_html5::load_with(&edited, &crate::render::preview_options());
         let expected = self.range.start..self.range.start + replacement.len();
-        from_document(&parsed, &edited)
-            .values()
-            .flatten()
+        source_references(&parsed, &edited)
+            .into_iter()
             .any(|candidate| {
                 let target_matches = if target == self.target() {
                     candidate.href == self.href
@@ -394,21 +1010,13 @@ fn bracketed(
         .attrs
         .attributes()
         .any(|attr| attr.name().is_some())
-        || (form == Form::Xref && body.contains('=') && body.contains(','));
+        || (form == Form::Xref && body.contains('=') && (body.contains(',') || named_attribute(body)));
     let first = if has_options {
-        first_attribute(body)?
+        before_unquoted(body, ',')?
     } else {
         body
     };
-    if has_options
-        && first.split_once('=').is_some_and(|(key, _)| {
-            let key = key.trim();
-            !key.is_empty()
-                && key
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-        })
-    {
+    if has_options && named_attribute(first) {
         return Some((form, start..open, Label::BeforeOptions(open + 1)));
     }
     let trimmed = first.trim();
@@ -435,7 +1043,29 @@ fn bracketed(
     Some((form, start..open, label))
 }
 
-fn first_attribute(body: &str) -> Option<&str> {
+fn named_attribute(value: &str) -> bool {
+    value.split_once('=').is_some_and(|(key, _)| {
+        let key = key.trim();
+        !key.is_empty()
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    })
+}
+
+fn quote_link_label(label: &str) -> String {
+    if label.contains([',', '"']) || named_attribute(label) {
+        format!("\"{}\"", label.replace('"', "&quot;"))
+    } else {
+        label.to_owned()
+    }
+}
+
+fn unquote_link_label(body: &str) -> &str {
+    body.strip_prefix('"').and_then(|label| label.strip_suffix('"')).unwrap_or(body)
+}
+
+fn before_unquoted(body: &str, separator: char) -> Option<&str> {
     let mut quoted = false;
     let mut escaped = false;
     for (index, character) in body.char_indices() {
@@ -446,14 +1076,14 @@ fn first_attribute(body: &str) -> Option<&str> {
         match character {
             '\\' => escaped = true,
             '"' => quoted = !quoted,
-            ',' if !quoted => return Some(&body[..index]),
+            character if character == separator && !quoted => return Some(&body[..index]),
             _ => {}
         }
     }
     (!quoted).then_some(body)
 }
 
-fn valid_target(target: &str) -> bool {
+pub(crate) fn valid_target(target: &str) -> bool {
     let scheme = target.split_once(':').map_or("", |(scheme, _)| scheme);
     !target.is_empty()
         && !target.chars().any(|c| c.is_whitespace() || c.is_control())
@@ -468,6 +1098,16 @@ fn encode_label(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace(']', "\\]")
         .replace('=', "&#61;")
+        .replace('^', "&#94;")
+}
+
+pub(crate) fn encode_formatted_label(text: &str) -> String {
+    text.replace(']', "&#93;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace(',', "&#44;")
+        .replace('=', "&#61;")
+        .replace('"', "&quot;")
         .replace('^', "&#94;")
 }
 
@@ -515,6 +1155,64 @@ mod tests {
                 .write(input, "https://example.test/b", Some("details, part two"))
                 .unwrap(),
             "= Test\n\nRead https://example.test/a[guide,role=nav] and https://example.test/b[\"details, part two\", window=_blank].\n"
+        );
+    }
+
+    #[test]
+    fn edits_link_behavior_and_preserves_a_formatted_label_and_unrelated_options() {
+        let input = "= Test\n\nRead link:guide.html[*Safety guide*^,role=nav, opts=custom].\n";
+        let link = edits(input).remove(0);
+        assert_eq!(link.behavior().unwrap().window, "_blank");
+        let behavior = LinkBehavior { window: "read-later".into(), tooltip: "Check, then close".into(), nofollow: true, noopener: true };
+        let edited = link.write_with_behavior(input, "guide.html", None, &behavior).unwrap();
+        assert_eq!(edited, input.replace("*Safety guide*^,role=nav, opts=custom", "*Safety guide*,role=nav, opts=\"custom,nofollow,noopener\",window=read-later,title=\"Check, then close\""));
+        let reopened = edits(&edited).remove(0);
+        assert_eq!(reopened.behavior(), Some(behavior));
+        let reset = reopened.write_with_behavior(&edited, "guide.html", None, &LinkBehavior::default()).unwrap();
+        assert!(reset.contains("[*Safety guide*,role=nav, opts=\"custom\"]"));
+    }
+
+    #[test]
+    fn adds_behavior_to_an_existing_link_with_punctuation_in_the_label() {
+        let input = "Read link:guide.html[Check *this*, then close].\n";
+        let link = edits(input).remove(0);
+        let behavior = LinkBehavior { tooltip: "Checklist".into(), ..LinkBehavior::default() };
+        let edited = link.write_with_behavior(input, "guide.html", None, &behavior).unwrap();
+        assert_eq!(edited, "Read link:guide.html[\"Check *this*, then close\",title=Checklist].\n");
+        assert_eq!(edits(&edited).remove(0).write_with_behavior(&edited, "guide.html", None, &LinkBehavior::default()).unwrap(), input);
+    }
+
+    #[test]
+    fn writes_punctuation_into_a_projected_label_without_changing_options() {
+        let suffix = ",role=reference, window=_blank, title=\"Service handbook\"]";
+        let input = format!("Read link:guide.html[*inside*{suffix}].\n");
+        let renamed =
+            write_projected_label("link:guide.html[", "*inside*", suffix, "inside, ] #part");
+        let edited = format!("Read {renamed}.\n");
+        assert_eq!(
+            renamed,
+            format!("link:guide.html[\"inside, &#93; #part\"{suffix}")
+        );
+        let previous = edits(&input).remove(0);
+        let current = edits(&edited).remove(0);
+        assert_eq!(current.href(), previous.href());
+        assert!(current.options == previous.options);
+        let html = asciidoc_html5::convert_with(&edited, &crate::render::preview_options());
+        assert!(html.contains("inside, &#93; #part"), "{html}");
+    }
+
+    #[test]
+    fn unlinks_a_formatted_label_or_bare_url_without_changing_other_content() {
+        let source = "Read link:guide.html[*quick guide*] or https://example.test/guide.\n";
+        assert_eq!(
+            edits(source)[0].unlink(source, "quick guide").unwrap(),
+            "Read *quick guide* or https://example.test/guide.\n",
+        );
+        assert_eq!(
+            edits(source)[1]
+                .unlink(source, "https://example.test/guide")
+                .unwrap(),
+            "Read link:guide.html[*quick guide*] or \\https://example.test/guide.\n",
         );
     }
 

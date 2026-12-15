@@ -13,9 +13,10 @@ use asciidoc_parser::{
     parser::Fidelity,
     warnings::WarningType,
 };
+use leptos::prelude::*;
 use regex::Regex;
 
-use crate::render::preview_options;
+use crate::{media_properties::AttrFields, render::preview_options};
 
 #[derive(Clone)]
 pub struct Title {
@@ -141,10 +142,7 @@ impl Entry {
         let changed_id = new_id != self.id;
         let before = if changed_id {
             let document = asciidoc_html5::load_with(source, &preview_options());
-            if !can_pin_id(new_id)
-                || document.catalog().contains_id(new_id)
-                || has_fragment_link(source, &self.id)
-            {
+            if !can_pin_id(new_id) || document.catalog().contains_id(new_id) {
                 return None;
             }
             Some(document)
@@ -175,6 +173,16 @@ impl Entry {
         }
         if let Some(before) = before {
             let options = preview_options();
+            if changed_id {
+                let with_new_address = asciidoc_html5::load_with(&edited, &options);
+                edited = crate::bibliography_edit::rewrite_local_references(
+                    &edited,
+                    &with_new_address,
+                    &self.id,
+                    new_id,
+                )
+                .ok()?;
+            }
             let after = asciidoc_html5::load_with(&edited, &options);
             let expected_ids = before
                 .descendant_blocks()
@@ -243,12 +251,6 @@ fn id_range(
     }
 }
 
-fn has_fragment_link(source: &str, id: &str) -> bool {
-    source.contains(&format!("link:#{id}["))
-        || source.contains(&format!("href=\"#{id}\""))
-        || source.contains(&format!("href='#{id}'"))
-}
-
 fn has_rendered_fragment(html: &str, id: &str) -> bool {
     let id = escape_html(id).replace('"', "&quot;");
     let href = format!(" href=\"#{id}\"");
@@ -276,6 +278,233 @@ fn added_invalid_reference(before: &Document<'_>, after: &Document<'_>) -> bool 
         *count -= 1;
         *count < 0
     })
+}
+
+pub(crate) enum Removal {
+    Removed(String),
+    Linked(Vec<String>),
+}
+
+pub(crate) fn contents_id(document: &Document<'_>) -> Option<String> {
+    match document.toc_mode() {
+        TocMode::Disabled => None,
+        TocMode::Macro => Some(manual_contents(document)?.id().unwrap_or("toc").to_owned()),
+        _ => Some("toc".to_owned()),
+    }
+}
+
+/// A real, currently inactive contents macro will also be enabled by the
+/// insertion command. Literal examples and comments must not count.
+pub(crate) fn has_contents_block(source: &str) -> bool {
+    let (document, _) = crate::section_styles::load_with_options(source, preview_options());
+    document.descendant_blocks().any(|block| matches!(block, Block::Toc(_)))
+}
+
+fn manual_contents<'a>(document: &'a Document<'a>) -> Option<&'a asciidoc_parser::blocks::TocBlock<'a>> {
+    if document.toc_mode() != TocMode::Macro {
+        return None;
+    }
+    let mut placed = document.descendant_blocks().filter_map(|block| match block {
+        Block::Toc(toc) => Some(toc),
+        _ => None,
+    });
+    let toc = placed.next()?;
+    placed.next().is_none().then_some(toc)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MacroProperties {
+    pub(crate) depth: String,
+    pub(crate) hide_header: bool,
+    pub(crate) hide_footer: bool,
+}
+
+impl MacroProperties {
+    fn read<'a>(toc: &'a asciidoc_parser::blocks::TocBlock<'a>) -> Self {
+        let fields = toc.macro_attrlist();
+        let option = |name| toc.has_option(name) || fields.options().contains(&name);
+        Self {
+            depth: fields.named_attribute("levels").map_or_else(String::new, |field| field.value().trim().to_owned()),
+            hide_header: option("noheader"),
+            hide_footer: option("nofooter"),
+        }
+    }
+}
+
+pub(crate) fn macro_properties(source: &str) -> Option<MacroProperties> {
+    let (document, _) = crate::section_styles::load_with_options(source, preview_options());
+    let toc = manual_contents(&document)?;
+    local_span(&document, source, toc.span())?;
+    Some(MacroProperties::read(toc))
+}
+
+pub(crate) fn apply_macro_properties(source: &str, updated: &MacroProperties) -> Result<String, String> {
+    const UNMAPPED: &str = "The placed contents settings could not be located in the original document.";
+    let (document, options) = crate::section_styles::load_with_options(source, preview_options());
+    let toc = manual_contents(&document).ok_or(UNMAPPED)?;
+    let original = MacroProperties::read(toc);
+    if &original == updated {
+        return Ok(source.to_owned());
+    }
+    if original.depth != updated.depth && !updated.depth.is_empty()
+        && !updated.depth.parse::<u8>().is_ok_and(|depth| depth <= 5)
+    {
+        return Err("Choose a contents depth between zero and five.".into());
+    }
+    let range = local_span(&document, source, toc.span()).ok_or(UNMAPPED)?;
+    let owned = &source[range.clone()];
+    let directive = owned.lines().next_back().ok_or(UNMAPPED)?;
+    let fields = directive.trim_end().strip_prefix("toc::[").and_then(|line| line.strip_suffix(']'))
+        .ok_or(UNMAPPED)?;
+    let start = range.start + owned.rfind(directive).ok_or(UNMAPPED)? + "toc::[".len();
+    let mut parsed = AttrFields::parse(fields)?;
+    if original.depth != updated.depth {
+        parsed.set("levels", None, &updated.depth);
+    }
+    let toggles = [
+        ("noheader", original.hide_header, updated.hide_header),
+        ("nofooter", original.hide_footer, updated.hide_footer),
+    ].into_iter().filter_map(|(name, before, after)| (before != after).then_some((name, after)))
+        .collect::<Vec<_>>();
+    parsed.options(&toggles, &["noheader", "nofooter"])?;
+    let mut edited = source.to_owned();
+    edited.replace_range(start..start + fields.len(), &parsed.finish());
+    let rendered = asciidoc_html5::load_with(&edited, &options);
+    let settled = manual_contents(&rendered).ok_or(UNMAPPED)?;
+    if MacroProperties::read(settled) != *updated || settled.id() != toc.id() {
+        return Err("Existing contents metadata prevents that setting from changing safely.".into());
+    }
+    Ok(edited)
+}
+
+#[component]
+pub(crate) fn PlacedContentsPanel(
+    initial: MacroProperties,
+    apply: Callback<MacroProperties, Result<(), String>>,
+    cancel: Callback<()>,
+) -> impl IntoView {
+    let properties = RwSignal::new(initial);
+    let error = RwSignal::new(None::<String>);
+    view! {
+        <form class="panel authoring-panel" aria-label="Placed contents properties"
+            node_ref=crate::authoring_panel::focus_panel()
+            on:submit=move |event| {
+                event.prevent_default();
+                if let Err(message) = apply.run(properties.get_untracked()) {
+                    error.set(Some(message));
+                }
+            }
+            on:keydown=move |event: web_sys::KeyboardEvent| {
+                if event.key() == "Escape" && !event.is_composing() {
+                    event.prevent_default();
+                    cancel.run(());
+                }
+            }>
+            <label>
+                "Canvas depth"
+                <input type="number" min="0" max="5" placeholder="Use document depth"
+                    prop:value=move || properties.with(|current| current.depth.clone())
+                    on:input=move |event| properties.update(|current| current.depth = event_target_value(&event)) />
+            </label>
+            <label class="table-option">
+                <input type="checkbox" prop:checked=move || properties.with(|current| current.hide_header)
+                    on:change=move |event| properties.update(|current| current.hide_header = event_target_checked(&event)) />
+                "Hide printed header"
+            </label>
+            <label class="table-option">
+                <input type="checkbox" prop:checked=move || properties.with(|current| current.hide_footer)
+                    on:change=move |event| properties.update(|current| current.hide_footer = event_target_checked(&event)) />
+                "Hide printed footer"
+            </label>
+            <button type="submit" class="button">"Apply contents settings"</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
+            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{message}</p> })}
+        </form>
+    }
+}
+
+/// Removes the generated contents and preserves its sections and independent
+/// outline settings.
+pub(crate) fn remove(source: &str) -> Result<Removal, &'static str> {
+    let (before, options) = crate::section_styles::load_with_options(source, preview_options());
+    let id = contents_id(&before).ok_or("Choose a table of contents with a unique position in this document.")?;
+    let locate = |span| local_span(&before, source, span).ok_or("The table of contents source could not be located.");
+    let full_lines = |range: Range<usize>| {
+        let start = source[..range.start].rfind('\n').map_or(
+            usize::from(source.starts_with('\u{feff}')) * '\u{feff}'.len_utf8(),
+            |index| index + 1,
+        );
+        start..line_end(source, range.end)
+    };
+    let mut ranges = match before.toc_mode() {
+        TocMode::Disabled => return Err("The document has no generated table of contents."),
+        TocMode::Macro => {
+            let mut blocks = before.descendant_blocks().filter(|block| matches!(block, Block::Toc(_)));
+            let block = blocks.next().ok_or("The table of contents block could not be located.")?;
+            if blocks.next().is_some() {
+                return Err("Choose a table of contents that has a unique position in this document.");
+            }
+            let mut range = full_lines(locate(block.span())?);
+            let preceding = source[..range.start].lines().next_back();
+            if preceding.is_some_and(|line| line.trim() == "+") {
+                return Err("The table of contents belongs to a list item.");
+            }
+            let following_end = line_end(source, range.end);
+            if preceding.is_some_and(|line| line.trim().is_empty())
+                && matches!(&source[range.end..following_end], "\n" | "\r\n")
+            {
+                range.end = following_end;
+            }
+            vec![range]
+        }
+        _ => before.header().attributes()
+            .filter(|entry| ["toc", "toc2"].iter().any(|name| entry.name().data().eq_ignore_ascii_case(name)))
+            .map(|entry| locate(entry.span()).map(full_lines))
+            .collect::<Result<Vec<_>, _>>()?,
+    };
+    if ranges.is_empty() {
+        return Err("The table of contents is controlled outside this document.");
+    }
+
+    let mut edited = source.to_owned();
+    ranges.sort_by_key(|range| std::cmp::Reverse(range.start));
+    for range in ranges {
+        edited.replace_range(range, "");
+    }
+    let after = asciidoc_html5::load_with(&edited, &options);
+    let rendered = crate::render::canvas_document_html(&after, &options);
+    if rendered.contains(&format!("id=\"{}\"", escape_html(&id).replace('"', "&quot;"))) {
+        return Err("Another setting or block still generates the table of contents.");
+    }
+    if has_rendered_fragment(&rendered, &id) {
+        let targets = after.descendant_blocks()
+            .filter_map(|block| block.id())
+            .map(str::to_owned)
+            .collect();
+        return Ok(Removal::Linked(targets));
+    }
+    if added_invalid_reference(&before, &after) {
+        return Err("A link still points to the table of contents.");
+    }
+    Ok(Removal::Removed(edited))
+}
+
+pub(crate) fn retarget_and_remove(source: &str, target: &str) -> Result<String, String> {
+    let Removal::Linked(targets) = remove(source)? else {
+        return Err("The contents no longer have an incoming link.".into());
+    };
+    if !targets.iter().any(|id| id == target) {
+        return Err("Choose a destination that will remain in the document.".into());
+    }
+    let (document, _) = crate::section_styles::load_with_options(source, preview_options());
+    let removed = contents_id(&document).ok_or("The table of contents could not be located.")?;
+    let redirected = crate::section_edit::redirect_local_references(
+        &document, source, &(0..0), &[removed], target,
+    )?;
+    match remove(&redirected)? {
+        Removal::Removed(source) => Ok(source),
+        Removal::Linked(_) => Err("A reference could not be redirected safely.".into()),
+    }
 }
 
 /// Appends a top-level section, leaving contents generation to the document's settings.
@@ -347,7 +576,7 @@ fn valid_entry_text(text: &str, marker_len: usize) -> bool {
             .is_some_and(|(_, suffix)| is_heading_marker(suffix, marker_len))
 }
 
-fn can_pin_id(id: &str) -> bool {
+pub(crate) fn can_pin_id(id: &str) -> bool {
     let mut chars = id.chars();
     chars
         .next()
@@ -361,11 +590,36 @@ fn can_pin_id(id: &str) -> bool {
 enum Edit {
     Insert { line_ending: &'static str },
     Replace { has_value: bool },
+    BlockTitle { line_start: usize, line_end: usize },
 }
 
 pub fn from_document(document: &Document<'_>, source: &str) -> Option<Title> {
-    if matches!(document.toc_mode(), TocMode::Disabled | TocMode::Macro)
-        || document.descendant_blocks().any(|block| {
+    contents_id(document)?;
+    if document.toc_mode() == TocMode::Macro
+        && let Some(block) = document.descendant_blocks().find(|block| matches!(block, Block::Toc(_)))
+        && let Some(title) = block.title_source()
+    {
+        let range = local_span(document, source, title)?;
+        let rendered = block.title()?;
+        if title.data().contains(['\n', '\r'])
+            || (rendered != escape_html(title.data())
+                && (rendered != title.data() || rendered.contains('<')))
+        {
+            return None;
+        }
+        let line_start = source[..range.start].rfind('\n').map_or(0, |index| index + 1);
+        if &source[line_start..range.start] != "." {
+            return None;
+        }
+        let line_end = line_end(source, range.end);
+        return Some(Title {
+            header: source[..line_end].to_owned(),
+            range,
+            edit: Edit::BlockTitle { line_start, line_end },
+        });
+    }
+
+    if document.descendant_blocks().any(|block| {
             matches!(block, Block::DocumentAttribute(attr)
                 if attr.name().data().eq_ignore_ascii_case("toc-title"))
         })
@@ -459,6 +713,15 @@ impl Title {
         }
 
         let text = text.trim();
+        if let Edit::BlockTitle { line_start, line_end } = self.edit {
+            let mut edited = source.to_owned();
+            if text.is_empty() {
+                edited.replace_range(line_start..line_end, "");
+            } else {
+                edited.replace_range(self.range.clone(), &crate::clipboard::plain_blocks(text));
+            }
+            return Some(edited);
+        }
         let value = if text.contains('{')
             || text.starts_with("pass:")
             || text.ends_with(" \\")
@@ -478,6 +741,7 @@ impl Title {
             }
             Edit::Replace { has_value: false } if !value.is_empty() => format!(" {value}"),
             Edit::Replace { .. } => value,
+            Edit::BlockTitle { .. } => unreachable!(),
         };
         let mut edited = source.to_string();
         edited.replace_range(self.range.clone(), &replacement);
@@ -522,6 +786,13 @@ fn escape_html(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_only_real_contents_blocks_even_before_macro_mode_is_enabled() {
+        let sample = "= Example\n\n----\ntoc::[]\n----\n\n////\ntoc::[]\n////\n";
+        assert!(!has_contents_block(sample));
+        assert!(has_contents_block(&format!("{sample}\ntoc::[levels=2]\n")));
+    }
 
     fn title(source: &str) -> Option<Title> {
         from_document(&asciidoc_html5::load(source), source)
@@ -606,14 +877,16 @@ mod tests {
                 .is_none()
         );
 
-        for xref in ["<<old>>", "xref:old[]", "link:#old[old]"] {
+        for (xref, new_ref) in [
+            ("<<old>>", "<<new>>"),
+            ("xref:old[]", "xref:new[]"),
+            ("link:#old[old]", "link:#new[old]"),
+        ] {
             let source = format!("{source}\nSee {xref}.\n");
-            assert!(
-                entries(&source)["old"]
-                    .write_link(&source, "New", "new")
-                    .is_none(),
-                "{xref}"
-            );
+            let revised = entries(&source)["old"]
+                .write_link(&source, "New", "new")
+                .unwrap();
+            assert!(revised.contains(&format!("See {new_ref}.")), "{revised}");
         }
     }
 
@@ -804,6 +1077,14 @@ mod tests {
     }
 
     #[test]
+    fn edits_the_title_of_a_manually_placed_contents_block() {
+        let source = "= Guide\n:toc: macro\n\ntoc::[]\n\n== Start\n";
+        let edited = title(source).unwrap().write(source, "On this page").unwrap();
+        assert_eq!(edited, "= Guide\n:toc: macro\n:toc-title: On this page\n\ntoc::[]\n\n== Start\n");
+        assert_eq!(asciidoc_html5::load(&edited).toc_title(), "On this page");
+    }
+
+    #[test]
     fn leaves_unsupported_title_sources_for_source_mode() {
         for source in [
             ":toc:",
@@ -813,7 +1094,6 @@ mod tests {
             "= Guide\n:toc:\n:label: Sections\n:toc-title: {label}\n\n== Start\n",
             "= Guide\n:toc:\n\n== Start\n\n:toc-title: In the body\n",
             "= Guide\n:toc:\nifdef::toc[]\n:toc-title: Conditional\nendif::[]\n\n== Start\n",
-            "= Guide\n:toc: macro\n\ntoc::[]\n\n== Start\n",
         ] {
             assert!(title(source).is_none(), "{source}");
         }

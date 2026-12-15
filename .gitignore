@@ -2,6 +2,8 @@
 /dist
 /pkg
 /CustomerDocumentation/
+/writer-templates/
 
 rustc-ice-*.txt
 .direnv/
+__pycache__/

@@ -1,0 +1,70 @@
+import {setTimeout as delay} from "node:timers/promises";
+
+const recentSaves = new WeakMap();
+
+// Chrome can suppress bursts of downloads even when each click reaches the
+// Save button. Pace long sequences without retrying a dropped export.
+export async function downloadDraft(page) {
+    const times = recentSaves.get(page) ?? [];
+    recentSaves.set(page, times);
+    if (times.length === 9) {
+        const wait = times.shift() + 1200 - performance.now();
+        if (wait > 0) await delay(wait);
+    }
+    const [download] = await Promise.all([
+        page.waitForEvent("download", {timeout: 6000}),
+        page.getByRole("button", {name: "Save .adoc", exact: true}).click(),
+    ]);
+    times.push(performance.now());
+    return download;
+}
+
+export async function watchSource(page) {
+    // Check the whole journey, including dialogs and preview transitions.
+    // Programmatic updates of the hidden textarea's value are expected.
+    // Any actual visit to Source would invalidate a visual authoring test.
+    const violations = [];
+    page.on("console", message => {
+        if (message.text().startsWith("Source workflow violation/")) violations.push(message.text());
+    });
+    await page.addInitScript(guardSource);
+    await page.evaluate(guardSource);
+    return violations;
+}
+
+function guardSource() {
+    if (window !== window.top) return;
+    const report = event => console.error("Source workflow violation/" + event);
+    for (const event of ["focus", "beforeinput", "input"]) {
+        document.addEventListener(event, e => {
+            if (e.target.matches?.("textarea.source")) report(event);
+        }, true);
+    }
+    // Observe the ancestor chain, including removal or replacement on a
+    // document switch, without forcing a layout for every canvas keystroke.
+    const watch = () => {
+        guard.disconnect();
+        const sources = document.querySelectorAll("textarea.source");
+        if (!sources.length) guard.observe(document, {childList: true, subtree: true});
+        for (const source of sources) {
+            for (let node = source; node; node = node.parentElement) {
+                guard.observe(node, {childList: true, attributes: true, attributeFilter: ["class", "style", "hidden"]});
+            }
+            if (source.checkVisibility({visibilityProperty: true})) report("visible");
+        }
+    };
+    const guard = new MutationObserver(watch);
+    watch();
+}
+
+// Project tests can open related documents in new tabs. Cover every tab
+// and reload in the context before navigating to the editor.
+export async function guardProjectSource(context) {
+    context.on("console", message => {
+        if (message.text().startsWith("Source workflow violation/")) {
+            console.error(message.text(), message.page()?.url());
+            process.exitCode = 1;
+        }
+    });
+    await context.addInitScript(guardSource);
+}

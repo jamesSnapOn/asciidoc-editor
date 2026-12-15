@@ -1,0 +1,180 @@
+--- a/src/blocks/table.rs
++++ b/src/blocks/table.rs
+@@ -1564,9 +1564,9 @@
+ /// Parse a DSV region into its [fields](DataField), returning them in document
+ /// order together with the number of fields in the first row.
+ ///
+-/// Each non-empty line is a row. Whitespace surrounding each value is stripped,
+-/// and the separator can be included in a value by escaping it with a single
+-/// backslash (`\:`). An enclosing character is not recognized.
++/// An escaped separator is part of the current field. If it ends a physical
++/// line, the field continues on the next line, as in Asciidoctor. An enclosing
++/// character is not recognized in DSV.
+ fn parse_dsv_fields<'src>(region: Span<'src>, separator: &str) -> (Vec<DataField<'src>>, usize) {
+     let data = region.data();
+     let n = data.len();
+@@ -1576,7 +1576,8 @@
+ 
+     let mut fields: Vec<DataField<'src>> = vec![];
+     let mut first_row_len = 0usize;
+-    let mut row_count = 0usize;
++    let mut field_start = 0usize;
++    let mut continued = false;
+     let mut i = 0usize;
+ 
+     while i < n {
+@@ -1584,63 +1585,61 @@
+         while line_end < n && at(line_end) != Some(b'\n') {
+             line_end += 1;
+         }
+-
+-        if data.get(i..line_end).unwrap_or("").trim().is_empty() {
+-            i = if line_end < n { line_end + 1 } else { line_end };
+-            continue;
+-        }
+-
+-        let in_line = |pos: usize| {
+-            data.get(pos..line_end)
+-                .is_some_and(|s| s.starts_with(separator))
+-        };
+-
+-        let mut fields_in_row = 0usize;
+-        let mut field_start = i;
++        let next_line = (line_end + 1).min(n);
++        let line = data.get(i..line_end).unwrap_or_default();
++        if !continued {
++            if line.trim().is_empty() {
++                i = next_line;
++                continue;
++            }
++            field_start = i;
++        }
++
++        let content_end = i + trim_dsv_line_end(line).len();
+         let mut p = i;
+-
++        continued = false;
+         while p < line_end {
+-            // A backslash that escapes the separator (`\:`) is not a boundary;
+-            // skip past both so the separator stays in the value.
+-            if at(p) == Some(b'\\')
+-                && data
+-                    .get(p + 1..line_end)
+-                    .is_some_and(|s| s.starts_with(separator))
+-            {
+-                p += 1 + sep_len;
++            let rest = data.get(p..line_end).unwrap_or_default();
++            if rest.starts_with(&escaped) {
++                p += escaped.len();
++                // The publisher removes physical-line padding before deciding
++                // whether the escape continues the cell. Keep those bytes in
++                // the raw span, and remove them only from the displayed value.
++                if p == content_end && next_line < n {
++                    continued = true;
++                    break;
++                }
+                 continue;
+             }
+-
+-            if in_line(p) {
++            if rest.starts_with(separator) {
+                 fields.push(make_dsv_field(region, field_start, p, &escaped, separator));
+-                fields_in_row += 1;
+                 p += sep_len;
+                 field_start = p;
+                 continue;
+             }
+-
+             p += 1;
+         }
+ 
+-        // The final field of the line runs to the line end.
+-        fields.push(make_dsv_field(
+-            region,
+-            field_start,
+-            line_end,
+-            &escaped,
+-            separator,
+-        ));
+-        fields_in_row += 1;
+-
+-        if row_count == 0 {
+-            first_row_len = fields_in_row;
+-        }
+-        row_count += 1;
+-
+-        i = if line_end < n { line_end + 1 } else { line_end };
++        if !continued {
++            fields.push(make_dsv_field(
++                region,
++                field_start,
++                line_end,
++                &escaped,
++                separator,
++            ));
++            if first_row_len == 0 {
++                first_row_len = fields.len();
++            }
++        }
++        i = next_line;
+     }
+ 
+     (fields, first_row_len)
++}
++
++fn trim_dsv_line_end(line: &str) -> &str {
++    line.trim_end_matches([' ', '\t', '\r', '\x0b', '\x0c', '\0'])
+ }
+ 
+ /// Build a DSV [field](DataField) from the byte range `start..end`, unescaping
+@@ -1654,11 +1653,17 @@
+     separator: &str,
+ ) -> DataField<'src> {
+     let trimmed = trim_surrounding_whitespace(region.slice(start..end));
+-    let replacement = if trimmed.data().contains(escaped) {
+-        Some(trimmed.data().replace(escaped, separator))
+-    } else {
+-        None
+-    };
++    let value = trimmed.data();
++    let replacement = value.contains(escaped).then(|| {
++        if !value.contains('\n') {
++            return value.replace(escaped, separator);
++        }
++        value
++            .split('\n')
++            .map(|line| trim_dsv_line_end(line).replace(escaped, separator))
++            .collect::<Vec<_>>()
++            .join("\n")
++    });
+ 
+     DataField {
+         content: trimmed,
+@@ -3348,6 +3353,27 @@
+     };
+ 
+     #[test]
++    fn a_terminal_dsv_escape_keeps_the_entire_field_span() {
++        let input = "A::B\\::  \n  C::D\nE::F::G";
++        let (fields, width) = super::parse_dsv_fields(Span::new(input), "::");
++        assert_eq!(width, 3);
++        let raw: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
++        assert_eq!(raw, ["A", "B\\::  \n  C", "D", "E", "F", "G"]);
++        let continued = fields.get(1).and_then(|field| field.replacement.as_deref());
++        assert_eq!(continued, Some("B::\n  C"));
++    }
++
++    #[test]
++    fn a_terminal_dsv_escape_at_eof_keeps_the_last_value() {
++        let (fields, width) = super::parse_dsv_fields(Span::new("A|B\\|\n"), "|");
++        assert_eq!(width, 2);
++        assert_eq!(
++            fields.last().and_then(|field| field.replacement.as_deref()),
++            Some("B|")
++        );
++    }
++
++    #[test]
+     fn absolute_cell_directive_origin_resolves_locations() {
+         let cell_origin = SourceLine(Some("outer.adoc".to_owned()), 5);
+ 

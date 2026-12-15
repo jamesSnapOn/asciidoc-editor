@@ -19,6 +19,78 @@ contents, headings, a list, a code block and a table — with the formatting
 toolbar above
 it.](https://media.githubusercontent.com/media/AlexanderThaller/asciidoc-editor/main/docs/screenshot.png)
 
+## Writing a document
+
+Choose **New document**, fill in the title and author, and choose a template.
+The caret lands in the empty body when you select **Create document**.
+**Document settings** lets you update those properties or enable the automatic
+table of contents. **Save .adoc** downloads an AsciiDoc file you can reopen
+with **Open**.
+
+In Rich text, hover an editable link and select its pencil to open the form
+with its text and destination filled in. With the link focused, Alt+Enter
+opens the same form. Hover an editable section heading for **Delete section**,
+which confirms removal of its contents and supports Undo. When the caret is
+inside a list item, the context toolbar offers **Insert item before** and
+**Insert item after** at the same nesting level.
+
+Choose **Insert an image** and **Choose image…** to see a local file before
+inserting it. You can also paste or drop an image into the canvas to open the
+same controls. The panel shows where the image will go and accepts a description
+for readers using assistive technology. When the caret is in a list, the image
+goes after the entire list. Use **Insert image in list item…** to attach it to
+the selected item. Hover an existing image and select its pencil to change its
+properties. Press Escape to cancel an image edit and return to the image.
+Dropping a file on a paragraph places the picture after that paragraph, even
+when the caret is elsewhere. Pasting uses the caret. On a list, a drop
+places the picture after the whole list.
+
+The image pencil also opens **Size, alignment, and caption**. Set pixel
+dimensions for the editing canvas, a separate publishing width for PDF, and
+the figure's alignment, caption, or link. Choose **Decorative image** for an
+image whose content is already conveyed by nearby text. **Insert block…** creates structured
+blocks and tables from fields. **Insert inline element…** inserts references,
+footnotes, keyboard shortcuts, and other semantic elements at the caret.
+Use **Insert equation…** for a displayed AsciiMath or LaTeX expression.
+Typeset math requires the publishing profile's math renderer.
+Use **Block properties** for titles, roles, anchors, quote attribution, and
+code language. The **Text processing** settings change how an individual block
+handles formatting, attributes, and other substitutions. **Organize block** moves or removes a selected block, while
+**Organize container** acts on its enclosing quote or similar block. Use
+**Container style** to change its type and **Remove wrapper** to keep its
+contents when that preserves their meaning. **List properties** sets marker
+style and numbering. The table pencil opens layout and column properties.
+Within a table, Tab moves to the next cell and the context toolbar offers
+cell styles, movement, merging, and splitting. To import data, choose
+**Insert block…**, **Table**, and **Table data**.
+
+Choose **Insert equation…** for a separate equation or **Insert inline
+element…** and **Equation** for one inside a sentence. Choose **Build
+visually** to assemble an expression from values, fractions, powers, roots,
+comparisons and other operations. Each part can itself be an expression.
+For example, select **Fraction**, type a numerator and set **Denominator
+type** to **Square root**. The preview changes as you type. Reopen the
+equation to revise a single part. For other imported notation, **Build a
+replacement** starts a fresh expression. Escape cancels the edit.
+
+**Document settings** provides contents, page size, and revision fields.
+**PDF publishing layout…** sets margins, covers, the title page, and page
+number visibility. Select a page break to change orientation from that point.
+Use **Outline** to navigate the document by heading.
+**Paragraph properties** sets lead or literal style, alignment, and hard breaks.
+Select **Include file…** to reference a file, or hover an existing include to
+open its path and filters. **Content condition** controls when the selected
+block appears. **Content conditions…** lists existing conditions, including
+blocks that are currently hidden.
+Use **Document attributes** for additional document options. **Find and
+replace…** finds text in the canvas and can limit changes to the current
+selection. Pasting formatted prose and simple lists
+preserves their supported styles and structure.
+
+See the [formatting coverage inventory](docs/asciidoc-formatting-coverage.md)
+for verified actions and limitations. The [browser checks](docs/asciidoc-compatibility.md#checking-the-writer-matrix)
+can generate a searchable report of the tested workflows with Source hidden.
+
 ## Using it in a page
 
 ```sh
@@ -78,6 +150,7 @@ whatever classes the page put on it.
 | `richText` | `true` | start in rich text rather than source |
 | `onFile` | none | takes pasted, dropped and picked files; answers with the AsciiDoc to put in for each (`FileCallback`) |
 | `baseUrl` | the page's address | what relative image and link targets in the rendering resolve against |
+| `pdfPreview` | none | enables the PDF preview with `{ endpoint, document?, theme?, templates? }` |
 | `toolbar` | every button | which toolbar buttons to show (`{ show?, hide? }`, see [Toolbar](#toolbar)) |
 | `theme` | `"dark"` | `"dark"`, `"light"`, or `"auto"` to follow `prefers-color-scheme`: the defaults the colours start from (see [Theming](#theming)) |
 
@@ -94,7 +167,8 @@ does not change every line.
 #### Files
 
 Without `onFile`, a picture that is pasted, dropped or picked in the image
-panel is embedded in the document as a `data:` URI, up to 2 MB. With it, every
+panel can be embedded in the document as a `data:` URI. The picker accepts PNG,
+JPEG, and SVG. With `onFile`, every
 file goes to the page instead — all of the files of a paste or drop, one call
 each, in order — and whatever the page answers goes in as a block of its own,
 below the block being edited:
@@ -129,6 +203,133 @@ relative target such as `image::assets/a.png[]` resolves against the page.
 instead: with `baseUrl: "/files/"` that image loads from `/files/assets/a.png`.
 The document itself is not changed.
 
+### Previewing a publishing theme locally
+
+Use the same Asciidoctor PDF installation you publish with. Build the editor
+with `trunk build` or use the `dist` from a running `trunk serve`. Then start
+the local preview service with the project root and a document within it.
+
+```sh
+python3 tools/pdf-preview.py \
+  --project-root /path/to/project \
+  --document docs/manual.adoc \
+  --working-directory /path/to/project/docs \
+  --template-directory /path/to/project/themes
+```
+
+Open the [local PDF-enabled editor](http://127.0.0.1:8081/?pdf-preview). The
+editor loads the configured document as a browser draft. **PDF preview** renders
+the current draft with Asciidoctor PDF and **Back to editor** returns to the
+draft. **Refresh PDF** renders again after an external theme or asset changes.
+Open **Publishing warnings** when Asciidoctor reports a problem alongside a
+usable PDF. The message identifies issues such as an image the publisher could
+not load. Return to Rich text to fix the document and render it again.
+Use **Page break** in Rich text to insert an AsciiDoc page break after the
+selected block. Its properties can force a blank page or advance to the next
+column in a multi-column template. Use PDF preview to check where the next
+block starts.
+The service writes generated PDFs to a temporary directory. **Save .adoc**
+downloads a copy of the draft.
+
+In **Document settings**, choose a standard paper size or enter a custom
+width and height. **PDF publishing layout** controls margins, covers, running
+headers and footers, bookmarks, and screen, print, or prepress output. It also
+controls printed link addresses, wrapping of Chinese and Japanese text, and
+word hyphenation when the publisher has a dictionary installed. When the
+selected theme uses custom document fields in its running text, the same
+panel shows those fields so you can fill them in and check the published
+result without opening Source. Use **Page artwork** to upload an image or
+choose a path for a title-page logo, a background, or a foreground image.
+Set its placement and size where the selected converter supports those options.
+
+For a document with an underlined title or section headings, **Document
+settings** can offer **Convert title** or **Convert headings** after the
+configured Asciidoctor verifies equivalent output. Conversion preserves
+anchors, links, and unrelated source, and can be undone.
+
+Use **Preview variant…** to set or unset attributes used by content
+conditions for the current editing session. The canvas and PDF preview
+use the selected values. Saving the draft preserves the document’s own
+attribute definitions.
+
+Use repeatable `--template-directory` flags to offer YAML themes by name, or
+`--templates` with a JSON array to define your own labels and document defaults.
+Each entry requires `id` and `label` and can supply `doctype`, `theme`, and
+`themesdir`. Set `doctype` to `article` or `book` when the template requires it.
+The editor saves the selected template's document type and theme as standard
+AsciiDoc attributes. Embedded editors can pass the same entries as
+`pdfPreview.templates`.
+
+Add `--writer-templates /path/to/writer-templates` to let a writer save
+variations in a separate, writable folder. In **New document** or **Document
+settings**, select a publishing template, choose **Customize template…**,
+name the copy, and choose what to change. You can set article columns and
+spacing, title placement, running text, page numbering, and figure and table
+styles. **Save template copy** creates a new entry in the library. Then
+apply the settings and use **PDF preview** to check the printed pages.
+When adding running text to a template with no header or footer, set a
+height for that area so the text has space to print.
+Escape discards unsaved choices. Undo on the page restores the previous
+template selection and leaves the saved copy available for another document.
+
+Each copy is a standard YAML theme that inherits from its original. Keep
+both files available to the publisher at the same relative paths. The
+service never replaces an existing template. With this option omitted the
+library stays read-only.
+
+Set `--working-directory` to the directory you publish from so relative theme
+paths resolve the same way. The document's own attributes select its theme by
+default. For a profile with a fixed theme, omit the template catalog and set
+`--theme` or `--themes-dir`. Use `--fonts-dir` and repeated `--attribute` flags
+to match other explicit publishing overrides. Use `--asciidoctor-pdf` to select
+a particular publishing installation and repeat `--require` for the extension
+libraries loaded by its publishing command. The local service defaults to the
+CLI's `unsafe` safe mode for trusted projects and supports an explicit `--safe-mode`.
+
+With `--require asciidoctor-diagram` and the publishing installation's PlantUML
+engine available, **Insert sequence diagram…** opens fields for participants
+and messages. The canvas and PDF use the configured renderer. Select the
+diagram's pencil to edit it again.
+
+With Asciidoctor Mathematical installed in the publishing environment, add
+`--require asciidoctor-mathematical --attribute mathematical-format=svg` to
+typeset supported inline and displayed equations in Rich text and the PDF
+preview. The notation stays visible and editable when the renderer is
+unavailable. The equation form edits the expression and its notation.
+
+For a trusted local project, `--edit-project-files` enables **Open included
+file** in the include pencil. The included file opens in its own Rich text tab
+with its own undo history. Use **Save to project** to update that file. If it
+has changed on disk, the editor keeps the draft and reports the conflict.
+
+The local publishing profile shows resolved includes in the canvas. Use
+**Show include references** to see and configure the include points. With
+project file editing enabled, use **Show included content** to revise mapped
+paragraphs in place and **Save included edits** to update their owning files.
+In an assembled document, Undo and Redo follow the order of your edits
+across the main document and included files. They change the draft.
+Saving each file is a separate action.
+The project link picker follows
+nested includes and only lists the destinations visible in that composition.
+
+The local publishing editor loads project-relative images in the writing
+canvas. Relative paths in drafts resolve from the configured document's
+directory. A file chosen through the picker is embedded in the AsciiDoc and
+travels with the saved document.
+
+The standalone editor keeps autosaved drafts in IndexedDB so it can recover
+documents with large images after a reload. **Save .adoc** downloads the
+document as a file.
+
+Embedded editors can point `pdfPreview.endpoint` at a same-origin service that
+accepts `POST` requests with JSON `{ "source": "..." }` and returns
+`application/pdf`, or a non-success HTTP response with JSON `{ "error": "..." }`.
+New and locally opened drafts can include an optional `document` basename in
+the request. The bundled service uses the configured project's resource paths.
+The browser displays the PDF in a separate frame. On hosts that set a Content
+Security Policy, this uses `connect-src 'self'` and `frame-src blob:` alongside
+the directives already used by the editor.
+
 ### Toolbar
 
 Every button has a stable id; `show` keeps only the ids it names, and `hide`
@@ -146,12 +347,12 @@ mount("#editor", { toolbar: { show: ["format", "history"] } });
 |---|---|---|
 | | `brand` | the "AsciiDoc" label |
 | | `mode` | the Rich text / Source switch |
-| `format` | `bold`, `italic`, `link`, `code` | inline formatting (rich text only) |
+| `format` | `bold`, `italic`, `link`, `code`, `textStyles` | inline formatting (rich text only) |
 | `lists` | `bulletList`, `admonition`, `numberedList` | lists, and the note admonition (rich text only) |
 | `blocks` | `body`, `quote`, `codeBlock`, `headings` | the kind of block; `headings` is all three heading buttons (rich text only) |
 | `history` | `undo`, `redo` | |
-| `insert` | `table`, `rule`, `image` | insert a table, a thematic break, an image |
-| `file` | `open`, `saveAdoc`, `exportHtml` | open a file, download `.adoc`, download `.html` |
+| `insert` | `table`, `rule`, `pageBreak`, `image`, `insertBlock`, `inlineElement` | insert blocks and inline elements |
+| `file` | `newDocument`, `documentSettings`, `documentAttributes`, `findReplace`, `open`, `saveAdoc`, `exportHtml`, `pdfPreview` | create, configure, search, open, save, and preview a document |
 
 The separators follow what is left: none at either end, none around a group
 that is gone. With nothing left the toolbar row is not drawn at all. Hiding a
@@ -369,6 +570,28 @@ moving both.
 `trunk serve` runs `src/main.rs`, which is the same library mounted onto a bare
 page.
 
+### Low-resource local checks
+
+With the toolchain and dependencies already cached, these commands run one
+offline build or test suite at a time on macOS and Linux. Each command takes
+the same lock and exits if another is running. Cargo, the test harness and
+Rayon use one job or worker each. Commands run at reduced priority and use
+the utility scheduling class on macOS. The static preview keeps development
+assertions and omits debug symbols to reduce build memory and download size.
+The lock applies to this helper. Independently launched watchers and IDE jobs
+can still run.
+
+```sh
+python3 tools/quiet-build.py test
+python3 tools/quiet-build.py build
+python3 -m http.server 8080 --bind 127.0.0.1 --directory target/preview
+```
+
+The last command serves static files without watching the working tree. For a
+publishing preview, pass `--dist target/preview` to `tools/pdf-preview.py`.
+The separate [minimal embedding example](demo/minimal.html) uses the package
+created by `./build-package.sh`.
+
 ### How it works
 
 The AsciiDoc source is the only state. It is rendered to HTML with source
@@ -387,21 +610,17 @@ line numbers of the blocks below it are shifted instead.
 
 ### Editing links and contents
 
-In Rich text, choose **Edit link** in the toolbar and select a link from the
-document. The form fills its destination and text. Clicking a link in the
-document follows it. Editing a generated contents entry changes its section
-title or anchor. A title-only edit keeps the address, and addresses with
-detected incoming references are protected.
+In Rich text, open a link's pencil to edit its destination and text. Clicking
+the link follows it. Editing a generated contents entry changes its section
+title or anchor. A title-only edit keeps the address.
 
 **Add section** in the toolbar appends a top-level section. Leave the address
 blank to have AsciiDoc generate it. The document's existing contents settings
 determine whether and where the entry appears.
 
-### What stays source-only
-
-Cell specifiers (`2+|`, `a|`, `^|`), explicitly numbered ordered lists, image
-sizing attributes, and anything else that would not survive the round trip.
-Strikethrough is not implemented.
+The [formatting coverage inventory](docs/asciidoc-formatting-coverage.md)
+links each writer story to its verification steps and describes cases where
+the editor protects an ambiguous change.
 
 [`asciidoc-parser`]: https://crates.io/crates/asciidoc-parser
 [`asciidoc-html5`]: https://crates.io/crates/asciidoc-html5

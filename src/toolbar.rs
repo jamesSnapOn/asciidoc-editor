@@ -17,6 +17,7 @@ pub enum Item {
     Link,
     /// Inline monospace.
     Code,
+    TextStyles,
     BulletList,
     NumberedList,
     Admonition,
@@ -30,13 +31,21 @@ pub enum Item {
     Redo,
     Table,
     Rule,
+    PageBreak,
     Image,
+    InsertBlock,
+    InlineElement,
+    NewDocument,
+    DocumentSettings,
+    DocumentAttributes,
+    FindReplace,
     /// Open a file from disk.
     Open,
     /// Download the document as `.adoc`.
     SaveAdoc,
     /// Download the rendering as `.html`.
     ExportHtml,
+    PdfPreview,
 }
 
 /// The runs of buttons that separators stand between, in toolbar order.
@@ -81,12 +90,34 @@ impl Group {
     fn items(self) -> &'static [Item] {
         match self {
             Group::Lead => &[Item::Brand, Item::Mode],
-            Group::Format => &[Item::Bold, Item::Italic, Item::Link, Item::Code],
+            Group::Format => &[
+                Item::Bold,
+                Item::Italic,
+                Item::Link,
+                Item::Code,
+                Item::TextStyles,
+            ],
             Group::Lists => &[Item::BulletList, Item::Admonition, Item::NumberedList],
             Group::Blocks => &[Item::Body, Item::Quote, Item::CodeBlock, Item::Headings],
             Group::History => &[Item::Undo, Item::Redo],
-            Group::Insert => &[Item::Table, Item::Rule, Item::Image],
-            Group::File => &[Item::Open, Item::SaveAdoc, Item::ExportHtml],
+            Group::Insert => &[
+                Item::Table,
+                Item::Rule,
+                Item::PageBreak,
+                Item::Image,
+                Item::InsertBlock,
+                Item::InlineElement,
+            ],
+            Group::File => &[
+                Item::NewDocument,
+                Item::DocumentSettings,
+                Item::DocumentAttributes,
+                Item::FindReplace,
+                Item::Open,
+                Item::SaveAdoc,
+                Item::ExportHtml,
+                Item::PdfPreview,
+            ],
         }
     }
 
@@ -97,13 +128,14 @@ impl Group {
 }
 
 impl Item {
-    const ALL: [Item; 21] = [
+    const ALL: [Item; 30] = [
         Item::Brand,
         Item::Mode,
         Item::Bold,
         Item::Italic,
         Item::Link,
         Item::Code,
+        Item::TextStyles,
         Item::BulletList,
         Item::NumberedList,
         Item::Admonition,
@@ -115,10 +147,18 @@ impl Item {
         Item::Redo,
         Item::Table,
         Item::Rule,
+        Item::PageBreak,
         Item::Image,
+        Item::InsertBlock,
+        Item::InlineElement,
+        Item::NewDocument,
+        Item::DocumentSettings,
+        Item::DocumentAttributes,
+        Item::FindReplace,
         Item::Open,
         Item::SaveAdoc,
         Item::ExportHtml,
+        Item::PdfPreview,
     ];
 
     /// The id a page names the item by. These are part of the API: never
@@ -131,6 +171,7 @@ impl Item {
             Item::Italic => "italic",
             Item::Link => "link",
             Item::Code => "code",
+            Item::TextStyles => "textStyles",
             Item::BulletList => "bulletList",
             Item::NumberedList => "numberedList",
             Item::Admonition => "admonition",
@@ -142,10 +183,18 @@ impl Item {
             Item::Redo => "redo",
             Item::Table => "table",
             Item::Rule => "rule",
+            Item::PageBreak => "pageBreak",
             Item::Image => "image",
+            Item::InsertBlock => "insertBlock",
+            Item::InlineElement => "inlineElement",
+            Item::NewDocument => "newDocument",
+            Item::DocumentSettings => "documentSettings",
+            Item::DocumentAttributes => "documentAttributes",
+            Item::FindReplace => "findReplace",
             Item::Open => "open",
             Item::SaveAdoc => "saveAdoc",
             Item::ExportHtml => "exportHtml",
+            Item::PdfPreview => "pdfPreview",
         }
     }
 
@@ -212,6 +261,12 @@ impl Toolbar {
 
     pub fn shows(self, item: Item) -> bool {
         self.shown & item.bit() != 0
+    }
+
+    pub fn without(self, item: Item) -> Self {
+        Self {
+            shown: self.shown & !item.bit(),
+        }
     }
 
     /// Whether anything of `group` is on the bar, in rich text mode or not.
@@ -293,7 +348,19 @@ mod tests {
     fn a_group_stands_for_its_items() {
         assert_eq!(
             toolbar(None, &["file"]),
-            toolbar(None, &["open", "saveAdoc", "exportHtml"])
+            toolbar(
+                None,
+                &[
+                    "newDocument",
+                    "documentSettings",
+                    "documentAttributes",
+                    "findReplace",
+                    "open",
+                    "saveAdoc",
+                    "exportHtml",
+                    "pdfPreview",
+                ]
+            )
         );
 
         let bar = toolbar(Some(&["format", "undo"]), &[]);

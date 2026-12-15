@@ -1,0 +1,961 @@
+use crate::{
+    HasSpan, Parser, Span,
+    attributes::Attrlist,
+    blocks::{
+        AdmonitionVariant, Block, ChildBlocks, CompoundDelimitedBlock, ContentModel, IsBlock,
+        ListBlock, ListItemMarker, RawDelimitedBlock, SimpleBlock, TableBlock,
+        block::BlockParseOutcome, metadata::BlockMetadata,
+    },
+    content::Content,
+    internal::debug::DebugSliceReference,
+    span::MatchedItem,
+    strings::CowStr,
+    warnings::Warning,
+};
+
+/// A list item is a special kind of block that contains one or more blocks
+/// attached to it. In the simplest case, this will be a single [`SimpleBlock`]
+/// with the principal text for the list item. In other cases, it may be any
+/// number of blocks of any type which, together, form an entry in a list which
+/// is the immediate parent of this block.
+///
+/// [`SimpleBlock`]: crate::blocks::SimpleBlock
+#[derive(Clone, Eq, Hash, PartialEq)]
+pub struct ListItem<'src> {
+    marker: ListItemMarker<'src>,
+    blocks: Vec<Block<'src>>,
+    source: Span<'src>,
+    anchor: Option<Span<'src>>,
+    anchor_reftext: Option<Span<'src>>,
+    attrlist: Option<Attrlist<'src>>,
+    checkbox: Option<bool>,
+    has_empty_principal_text: bool,
+}
+
+impl<'src> ListItem<'src> {
+    /// Returns a document-order iterator over this list item's direct child
+    /// blocks.
+    ///
+    /// For the full subtree, or to search from a [`Block`] or [`Document`], use
+    /// [`FindBlocks`](crate::blocks::FindBlocks).
+    ///
+    /// [`Document`]: crate::Document
+    pub fn child_blocks(&'src self) -> ChildBlocks<'src> {
+        ChildBlocks::from_slice(&self.blocks)
+    }
+
+    pub(crate) fn parse(
+        metadata: &BlockMetadata<'src>,
+        parent_list_markers: &[ListItemMarker<'src>],
+        is_bibliography: bool,
+        parser: &mut Parser,
+        warnings: &mut Vec<Warning<'src>>,
+    ) -> Option<MatchedItem<'src, Self>> {
+        let source = metadata.block_start.discard_empty_lines();
+
+        let marker_mi = ListItemMarker::parse(source, parser)?;
+        let mut marker = marker_mi.item;
+
+        // Register any leading inline anchors in the description list term and
+        // apply macros substitution to render the anchor.
+        marker.register_leading_anchors(parser, warnings);
+
+        let mut list_markers_including_peer = parent_list_markers.to_vec();
+        list_markers_including_peer.push(marker.clone());
+
+        let mut blocks: Vec<Block<'src>> = vec![];
+
+        // Detect checklist (i.e. task list) syntax on unordered list items.
+        // When the principal text begins with `[ ] `, `[x] `, or `[*] `
+        // (the closing bracket immediately followed by a single space
+        // character), the item is a checklist item. `[ ]` is unchecked;
+        // `[x]`/`[*]` are checked. The four-character checkbox marker
+        // is then stripped from the principal text. This mirrors
+        // Asciidoctor's `parse_list_item`.
+        let checkbox: Option<bool> = if matches!(
+            marker,
+            ListItemMarker::Hyphen(_) | ListItemMarker::Asterisks(_) | ListItemMarker::Bullet(_)
+        ) {
+            let text = marker_mi.after.data();
+            if text.starts_with("[ ] ") {
+                Some(false)
+            } else if text.starts_with("[x] ") || text.starts_with("[*] ") {
+                Some(true)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        // When a checkbox marker is present, the principal text begins four
+        // characters later (after `[x] `). Any whitespace re-exposed by
+        // stripping the checkbox is discarded so the principal text
+        // never starts indented (which would otherwise be misread as a
+        // literal block).
+        let principal_start = if checkbox.is_some() {
+            marker_mi.after.slice_from(4..).discard_whitespace()
+        } else {
+            marker_mi.after
+        };
+
+        // Text after list item marker is always a simple block with no
+        // metadata.
+        let no_metadata = BlockMetadata {
+            title_source: None,
+            title: None,
+            anchor: None,
+            anchor_reftext: None,
+            attrlist: None,
+            source: principal_start,
+            block_start: principal_start,
+        };
+
+        // In a bibliography list, the principal text may begin with a
+        // bibliography anchor (`[[[id]]]`). Flag the parser so the inline
+        // macros substitution applied while parsing this principal text
+        // recognizes it. The flag is cleared immediately afterward so
+        // it never leaks into any nested blocks (e.g. a nested list)
+        // attached to this item.
+        parser.in_bibliography_list_item.set(is_bibliography);
+
+        // For description lists, the content after the marker can be empty.
+        // For other list types, we require content.
+        let simple_block_for_list_item = SimpleBlock::parse_for_list_item(
+            &no_metadata,
+            parser,
+            false,
+            &list_markers_including_peer,
+        );
+
+        parser.in_bibliography_list_item.set(false);
+
+        let mut has_empty_principal_text = false;
+
+        let mut next = if let Some(simple_block_mi) = simple_block_for_list_item {
+            // If the principal text is present but renders empty (e.g. from an
+            // `{empty}` attribute reference), the node for the principal text
+            // is dropped from the parse tree rather than emitted as
+            // an empty child block. We record that it was present,
+            // however: the item still has an (empty) principal text
+            // distinct from a list item that carries no principal
+            // text at all. A renderer uses this to emit the empty
+            // principal paragraph ahead of any continuation-attached blocks,
+            // matching Asciidoctor (whose `text?` is true with `text` empty).
+            if simple_block_mi.item.content().is_empty() {
+                has_empty_principal_text = true;
+            } else {
+                blocks.push(Block::Simple(simple_block_mi.item));
+            }
+
+            simple_block_mi.after
+        } else if matches!(marker, ListItemMarker::DefinedTerm { .. }) {
+            // Description list items can have empty content on the same line as
+            // the marker. The content may be on subsequent lines,
+            // so we try to parse from the next non-empty line.
+            let mut next_source = marker_mi.after.discard_empty_lines();
+
+            // Skip comment lines (// but not ///) between term and
+            // continuation/content.
+            loop {
+                let peek = next_source.take_normalized_line();
+                if peek.item.data().starts_with("//") && !peek.item.data().starts_with("///") {
+                    next_source = peek.after.discard_empty_lines();
+                } else {
+                    break;
+                }
+            }
+
+            // Check for continuation marker before parsing. If a continuation
+            // marker is present, skip directly to the main loop
+            // which handles continuations properly.
+            let next_line_mi = next_source.take_normalized_line();
+
+            if next_line_mi.item.data() == "+" {
+                // Continuation marker found; skip straight to the main loop.
+                // Use next_source (not marker_mi.after) since we already
+                // skipped empty lines.
+                next_source
+            } else if ListItemMarker::parse(next_source, parser).is_some() {
+                // Next line is another list item marker (possibly a sibling
+                // term). Don't parse it as content; let the
+                // list parser handle it.
+                marker_mi.after
+            } else if RawDelimitedBlock::is_valid_delimiter(&next_line_mi.item)
+                || CompoundDelimitedBlock::is_valid_delimiter(&next_line_mi.item)
+            {
+                // Delimited block breaks the list.
+                marker_mi.after
+            } else if next_line_mi.item.data().starts_with('[')
+                && !next_line_mi.item.data().starts_with("[[")
+                && next_line_mi.item.data().ends_with(']')
+            {
+                // Block attribute line breaks the list.
+                marker_mi.after
+            } else if next_line_mi.item.data().starts_with("[[")
+                && next_line_mi.item.data().ends_with("]]")
+            {
+                // Block anchor line breaks the list.
+                marker_mi.after
+            } else {
+                let next_line_metadata = BlockMetadata {
+                    title_source: None,
+                    title: None,
+                    anchor: None,
+                    anchor_reftext: None,
+                    attrlist: None,
+                    source: next_source,
+                    block_start: next_source,
+                };
+
+                // For definition lists, indented content is treated as a
+                // paragraph (not literal), with the indentation
+                // stripped.
+                if let Some(simple_block_mi) =
+                    SimpleBlock::parse_for_definition_list(&next_line_metadata, parser)
+                {
+                    blocks.push(Block::Simple(simple_block_mi.item));
+                    simple_block_mi.after
+                } else {
+                    marker_mi.after
+                }
+            }
+        } else {
+            // Other list types require content after the marker.
+            return None;
+        };
+
+        let mut next_block_must_be_indented = false;
+        let mut continuation_active = false;
+        let mut had_content_starting_with_plus = false;
+
+        loop {
+            if next.is_empty() {
+                break;
+            }
+
+            let next_line_mi: MatchedItem<'_, Span<'_>> = next.take_normalized_line();
+
+            // Don't consume `+` as continuation if:
+            // - A continuation is already active (consecutive `+` - second one
+            //   becomes content)
+            // - We've already had a block that started with `+` as content
+            //   (trailing `+` markers)
+            if next_line_mi.item.data() == "+"
+                && !continuation_active
+                && !had_content_starting_with_plus
+            {
+                next = next_line_mi.after;
+                next_block_must_be_indented = false;
+                continuation_active = true;
+                continue;
+            }
+
+            if next_line_mi.item.data().is_empty() {
+                if parent_list_markers.is_empty() {
+                    let after_blanks = next.discard_empty_lines();
+
+                    // A blank line that genuinely separates this item's content
+                    // from following block metadata (a title, anchor, or
+                    // attribute list) ends the list: that metadata decorates a
+                    // new, separate block rather than the next item (matching
+                    // Asciidoctor). Leave `next` at the blank line so
+                    // `ListBlock::parse` stops here.
+                    //
+                    // Existing content is required so the phantom line-end
+                    // after an empty description-list term
+                    // - not a real blank line - still lets
+                    // that term's own metadata-prefixed nested list
+                    // attach. A continuation marker likewise keeps such
+                    // metadata as part of this item.
+                    if !continuation_active
+                        && !blocks.is_empty()
+                        && !BlockMetadata::parse(after_blanks, parser).item.is_empty()
+                    {
+                        break;
+                    }
+
+                    next = after_blanks;
+                    next_block_must_be_indented = true;
+                    continue;
+                } else if blocks.is_empty() && matches!(marker, ListItemMarker::DefinedTerm { .. })
+                {
+                    // An empty description-list term carries its content on the
+                    // following (indented) lines, so this "blank line" is the
+                    // phantom line-end after the term rather than a real
+                    // separator. Discard it and continue so a nested list (or
+                    // nested description list) attaches to the term instead of
+                    // being folded into the parent list as a sibling. This
+                    // mirrors the top-level branch above, which already lets
+                    // such content attach. If the following content is instead
+                    // a sibling or ancestor marker, the marker checks below
+                    // break correctly on the next iteration.
+                    next = next.discard_empty_lines();
+                    next_block_must_be_indented = true;
+                    continue;
+                } else if blocks.len() > 1 {
+                    // Item already has content beyond principal text (e.g.,
+                    // continuation-attached blocks or nested lists). Consume
+                    // all blank lines at this level.
+                    next = next.discard_empty_lines();
+                    break;
+                } else {
+                    // Item has only principal text. Consume one blank line
+                    // per level to support ancestor list continuation, where
+                    // each blank line signals moving up one nesting level.
+                    next = next_line_mi.after;
+                    break;
+                }
+            }
+
+            let is_indented = next.starts_with(' ') || next.starts_with('\t');
+            let metadata = BlockMetadata::parse(next, parser);
+
+            if let Some(list_item_marker_mi) =
+                ListItemMarker::parse(metadata.item.block_start, parser)
+            {
+                // We've found a new list item. How does it compare with the
+                // existing item in the hierarchy?
+                let new_item_marker = list_item_marker_mi.item;
+
+                if marker.is_match_for(&new_item_marker) {
+                    // New item is a peer to this item; nothing further for the
+                    // current item.
+                    break;
+                }
+
+                if parent_list_markers
+                    .iter()
+                    .any(|parent| parent.is_match_for(&new_item_marker))
+                {
+                    // We matched a parent marker type. This list is complete;
+                    // roll up the hierarchy.
+                    break;
+                }
+
+                // We haven't encountered this marker before. Add a new nesting
+                // level. The new list will be a child block of
+                // this list item.
+
+                // But if we're after a blank line and the block is not indented
+                // (and no continuation is active), and there is a block
+                // attribute line or anchor before the new list
+                // marker, break the list instead of nesting. A
+                // blank line followed by a block attribute line
+                // signals the start of a new, separate list.
+                if next_block_must_be_indented
+                    && !is_indented
+                    && !continuation_active
+                    && !blocks.is_empty()
+                    && (metadata.item.attrlist.is_some() || metadata.item.anchor.is_some())
+                {
+                    break;
+                }
+
+                // Bound native recursion before descending into a nested list
+                // (issue #885). If the nesting limit is already reached, stop
+                // here and warn: this list item is finalized without the nested
+                // list, and the deeper markers bubble up to be reparsed as
+                // shallower siblings rather than overflow the stack.
+                if parser.block_nesting_limit_reached() {
+                    parser.warn_block_nesting_exceeded(new_item_marker.span(), warnings);
+                    break;
+                }
+
+                let mut nested_list_markers = parent_list_markers.to_owned();
+                nested_list_markers.push(marker.clone());
+
+                // NOTE: The call to `ListBlock::parse` *should* succeed (as in
+                // I can't think of a test case where it would
+                // fail). We use the `?` to provide a safe escape in
+                // case it doesn't.
+                parser.block_nesting_depth += 1;
+                let nested_list_result = ListBlock::parse_inside_list(
+                    &metadata.item,
+                    &nested_list_markers,
+                    parser,
+                    warnings,
+                );
+                parser.block_nesting_depth -= 1;
+                let nested_list_mi = nested_list_result?;
+
+                blocks.push(Block::List(nested_list_mi.item));
+
+                next = nested_list_mi.after;
+                continuation_active = false;
+                next_block_must_be_indented = true;
+                continue;
+            }
+
+            // If no list marker found directly after metadata, try extending
+            // metadata past empty lines. This handles block attribute lines
+            // (anchors, attrlists) separated by empty lines above nested lists.
+            if !metadata.item.is_empty() {
+                let mut ext_block_start = metadata.item.block_start;
+                let mut ext_anchor = metadata.item.anchor;
+                let mut ext_anchor_reftext = metadata.item.anchor_reftext;
+                let mut ext_attrlist = metadata.item.attrlist.clone();
+                let mut ext_title_source = metadata.item.title_source;
+                let mut ext_title = metadata.item.title.clone();
+
+                // Try to consume additional metadata past empty lines.
+                loop {
+                    let gap = ext_block_start.discard_empty_lines();
+                    if gap == ext_block_start {
+                        break;
+                    }
+
+                    let more_maw = BlockMetadata::parse(gap, parser);
+                    if more_maw.item.is_empty() {
+                        ext_block_start = gap;
+                        break;
+                    }
+
+                    // Merge additional metadata.
+                    if ext_anchor.is_none() {
+                        ext_anchor = more_maw.item.anchor;
+                        ext_anchor_reftext = more_maw.item.anchor_reftext;
+                    }
+
+                    if ext_attrlist.is_none() {
+                        ext_attrlist = more_maw.item.attrlist;
+                    }
+
+                    if ext_title_source.is_none() {
+                        ext_title_source = more_maw.item.title_source;
+                        ext_title = more_maw.item.title;
+                    }
+
+                    ext_block_start = more_maw.item.block_start;
+                }
+
+                if let Some(ext_marker_mi) = ListItemMarker::parse(ext_block_start, parser) {
+                    let new_item_marker = ext_marker_mi.item;
+
+                    if marker.is_match_for(&new_item_marker) {
+                        next = ext_block_start;
+                        break;
+                    }
+
+                    if parent_list_markers
+                        .iter()
+                        .any(|parent| parent.is_match_for(&new_item_marker))
+                    {
+                        next = ext_block_start;
+                        break;
+                    }
+
+                    // Found a nested list after metadata separated by empty
+                    // lines.
+                    let ext_metadata = BlockMetadata {
+                        title_source: ext_title_source,
+                        title: ext_title,
+                        anchor: ext_anchor,
+                        anchor_reftext: ext_anchor_reftext,
+                        attrlist: ext_attrlist,
+                        source: metadata.item.source,
+                        block_start: ext_block_start,
+                    };
+
+                    // Bound native recursion before descending into a nested
+                    // list (issue #885); see the matching guard above.
+                    if parser.block_nesting_limit_reached() {
+                        parser.warn_block_nesting_exceeded(new_item_marker.span(), warnings);
+                        break;
+                    }
+
+                    let mut nested_list_markers = parent_list_markers.to_owned();
+                    nested_list_markers.push(marker.clone());
+
+                    parser.block_nesting_depth += 1;
+                    let nested_list_result = ListBlock::parse_inside_list(
+                        &ext_metadata,
+                        &nested_list_markers,
+                        parser,
+                        warnings,
+                    );
+                    parser.block_nesting_depth -= 1;
+                    let nested_list_mi = nested_list_result?;
+
+                    blocks.push(Block::List(nested_list_mi.item));
+
+                    next = nested_list_mi.after;
+                    continuation_active = false;
+                    next_block_must_be_indented = true;
+                    continue;
+                }
+            }
+
+            if next_block_must_be_indented && !is_indented {
+                break;
+            }
+
+            // A delimited block without a continuation marker breaks the list.
+            if !continuation_active {
+                let next_block_line = metadata.item.block_start.take_normalized_line().item;
+                if RawDelimitedBlock::is_valid_delimiter(&next_block_line)
+                    || CompoundDelimitedBlock::is_valid_delimiter(&next_block_line)
+                {
+                    break;
+                }
+            }
+
+            // A paragraph admonition can follow the principal item text
+            // directly. Its own '+' continuations still belong to this item.
+            // Other unattached metadata and delimited blocks end the list.
+            if !continuation_active
+                && (metadata.item.attrlist.is_some() || metadata.item.anchor.is_some())
+            {
+                let first = metadata.item.block_start.take_normalized_line().item;
+                let compact_admonition = blocks.len() == 1
+                    && matches!(blocks.first(), Some(Block::Simple(_)))
+                    && !matches!(
+                        marker,
+                        ListItemMarker::DefinedTerm { .. } | ListItemMarker::Callout(_)
+                    )
+                    && metadata
+                        .item
+                        .attrlist
+                        .as_ref()
+                        .and_then(|a| a.block_style())
+                        .and_then(AdmonitionVariant::from_style)
+                        .is_some()
+                    && !first.is_empty()
+                    && !TableBlock::is_table_delimiter(&first);
+                if !compact_admonition {
+                    break;
+                }
+            }
+
+            // If there's block metadata but no block, just discard it and
+            // continue.
+            if metadata
+                .item
+                .block_start
+                .take_normalized_line()
+                .item
+                .is_empty()
+            {
+                next = metadata.item.block_start.discard_empty_lines();
+                continue;
+            }
+
+            // A list item does not terminate if subsequent blocks are indented
+            // (i.e. use literal syntax).
+            let indented_block_maw = Block::parse_for_list_item(
+                next,
+                parser,
+                &list_markers_including_peer,
+                continuation_active,
+            );
+            warnings.extend(indented_block_maw.warnings);
+
+            // A block dropped at parse time (`attribute-missing=drop-line` on a
+            // block-macro target) attaches nothing, but — like a real block —
+            // it consumes any active continuation and requires the next block
+            // to be indented or reintroduced with a `+`. (A dropped block is
+            // always a block macro, never `+`-prefixed content, so it can't set
+            // `had_content_starting_with_plus`.)
+            //
+            // Progress guarantee (issue #1234): the drop is only followed when
+            // it actually advanced past `next`. This loop is not otherwise
+            // bounded by the source shrinking, so a `Dropped` reporting no
+            // progress would spin here forever; one that did not advance falls
+            // through to the `break` below instead, ending the list item the
+            // same way an unparseable source does.
+            if let BlockParseOutcome::Dropped(after) = indented_block_maw.item
+                && after.byte_offset() > next.byte_offset()
+            {
+                next = after;
+                continuation_active = false;
+                next_block_must_be_indented = true;
+                continue;
+            }
+
+            // Anything else ends the list item: `NoMatch` (no block could be
+            // made of this source), or the non-advancing `Dropped` above.
+            let BlockParseOutcome::Parsed(indented_block_mi) = indented_block_maw.item else {
+                break;
+            };
+
+            // After a continuation marker, subsequent blocks don't need to be
+            // indented. However, document attributes don't consume
+            // the continuation status.
+            let is_document_attribute =
+                matches!(indented_block_mi.item, Block::DocumentAttribute(_));
+
+            // Document attributes should not be added to the list item blocks.
+            // They're processed for their side effects but don't appear in the
+            // output. Similarly, orphaned metadata blocks shouldn't
+            // be added; they'll be re-parsed on the next iteration
+            // where they can attach to a real block.
+            if !is_document_attribute {
+                blocks.push(indented_block_mi.item);
+            }
+            next = indented_block_mi.after;
+
+            if is_document_attribute {
+                // Document attributes and orphaned metadata are transparent to
+                // continuation logic. Keep continuation_active
+                // and next_block_must_be_indented unchanged.
+            } else if continuation_active {
+                // This block consumed the continuation.
+                // The next block after this one will need to be indented (or
+                // have another continuation).
+                //
+                // If the block started with `+` as content (not as
+                // continuation), mark it so we don't allow more
+                // continuation markers. This handles odd input like
+                // consecutive `+` markers.
+                if next_line_mi.item.data() == "+" {
+                    had_content_starting_with_plus = true;
+                }
+                continuation_active = false;
+                next_block_must_be_indented = true;
+            } else {
+                // No active continuation; next block must be indented.
+                next_block_must_be_indented = true;
+            }
+        }
+
+        let source = source.trim_remainder(next).trim_trailing_whitespace();
+
+        Some(MatchedItem {
+            item: Self {
+                marker,
+                blocks,
+                source,
+                anchor: metadata.anchor,
+                anchor_reftext: metadata.anchor_reftext,
+                attrlist: metadata.attrlist.clone(),
+                checkbox,
+                has_empty_principal_text,
+            },
+            after: next,
+        })
+    }
+
+    /// Returns the list item marker that was used for this item.
+    pub fn list_item_marker(&self) -> ListItemMarker<'src> {
+        self.marker.clone()
+    }
+
+    /// Returns the checklist (i.e. task list) state of this item.
+    ///
+    /// An unordered list item whose principal text begins with a checkbox
+    /// marker (`[ ] `, `[x] `, or `[*] `) is a checklist item. The returned
+    /// value is `Some(true)` for a checked item (`[x]`/`[*]`), `Some(false)`
+    /// for an unchecked item (`[ ]`), or `None` if the item is not a checklist
+    /// item.
+    pub fn checkbox(&self) -> Option<bool> {
+        self.checkbox
+    }
+
+    /// Reports whether this item has principal text that is present in the
+    /// source but renders empty (for example, principal text written as the
+    /// `{empty}` attribute reference).
+    ///
+    /// Such an empty principal text node is not emitted as a child block (see
+    /// [`child_blocks`](Self::child_blocks)); this flag preserves the fact that
+    /// it was there. It distinguishes an item whose principal text is empty —
+    /// so a renderer emits an empty principal paragraph ahead of any
+    /// continuation-attached blocks (as Asciidoctor does) — from an item that
+    /// simply has no principal text. When it is `true`, the item's first child
+    /// block is an attached block rather than the principal text.
+    pub fn has_empty_principal_text(&self) -> bool {
+        self.has_empty_principal_text
+    }
+}
+
+impl<'src> IsBlock<'src> for ListItem<'src> {
+    fn content_model(&self) -> ContentModel {
+        ContentModel::Compound
+    }
+
+    fn content_mut(&mut self) -> Option<&mut Content<'src>> {
+        // A description-list item's resolvable content is its term.
+        self.marker.term_mut()
+    }
+
+    fn child_blocks_mut(&mut self) -> &mut [Block<'src>] {
+        &mut self.blocks
+    }
+
+    fn raw_context(&self) -> CowStr<'src> {
+        "list_item".into()
+    }
+
+    fn title_source(&'src self) -> Option<Span<'src>> {
+        None
+    }
+
+    fn title(&self) -> Option<&str> {
+        None
+    }
+
+    fn anchor(&'src self) -> Option<Span<'src>> {
+        self.anchor
+    }
+
+    fn anchor_reftext(&'src self) -> Option<Span<'src>> {
+        self.anchor_reftext
+    }
+
+    fn attrlist(&'src self) -> Option<&'src Attrlist<'src>> {
+        self.attrlist.as_ref()
+    }
+}
+
+impl<'src> HasSpan<'src> for ListItem<'src> {
+    fn span(&self) -> Span<'src> {
+        self.source
+    }
+}
+
+impl std::fmt::Debug for ListItem<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListItem")
+            .field("marker", &self.marker)
+            .field("blocks", &DebugSliceReference(&self.blocks))
+            .field("source", &self.source)
+            .field("anchor", &self.anchor)
+            .field("anchor_reftext", &self.anchor_reftext)
+            .field("attrlist", &self.attrlist)
+            .field("checkbox", &self.checkbox)
+            .field("has_empty_principal_text", &self.has_empty_principal_text)
+            .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
+    use crate::{
+        blocks::{ContentModel, metadata::BlockMetadata},
+        span::MatchedItem,
+        tests::prelude::*,
+        warnings::Warning,
+    };
+
+    fn li_parse<'a>(source: &'a str) -> Option<MatchedItem<'a, crate::blocks::ListItem<'a>>> {
+        let mut parser = crate::Parser::default();
+        let mut warnings: Vec<Warning<'a>> = vec![];
+
+        let metadata = BlockMetadata::parse(crate::Span::new(source), &mut parser).item;
+
+        let result = crate::blocks::list_item::ListItem::parse(
+            &metadata,
+            &[],
+            false,
+            &mut parser,
+            &mut warnings,
+        );
+
+        assert!(warnings.is_empty());
+
+        result
+    }
+
+    #[test]
+    fn hyphen() {
+        assert!(li_parse("-xyz").is_none());
+        assert!(li_parse("-- x").is_none());
+
+        let li = li_parse("- blah").unwrap();
+
+        assert_eq!(
+            li.item,
+            ListItem {
+                marker: ListItemMarker::Hyphen(Span {
+                    data: "-",
+                    line: 1,
+                    col: 1,
+                    offset: 0,
+                },),
+                blocks: &[Block::Simple(SimpleBlock {
+                    content: Content {
+                        original: Span {
+                            data: "blah",
+                            line: 1,
+                            col: 3,
+                            offset: 2,
+                        },
+                        rendered: "blah",
+                    },
+                    source: Span {
+                        data: "blah",
+                        line: 1,
+                        col: 3,
+                        offset: 2,
+                    },
+                    style: SimpleBlockStyle::Paragraph,
+                    title_source: None,
+                    title: None,
+                    caption: None,
+                    number: None,
+                    anchor: None,
+                    anchor_reftext: None,
+                    attrlist: None,
+                },),],
+                source: Span {
+                    data: "- blah",
+                    line: 1,
+                    col: 1,
+                    offset: 0,
+                },
+                anchor: None,
+                anchor_reftext: None,
+                attrlist: None,
+            }
+        );
+
+        assert_eq!(li.item.content_model(), ContentModel::Compound);
+        assert_eq!(li.item.raw_context().as_ref(), "list_item");
+
+        let mut li_blocks = li.item.child_blocks();
+
+        assert_eq!(
+            li_blocks.next().unwrap(),
+            &Block::Simple(SimpleBlock {
+                content: Content {
+                    original: Span {
+                        data: "blah",
+                        line: 1,
+                        col: 3,
+                        offset: 2,
+                    },
+                    rendered: "blah",
+                },
+                source: Span {
+                    data: "blah",
+                    line: 1,
+                    col: 3,
+                    offset: 2,
+                },
+                style: SimpleBlockStyle::Paragraph,
+                title_source: None,
+                title: None,
+                caption: None,
+                number: None,
+                anchor: None,
+                anchor_reftext: None,
+                attrlist: None,
+            })
+        );
+        assert!(li_blocks.next().is_none());
+
+        assert!(li.item.title_source().is_none());
+        assert!(li.item.title().is_none());
+        assert!(li.item.anchor().is_none());
+        assert!(li.item.anchor_reftext().is_none());
+        assert!(li.item.attrlist().is_none());
+
+        assert_eq!(
+            li.item.span(),
+            Span {
+                data: "- blah",
+                line: 1,
+                col: 1,
+                offset: 0,
+            }
+        );
+
+        assert_eq!(
+            li.after,
+            Span {
+                data: "",
+                line: 1,
+                col: 7,
+                offset: 6,
+            }
+        );
+
+        assert_eq!(
+            format!("{:#?}", li.item),
+            "ListItem {\n    marker: ListItemMarker::Hyphen(\n        Span {\n            data: \"-\",\n            line: 1,\n            col: 1,\n            offset: 0,\n        },\n    ),\n    blocks: &[\n        Block::Simple(\n            SimpleBlock {\n                content: Content {\n                    original: Span {\n                        data: \"blah\",\n                        line: 1,\n                        col: 3,\n                        offset: 2,\n                    },\n                    rendered: \"blah\",\n                },\n                source: Span {\n                    data: \"blah\",\n                    line: 1,\n                    col: 3,\n                    offset: 2,\n                },\n                style: SimpleBlockStyle::Paragraph,\n                title_source: None,\n                title: None,\n                caption: None,\n                number: None,\n                anchor: None,\n                anchor_reftext: None,\n                attrlist: None,\n            },\n        ),\n    ],\n    source: Span {\n        data: \"- blah\",\n        line: 1,\n        col: 1,\n        offset: 0,\n    },\n    anchor: None,\n    anchor_reftext: None,\n    attrlist: None,\n    checkbox: None,\n    has_empty_principal_text: false,\n}"
+        );
+    }
+
+    #[test]
+    fn non_description_list_marker_with_no_content() {
+        // A non-description-list marker with no content after it returns None.
+        assert!(li_parse("* ").is_none());
+    }
+
+    #[test]
+    fn asterisks() {
+        assert!(li_parse("*").is_none());
+        assert!(li_parse("*xyz").is_none());
+        assert!(li_parse("*- xyz").is_none());
+
+        let li = li_parse("* blah").unwrap();
+
+        assert_eq!(
+            li.item,
+            ListItem {
+                marker: ListItemMarker::Asterisks(Span {
+                    data: "*",
+                    line: 1,
+                    col: 1,
+                    offset: 0,
+                },),
+                blocks: &[Block::Simple(SimpleBlock {
+                    content: Content {
+                        original: Span {
+                            data: "blah",
+                            line: 1,
+                            col: 3,
+                            offset: 2,
+                        },
+                        rendered: "blah",
+                    },
+                    source: Span {
+                        data: "blah",
+                        line: 1,
+                        col: 3,
+                        offset: 2,
+                    },
+                    style: SimpleBlockStyle::Paragraph,
+                    title_source: None,
+                    title: None,
+                    caption: None,
+                    number: None,
+                    anchor: None,
+                    anchor_reftext: None,
+                    attrlist: None,
+                },),],
+                source: Span {
+                    data: "* blah",
+                    line: 1,
+                    col: 1,
+                    offset: 0,
+                },
+                anchor: None,
+                anchor_reftext: None,
+                attrlist: None,
+            }
+        );
+
+        assert_eq!(
+            li.item.span(),
+            Span {
+                data: "* blah",
+                line: 1,
+                col: 1,
+                offset: 0,
+            }
+        );
+
+        assert_eq!(
+            li.after,
+            Span {
+                data: "",
+                line: 1,
+                col: 7,
+                offset: 6,
+            }
+        );
+    }
+}

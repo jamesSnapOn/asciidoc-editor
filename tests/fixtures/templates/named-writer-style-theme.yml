@@ -1,0 +1,8 @@
+extends: default
+role:
+  service-critical:
+    font-color: '#A61B29'
+    font-size: 15
+  service-action:
+    font-color: '#146F4A'
+    font-style: bold

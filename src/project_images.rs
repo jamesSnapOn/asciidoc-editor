@@ -1,0 +1,168 @@
+//! Paths for linked images chosen from a managed document's project.
+
+use crate::{include_edit::compose::Composition, preview_variant, render, source};
+
+/// Returns the macro target relative to the images directory in effect at the
+/// actual authored image. The temporary source is never shown or saved.
+pub(crate) fn target(
+    probe: &str,
+    probe_target: &str,
+    owner: &str,
+    selected_file: &str,
+    composition: Option<&Composition>,
+    overrides: &preview_variant::Overrides,
+) -> Result<String, String> {
+    let mut options = preview_variant::configure(render::preview_options(), overrides);
+    if let Some(composition) = composition {
+        options = composition.options(options, probe);
+    }
+    let document = asciidoc_html5::load_with(probe, &options.catalog_assets(true));
+    let mut images = document
+        .catalog()
+        .images()
+        .iter()
+        .filter(|asset| asset.target == probe_target);
+    let image = images
+        .next()
+        .filter(|_| images.next().is_none())
+        .ok_or("Choose a position where the linked asset can appear in the current preview.")?;
+    relative_target(
+        owner,
+        image.imagesdir.as_deref().unwrap_or_default(),
+        selected_file,
+    )
+}
+
+pub(crate) fn probe_name(current: &str) -> String {
+    (1..)
+        .map(|number| format!("asciidoc-editor-image-position-{number}.png"))
+        .find(|candidate| !current.contains(candidate))
+        .expect("A finite document cannot contain every image name")
+}
+
+pub(crate) fn insertion_point(current: &str, position: Option<usize>) -> (usize, usize) {
+    position
+        .and_then(|end| {
+            // Skip a blank separator and stay before the next block.
+            let next = current.lines().nth(end)?;
+            Some((end + 1 + usize::from(next.trim().is_empty()), end + 2))
+        })
+        .unwrap_or_else(|| (usize::MAX, source::end_line(current)))
+}
+
+fn relative_target(owner: &str, directory: &str, selected_file: &str) -> Result<String, String> {
+    let to_project = || "Choose a project image from a local document image folder.".to_owned();
+    let owner = owner.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let mut base = normalize(owner.split('/')).ok_or_else(to_project)?;
+    let asset = normalize(base.iter().copied().chain(selected_file.split('/')))
+        .filter(|path| !path.is_empty())
+        .ok_or_else(to_project)?;
+    if directory.starts_with('/') || directory.contains([':', '\\', '{', '}']) {
+        return Err(to_project());
+    }
+    base = normalize(base.iter().copied().chain(directory.split('/'))).ok_or_else(to_project)?;
+    let target = relative_between(&base, &asset);
+    if target.starts_with(char::is_whitespace) {
+        return Ok(format!("./{target}"));
+    }
+    (!target.is_empty())
+        .then_some(target)
+        .ok_or_else(to_project)
+}
+
+pub(crate) fn folder_target(owner: &str, folder: &str) -> Option<String> {
+    let parent = owner.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let base = normalize(parent.split('/'))?;
+    let folder = normalize(folder.split('/'))?;
+    Some(relative_between(&base, &folder))
+}
+
+fn relative_between(base: &[&str], target: &[&str]) -> String {
+    let common = base.iter().zip(target).take_while(|(a, b)| a == b).count();
+    std::iter::repeat_n("..", base.len() - common)
+        .chain(target[common..].iter().copied())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn normalize<'a>(parts: impl Iterator<Item = &'a str>) -> Option<Vec<&'a str>> {
+    let mut path = Vec::new();
+    for part in parts {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop()?;
+            }
+            part => path.push(part),
+        }
+    }
+    Some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_an_asset_with_spaces_from_the_effective_image_directory() {
+        let src = "= Manual\r\n:art: ../art\r\n:imagesdir: {art}\r\n\r\nimage::position.png[]";
+        assert_eq!(
+            target(
+                src,
+                "position.png",
+                "chapters/manual.adoc",
+                "../art/Panel close.png",
+                None,
+                &Default::default()
+            ),
+            Ok("Panel close.png".to_owned())
+        );
+        assert_eq!(
+            relative_target("chapters/manual.adoc", "../art", "../shared/cover.SVG"),
+            Ok("../shared/cover.SVG".to_owned())
+        );
+        assert_eq!(
+            relative_target("manual.adoc", ".", "art/cover.svg"),
+            Ok("art/cover.svg".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_opaque_or_out_of_project_directories_and_an_unproven_image_site() {
+        for directory in [
+            "../../outside",
+            "https://example.org/images",
+            "/outside",
+            "{asset-dir}",
+        ] {
+            assert!(
+                relative_target("chapters/manual.adoc", directory, "../art/close.png").is_err()
+            );
+        }
+        assert!(
+            target(
+                "----\nimage::position.png[]\n----",
+                "position.png",
+                "manual.adoc",
+                "art/close.png",
+                None,
+                &Default::default()
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn computes_project_image_folders_from_the_document_directory() {
+        assert_eq!(folder_target("manual.adoc", ""), Some(String::new()));
+        assert_eq!(folder_target("chapters/manual.adoc", ""), Some("..".into()));
+        assert_eq!(
+            folder_target("chapters/manual.adoc", "chapters"),
+            Some(String::new())
+        );
+        assert_eq!(
+            folder_target("chapters/manual.adoc", "media/Project art"),
+            Some("../media/Project art".into())
+        );
+    }
+}

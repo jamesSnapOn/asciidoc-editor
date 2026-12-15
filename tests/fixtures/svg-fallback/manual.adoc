@@ -1,0 +1,10 @@
+= SVG inspection
+:imagesdir: assets
+
+[[gas-flow]]
+.Gas flow
+image::graphics/broken.svg[Flow view,48,36,opts="noopener,interactive",fallback="safe preview.png",role=diagram]
+
+image::graphics/live.svg[Working SVG,48,36,opts=interactive,fallback=unused.png]
+
+include::topic.adoc[]

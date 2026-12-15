@@ -1,0 +1,90 @@
+--- a/src/blocks/section.rs
++++ b/src/blocks/section.rs
+@@ -158,10 +158,8 @@
+         // directly carries the `appendix` style — therefore always
+         // advances the appendix counter so it (and the numbering of any
+         // subsection) can derive its letter, even when `sectnums` is unset.
+-        // A level-0 section (a book part) is not numbered through `sectnums`
+-        // (parts use the separate `partnums` attribute, which this crate does
+-        // not yet model), so section numbering is restricted to level 1
+-        // and deeper.
++        // A level-0 section (a book part) is numbered through the separate
++        // `partnums` attribute. `sectnums` applies to level 1 and deeper.
+         let sectnums_active = parser.is_attribute_set("sectnums")
+             && level >= MIN_SECTION_LEVEL as usize
+             && level <= parser.sectnumlevels
+@@ -275,6 +273,18 @@
+                 number.components[0] = numeral;
+                 parser.last_section_number = number.clone();
+             }
++            // Keep the chapter heading/outline prefix independent of the
++            // signifier used in cross-references. HTML adds no default word
++            // to a numbered chapter when `chapter-signifier` is absent.
++            let caption = if chapter {
++                parser
++                    .attribute_value("chapter-signifier")
++                    .as_maybe_str()
++                    .filter(|label| !label.is_empty())
++                    .map(|label| format!("{label} {number}. "))
++            } else {
++                None
++            };
+             let refsig = if chapter {
+                 "chapter-refsig"
+             } else {
+@@ -287,7 +297,7 @@
+                 ),
+                 emphasize: false,
+             });
+-            (Some(number), None, signifier)
++            (Some(number), caption, signifier)
+         } else {
+             (None, None, None)
+         };
+@@ -3758,6 +3768,46 @@
+                 })
+                 .collect();
+             assert_eq!(numbers, ["5", "5.1", "6"]);
++        }
++
++        #[test]
++        fn numbered_chapter_labels_are_separate_from_xrefs_and_source_titles() {
++            let source = "= Guide\n:doctype: book\n:sectnums:\n:chapter-number: 4\n:heading-word: Procedure\n:chapter-signifier: {heading-word}\n:chapter-refsig: Step\n\n[#inspection]\n== Inspect\n\n=== Connect\n\n== Retest\n";
++            let check = |source: &str, chapter_labels| {
++                let document = Parser::default().parse(source);
++                let mut numbered = Vec::new();
++                let mut captions = Vec::new();
++                let mut titles = Vec::new();
++                for block in document.descendant_blocks() {
++                    if let Block::Section(section) = block {
++                        numbered.push(section.section_number().map(ToString::to_string));
++                        captions.push(block.caption());
++                        titles.push(section.section_title_source().data());
++                    }
++                }
++                assert_eq!(
++                    numbered,
++                    [Some("5".into()), Some("5.1".into()), Some("6".into())]
++                );
++                assert_eq!(captions, chapter_labels);
++                assert_eq!(titles, ["Inspect", "Connect", "Retest"]);
++                assert_eq!(
++                    document
++                        .catalog()
++                        .get_ref("inspection")
++                        .unwrap()
++                        .signifier
++                        .as_ref()
++                        .unwrap()
++                        .label,
++                    "Step 5"
++                );
++            };
++            check(source, [Some("Procedure 5. "), None, Some("Procedure 6. ")]);
++            check(
++                &source.replace(":chapter-signifier: {heading-word}", ":!chapter-signifier:"),
++                [None, None, None],
++            );
+         }
+ 
+         #[test]

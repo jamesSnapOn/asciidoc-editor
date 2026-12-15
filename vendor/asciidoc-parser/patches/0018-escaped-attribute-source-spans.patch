@@ -1,0 +1,59 @@
+--- a/src/content/inline_builder/attribute_refs.rs
++++ b/src/content/inline_builder/attribute_refs.rs
+@@ -535,7 +535,7 @@
+     }
+ 
+     let lines = lines.unwrap_or_else(|| std::iter::once(0..text.len()).collect());
+-    rebuild_attribute_level(&nodes, &pieces, &matches, root, &lines, specials)
++    rebuild_attribute_level(&nodes, &pieces, &text, &matches, root, &lines, specials)
+ }
+ 
+ /// The ranges of `s` this level still emits, one per surviving line — or
+@@ -695,6 +695,7 @@
+ fn rebuild_attribute_level<'src>(
+     nodes: &[InlineNode<'src>],
+     pieces: &[Piece],
++    text: &str,
+     matches: &[AttributeMatch],
+     root: Span<'src>,
+     lines: &[std::ops::Range<usize>],
+@@ -722,6 +723,26 @@
+         for m in matches_in(matches, line) {
+             match &m.kind {
+                 AttributeMatchKind::Unescape { backslashes } => {
++                    // A plain attribute name can keep its entire authored
++                    // span, including the backslash that is absent from the
++                    // rendered text. Leave synthesized matches and counter
++                    // spellings on the existing piece-by-piece path.
++                    let location = source_slice(pieces, m.full.clone(), root);
++                    let raw = location.data();
++                    if text.get(m.full.clone()) == Some(raw)
++                        && let Some(inner) = raw.strip_prefix('\\').unwrap_or(raw)
++                            .strip_prefix('{').and_then(|value| value.strip_suffix('}'))
++                        && !inner.contains(':')
++                    {
++                        let name = inner.strip_suffix('\\').unwrap_or(inner);
++                        emit_range(nodes, pieces, cursor..m.full.start, &mut out);
++                        out.push(InlineNode::Text {
++                            value: format!("{{{name}}}").into(),
++                            location,
++                        });
++                        cursor = m.full.end;
++                        continue;
++                    }
+                     // Keep the match's literal text, dropping each escaping
+                     // backslash in turn. `piece_cursor` starts at `cursor`
+                     // (before the match), so the first `emit_range` call also
+@@ -1096,6 +1117,12 @@
+                 expected,
+                 "for {source:?}"
+             );
++            if !source.contains(':') {
++                let [InlineNode::Text { location, .. }] = nodes.as_slice() else {
++                    panic!("expected one literal name with its full source span: {nodes:?}");
++                };
++                assert_eq!(location.data(), source);
++            }
+         }
+     }
+ 

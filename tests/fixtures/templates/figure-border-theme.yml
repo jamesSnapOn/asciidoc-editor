@@ -1,0 +1,13 @@
+extends: default
+image:
+  border-color: B31C59
+  border-width: 3
+  border-fit: content
+role:
+  inspection-frame:
+    border-color: '#146F4A'
+    border-width: 3
+  service-frame:
+    border-color: '#A61B29'
+    border-width: 6
+    border-radius: 2

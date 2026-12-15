@@ -1,0 +1,956 @@
+--- a/src/content/inline_builder/attribute_refs.rs
++++ b/src/content/inline_builder/attribute_refs.rs
+@@ -1,6 +1,4 @@
+ //! The attribute-references substitution step.
+-
+-use std::collections::HashMap;
+ 
+ use super::{
+     passthrough_step::is_special,
+@@ -111,37 +109,19 @@
+ /// [`attribute-missing`]: https://docs.asciidoctor.org/asciidoc/latest/attributes/unresolved-references/#missing
+ /// [`SkippingReferenceToMissingAttribute`]: crate::warnings::WarningType::SkippingReferenceToMissingAttribute
+ ///
+-/// A `counter`/`counter2` directive's advance must happen in true left-to-right
+-/// *document* order even though the splicing recursion below visits a
+-/// [`Styled`](crate::inlines::Styled) child's content *before* its own level
+-/// (so a later sub can match *inside* an earlier span — design note on
+-/// [`apply_quotes`](super::quotes::apply_quotes)). Left uncorrected, that
+-/// would advance a directive nested in an earlier-positioned span *after* one
+-/// that sits later in the same source but outside any span.
+-/// [`resolve_counters`] runs first, as a dedicated pass that interleaves this
+-/// level's own matches with a `Styled` sibling's nested ones by source
+-/// position, and records each directive's resolved value keyed by its absolute
+-/// source byte offset; the splicing recursion then looks values up by that same
+-/// key regardless of the order it happens to visit levels in.
++/// Counter advances and plain reads must share one source-order pass. The
++/// rebuild visits styled children before replacing text at their parent's
++/// level, so it only consumes values and missing states captured by that pass.
++/// Each level owns the matches in its own match string; multiple references
++/// can share a coarse source span when their text was synthesized.
+ pub(super) fn apply_attribute_references<'src>(
+     nodes: Vec<InlineNode<'src>>,
+     root: Span<'src>,
+     parser: &Parser,
+     specials: SplicedSpecials,
+ ) -> Vec<InlineNode<'src>> {
+-    let mut counters = HashMap::new();
+-    resolve_counters(&nodes, root, parser, &mut counters);
+-
++    let scan = resolve_attribute_references(&nodes, parser);
+     let missing = MissingHandling::for_content(&nodes, parser);
+-
+-    // Which top-level nodes carry a missing reference *inside a span* — found
+-    // here, ahead of the recursion below, precisely because it must read the
+-    // content's own **pre-expansion** text (see [`styled_drop_indices`]).
+-    let span_drops = if missing == MissingHandling::DropLine {
+-        styled_drop_indices(&nodes, parser)
+-    } else {
+-        Vec::new()
+-    };
+ 
+     // The `attribute-missing` diagnostic, collected across every level and
+     // raised **after** the recursion — see `record_missing_reference_warnings`
+@@ -151,10 +131,8 @@
+     let nodes = apply_attribute_references_recursive(
+         nodes,
+         root,
+-        parser,
+-        &counters,
++        scan,
+         missing,
+-        &span_drops,
+         specials,
+         &mut diagnostics,
+     );
+@@ -189,8 +167,8 @@
+ /// The splicing recursion visits a [`Styled`](crate::inlines::Styled) child's
+ /// content *before* its own level, so a reference nested in an earlier span is
+ /// found before one that sits earlier still at the top level. That is the same
+-/// hazard [`resolve_counters`] exists to correct for counter directives, and it
+-/// matters here for the same reason: a warning list is compared in order (see
++/// reason replacement values are resolved separately in source order. A
++/// warning list is likewise compared in order (see
+ /// `inline_builder_side_effect_parity`). Sorting by source offset restores
+ /// left-to-right document order.
+ /// The sort is **stable**, so two references that snap to one coarse span
+@@ -251,56 +229,44 @@
+     Verbatim,
+ }
+ 
+-/// `span_drops` names this level's own [`Styled`](crate::inlines::Styled)
+-/// nodes that force a line drop (see [`styled_drop_indices`]); a nested level
+-/// never has any of its own, since a drop is only ever decided at the
+-/// content's top level.
+-#[allow(clippy::too_many_arguments)]
+ fn apply_attribute_references_recursive<'src>(
+-    nodes: Vec<InlineNode<'src>>,
++    mut nodes: Vec<InlineNode<'src>>,
+     root: Span<'src>,
+-    parser: &Parser,
+-    counters: &HashMap<usize, String>,
++    scan: AttributeScan,
+     missing: MissingHandling,
+-    span_drops: &[usize],
+     specials: SplicedSpecials,
+     diagnostics: &mut Vec<(Span<'src>, String)>,
+ ) -> Vec<InlineNode<'src>> {
+-    // A level with no `Styled` child — the common leaf-only case — has
+-    // nothing to descend into, so it skips the walk over its nodes entirely.
+-    // The descent mutates each span's children in place rather than moving
+-    // every node through a rebuild of the level's vector: only the one field
+-    // the recursion refines changes hands.
+-    let mut nodes = nodes;
+-
+-    if nodes
+-        .iter()
+-        .any(|node| matches!(node, InlineNode::Styled(_)))
+-    {
+-        for node in nodes.iter_mut() {
+-            if let InlineNode::Styled(styled) = node {
+-                let children = std::mem::take(&mut styled.children);
+-                styled.children = apply_attribute_references_recursive(
+-                    children,
+-                    root,
+-                    parser,
+-                    counters,
+-                    missing.nested(),
+-                    &[],
+-                    specials,
+-                    diagnostics,
+-                );
+-            }
++    // A missing reference inside a styled span can drop its enclosing line.
++    // The scan predates replacement, so values such as `{another-attribute}`
++    // cannot trigger a second lookup or a dropped line.
++    let dropped_spans: Vec<_> = if missing == MissingHandling::DropLine {
++        scan.children
++            .iter()
++            .filter_map(|(index, child)| child.has_missing().then_some(*index))
++            .collect()
++    } else {
++        Vec::new()
++    };
++    for (index, child) in scan.children {
++        if let Some(InlineNode::Styled(styled)) = nodes.get_mut(index) {
++            styled.children = apply_attribute_references_recursive(
++                std::mem::take(&mut styled.children),
++                root,
++                child,
++                missing.nested(),
++                specials,
++                diagnostics,
++            );
+         }
+     }
+ 
+     attribute_references_level(
+         nodes,
+         root,
+-        parser,
+-        counters,
++        scan.matches,
+         missing,
+-        span_drops,
++        &dropped_spans,
+         specials,
+         diagnostics,
+     )
+@@ -411,111 +377,48 @@
+     })
+ }
+ 
+-/// Resolves every `counter`/`counter2` directive in `nodes` (recursively,
+-/// including inside a [`Styled`](crate::inlines::Styled) child's own content)
+-/// via [`Parser::counter`], in genuine left-to-right document order, and
+-/// records each one's advanced value in `out`, keyed by the directive's
+-/// absolute source byte offset.
+-///
+-/// At each level this merges two kinds of event by source position — a
+-/// counter match found directly at this level, and a `Styled` sibling's own
+-/// placeholder position (a recursion point) — so a directive nested inside an
+-/// *earlier* sibling span is resolved before a *later* plain-text directive
+-/// at this same level, and vice versa. See [`apply_attribute_references`]'s
+-/// doc comment for why this must be a separate pass from the splicing
+-/// recursion.
+-fn resolve_counters<'nodes, 'src>(
+-    nodes: &'nodes [InlineNode<'src>],
+-    root: Span<'src>,
+-    parser: &Parser,
+-    out: &mut HashMap<usize, String>,
+-) {
+-    // Cheap pre-filter, taken *before* the match string is materialized: a
+-    // lone `Text` node has no `Styled` sibling to recurse into, so a `{`-free
+-    // one carries neither a counter nor a nested one to resolve — there is
+-    // nothing this call could add to `out`.
++/// Resolves this level's matches and the references inside its styled
++/// children. The match string holds each child as an opaque piece; enter the
++/// child when its position comes before the next match at this level.
++fn resolve_attribute_references(nodes: &[InlineNode<'_>], parser: &Parser) -> AttributeScan {
+     if single_text_value(nodes).is_some_and(|value| !value.contains('{')) {
+-        return;
+-    }
+-
+-    let (s, pieces) = build_match_string(nodes, Masked::UNKNOWN);
+-
+-    // A counter match's `name`/`seed` borrow from `s`, a local match string
+-    // that does not outlive this call, so they are owned rather than
+-    // borrowed; a `Recurse` event's `children` borrows from `nodes` itself
+-    // (`'nodes`), a distinct, longer-lived borrow.
+-    enum Event<'nodes, 'src> {
+-        Counter {
+-            start: usize,
+-            name: String,
+-            seed: Option<String>,
+-        },
+-        Recurse {
+-            start: usize,
+-            children: &'nodes [InlineNode<'src>],
+-        },
+-    }
+-
+-    let mut events: Vec<Event<'nodes, 'src>> = Vec::new();
+-
+-    if s.contains('{') {
+-        for caps in ATTRIBUTE_REFERENCE.captures_iter(&s) {
+-            // An escaped directive (`\{counter:n}`) does not advance.
+-            if caps.get(1).is_some() || caps.get(5).is_some() {
+-                continue;
+-            }
+-
+-            if caps.get(2).is_none() {
+-                continue;
+-            }
+-
+-            // Group 3 is part of the same alternation branch as group 2
+-            // (`(counter2?):([^{}]+?)`), so it is always present once group 2
+-            // matched, per `ATTRIBUTE_REFERENCE`'s definition.
+-            #[allow(clippy::unwrap_used)]
+-            let expr = caps.get(3).unwrap().as_str();
+-            // `unwrap` on group 0 is safe: a capture always has an overall
+-            // match.
+-            #[allow(clippy::unwrap_used)]
+-            let start = caps.get(0).unwrap().start();
+-
+-            let mut parts = expr.splitn(2, ':');
+-            let name = parts.next().unwrap_or_default().to_string();
+-            let seed = parts.next().map(str::to_string);
+-
+-            events.push(Event::Counter { start, name, seed });
+-        }
+-    }
+-
+-    for (node, piece) in nodes.iter().zip(&pieces) {
+-        if let InlineNode::Styled(styled) = node {
+-            events.push(Event::Recurse {
+-                start: piece.s_start,
+-                children: &styled.children,
+-            });
+-        }
+-    }
+-
+-    // Both sources are already individually sorted by position (regex matches
+-    // are found left to right; a piece's `s_start` strictly increases as
+-    // `nodes` is walked in order), so this merges rather than reorders either.
+-    events.sort_by_key(|event| match event {
+-        Event::Counter { start, .. } | Event::Recurse { start, .. } => *start,
+-    });
+-
+-    for event in events {
+-        match event {
+-            Event::Counter { start, name, seed } => {
+-                let value = parser.counter(&name, seed.as_deref());
+-                let offset = source_slice(&pieces, start..start, root).byte_offset();
+-                out.insert(offset, value);
+-            }
+-
+-            Event::Recurse { children, .. } => {
+-                resolve_counters(children, root, parser, out);
+-            }
+-        }
+-    }
++        return AttributeScan::default();
++    }
++
++    let (text, pieces) = build_match_string(nodes, Masked::UNKNOWN);
++    let mut children = nodes
++        .iter()
++        .zip(&pieces)
++        .filter_map(|(node, piece)| match node {
++            InlineNode::Styled(styled) => Some((piece, &styled.children)),
++            _ => None,
++        })
++        .peekable();
++    let mut scan = AttributeScan::default();
++    for captures in ATTRIBUTE_REFERENCE.captures_iter(&text) {
++        let Some(matched) = captures.get(0) else {
++            continue;
++        };
++        while let Some((piece, nodes)) =
++            children.next_if(|(piece, _)| piece.s_start < matched.start())
++        {
++            scan.children.push((
++                piece.node_index,
++                resolve_attribute_references(nodes, parser),
++            ));
++        }
++        scan.matches.push(AttributeMatch {
++            full: matched.range(),
++            kind: resolve_attribute_match(&captures, parser),
++        });
++    }
++    for (piece, nodes) in children {
++        scan.children.push((
++            piece.node_index,
++            resolve_attribute_references(nodes, parser),
++        ));
++    }
++    scan
+ }
+ 
+ /// One attribute-reference match at a level, in absolute match-string byte
+@@ -534,184 +437,105 @@
+     /// `caps[1]`/`caps[5]` branch. One or two absolute offsets, ascending.
+     Unescape { backslashes: Vec<usize> },
+ 
+-    /// A reference to a set attribute: its `value` (already resolved from
+-    /// `parser`) is spliced in, classified by [`split_attribute_value`]. A
+-    /// value-less `InterpretedValue::Set` attribute resolves to an empty
+-    /// `value`, mirroring `AttributeReplacer`; an
+-    /// `InterpretedValue::Unset` one never becomes an `Expand` at all,
+-    /// counting as missing instead.
++    /// The resolved attribute or counter value. A value-less attribute and
++    /// a silent advance both splice an empty value.
+     Expand { value: String },
+ 
+-    /// A `counter`/`counter2` directive: the named counter's advanced value is
+-    /// looked up from [`resolve_counters`]'s output (keyed by this match's
+-    /// absolute source offset), *not* resolved here — see
+-    /// [`apply_attribute_references`]'s doc comment for why resolution must
+-    /// happen as a separate, document-order pass. `counter` splices the
+-    /// looked-up value in, classified by [`split_attribute_value`];
+-    /// `counter2` (`display: false`) advances silently and splices nothing.
+-    Counter { display: bool },
+-
+-    /// A reference to a **missing** attribute under a line-dropping mode
+-    /// ([`MissingHandling::DropReference`] or
+-    /// [`MissingHandling::DropLine`]): the reference itself is replaced with
+-    /// nothing, and its presence is what marks its line as a drop candidate
+-    /// (see [`surviving_lines`]). Under [`MissingHandling::Literal`] no such
+-    /// match is recorded at all, so the reference survives as literal text.
+-    DropMissing,
+-}
+-
+-/// Matches [`ATTRIBUTE_REFERENCE`] over this level's escaped text, replacing
+-/// each recognized match with the node(s) it produces and leaving everything
+-/// else in place. `counters` supplies each `counter`/`counter2` directive's
+-/// already-resolved value (see [`resolve_counters`]); `missing` decides what a
+-/// reference to an unset attribute becomes (see [`MissingHandling`]), and
+-/// `span_drops` names the nodes whose spans force a line drop (see
+-/// [`styled_drop_indices`]).
+-#[allow(clippy::too_many_arguments)]
++    /// The attribute was unset at the point where it was read. Retain its
++    /// authored name for diagnostics; the current missing-attribute mode
++    /// decides whether the reference removes text or an entire line.
++    Missing { name: String },
++}
++
++#[derive(Default)]
++struct AttributeScan {
++    matches: Vec<AttributeMatch>,
++    children: Vec<(usize, Self)>,
++}
++
++impl AttributeScan {
++    fn has_missing(&self) -> bool {
++        self.matches
++            .iter()
++            .any(|matched| matches!(matched.kind, AttributeMatchKind::Missing { .. }))
++            || self.children.iter().any(|(_, child)| child.has_missing())
++    }
++}
++
++fn resolve_attribute_match(captures: &regex::Captures<'_>, parser: &Parser) -> AttributeMatchKind {
++    let backslashes: Vec<usize> = [captures.get(1), captures.get(5)]
++        .into_iter()
++        .flatten()
++        .map(|matched| matched.start())
++        .collect();
++    if !backslashes.is_empty() {
++        return AttributeMatchKind::Unescape { backslashes };
++    }
++
++    if let (Some(directive), Some(expression)) = (captures.get(2), captures.get(3)) {
++        let mut parts = expression.as_str().splitn(2, ':');
++        let name = parts.next().unwrap_or_default();
++        let mut value = parser.counter(name, parts.next());
++        if directive.as_str() == "counter2" {
++            value.clear();
++        }
++        return AttributeMatchKind::Expand { value };
++    }
++
++    // The only remaining branch of ATTRIBUTE_REFERENCE is a plain read.
++    let name = captures.get(4).map_or("", |matched| matched.as_str());
++    let lookup = attribute_lookup_name(name);
++    match parser.attribute_value(&lookup) {
++        InterpretedValue::Value(value) if parser.has_attribute(&lookup) => {
++            AttributeMatchKind::Expand { value }
++        }
++        InterpretedValue::Set if parser.has_attribute(&lookup) => AttributeMatchKind::Expand {
++            value: String::new(),
++        },
++        _ => AttributeMatchKind::Missing { name: name.into() },
++    }
++}
++
+ fn attribute_references_level<'src>(
+     nodes: Vec<InlineNode<'src>>,
+     root: Span<'src>,
+-    parser: &Parser,
+-    counters: &HashMap<usize, String>,
++    mut matches: Vec<AttributeMatch>,
+     missing: MissingHandling,
+-    span_drops: &[usize],
++    dropped_spans: &[usize],
+     specials: SplicedSpecials,
+     diagnostics: &mut Vec<(Span<'src>, String)>,
+ ) -> Vec<InlineNode<'src>> {
+-    // Cheap pre-filter, taken *before* the match string is materialized: a
+-    // lone `Text` node has no `Styled` sibling of its own, so `span_drops`
+-    // (which only ever names one) is necessarily empty here too — nothing to
+-    // splice and nothing to drop.
+-    if single_text_value(&nodes).is_some_and(|value| !value.contains('{')) {
++    if matches.is_empty() && dropped_spans.is_empty() {
+         return nodes;
+     }
+ 
+-    let (s, pieces) = build_match_string(&nodes, Masked::UNKNOWN);
+-
+-    // A span that forces a line drop is named by node index; the line decision
+-    // works in match-string offsets. Translating here (rather than in
+-    // `styled_drop_indices`, which must run before the recursion) is safe
+-    // because that recursion only ever rewrites a `Styled` node's *children*,
+-    // and a `Styled` node contributes exactly one placeholder piece whatever
+-    // they are — so this level's piece layout is the same before and after it.
+-    let span_drop_offsets: Vec<usize> = pieces
++    let (text, pieces) = build_match_string(&nodes, Masked::UNKNOWN);
++
++    // Every styled node still contributes one opaque piece after its own
++    // children are rebuilt. Parent match offsets therefore have not changed.
++    let drop_offsets: Vec<_> = pieces
+         .iter()
+-        .filter(|piece| span_drops.contains(&piece.node_index))
++        .filter(|piece| dropped_spans.contains(&piece.node_index))
+         .map(|piece| piece.s_start)
+         .collect();
+-
+-    // Cheap pre-filter: skip the pattern sweep when no reference can be
+-    // present at this level. A span drop is still work even with no reference
+-    // of this level's own.
+-    if !s.contains('{') && span_drop_offsets.is_empty() {
+-        return nodes;
+-    }
+-
+-    let matches = if s.contains('{') {
+-        let scan = find_attribute_matches(&s, parser, missing);
+-
+-        // Each level's own missing references, located against `'src` exactly
+-        // as every other node this step builds is (the coarse
+-        // fallback where a reference has no honest source of its own). Every
+-        // reference is seen at exactly one level — a `Styled` span is a single
+-        // opaque piece in its parent's match string, so its interior is only
+-        // ever scanned by its own level's call — which is what keeps this from
+-        // double-counting. `styled_drop_indices`' separate pre-scan reads
+-        // `find_attribute_matches` too and deliberately reports nothing.
+-        diagnostics.extend(
+-            scan.missing
+-                .into_iter()
+-                .map(|m| (source_slice(&pieces, m.full, root), m.name)),
+-        );
+-
+-        scan.matches
+-    } else {
+-        Vec::new()
+-    };
+-
+-    let lines = surviving_lines(
+-        &s,
+-        &matches,
+-        &span_drop_offsets,
+-        missing,
+-        &pieces,
+-        root,
+-        counters,
+-    );
+-
++    matches.retain(|matched| {
++        if let AttributeMatchKind::Missing { name } = &matched.kind {
++            diagnostics.push((
++                source_slice(&pieces, matched.full.clone(), root),
++                name.clone(),
++            ));
++            return missing.drops_missing();
++        }
++        true
++    });
++
++    let lines = surviving_lines(&text, &matches, &drop_offsets, missing);
+     if matches.is_empty() && lines.is_none() {
+         return nodes;
+     }
+ 
+-    // The whole level as one "line" when nothing was dropped: the rebuild's
+-    // flat, line-agnostic walk. (Spelled with `iter::once` rather than a
+-    // one-element `vec![…]`, which `clippy::single_range_in_vec_init` reads as
+-    // a mistyped `(0..n).collect()`.)
+-    let lines = lines.unwrap_or_else(|| std::iter::once(0..s.len()).collect());
+-
+-    rebuild_attribute_level(&nodes, &pieces, &matches, root, counters, &lines, specials)
+-}
+-
+-/// The indices into `nodes` of every [`Styled`](crate::inlines::Styled) span
+-/// whose own subtree carries a live reference to a missing attribute — the
+-/// spans that force their enclosing line to be dropped under
+-/// [`MissingHandling::DropLine`], since line-based dropping removes the line
+-/// the span's rendered markup sits on.
+-///
+-/// # Why this runs before the splicing recursion
+-///
+-/// It must read the content's **pre-expansion** text. `AttributeReplacer`
+-/// replaces every reference on a line in one `replace_all` pass, which never
+-/// re-scans its own replacements: a value that happens to expand *to*
+-/// `{something}` leaves that text in the output literally, and it neither is
+-/// nor arms a missing reference. Run after the recursion, this walk would see
+-/// the already-spliced value and read it as one — dropping a line
+-/// `AttributeReplacer` keeps. Hoisting the whole detection to
+-/// [`apply_attribute_references`], before anything is spliced, is what keeps
+-/// the two in step; it also means a synthesized *seed* (a filtered multi-line
+-/// block, reached through `build_from_value`) is still scanned, since its text
+-/// is pre-expansion content in its own right.
+-fn styled_drop_indices(nodes: &[InlineNode<'_>], parser: &Parser) -> Vec<usize> {
+-    nodes
+-        .iter()
+-        .enumerate()
+-        .filter(|(_, node)| match node {
+-            InlineNode::Styled(styled) => subtree_has_missing_reference(&styled.children, parser),
+-            _ => false,
+-        })
+-        .map(|(index, _)| index)
+-        .collect()
+-}
+-
+-/// Reports whether `nodes` — at this level, or inside a
+-/// [`Styled`](crate::inlines::Styled) child at any depth — carries a live
+-/// (non-escaped, non-directive) reference to an attribute that is not set.
+-///
+-/// Recognition is [`find_attribute_matches`]'s own, so the two cannot disagree
+-/// about what counts as a missing reference.
+-fn subtree_has_missing_reference(nodes: &[InlineNode<'_>], parser: &Parser) -> bool {
+-    // Cheap pre-filter, taken *before* the match string is materialized: a
+-    // lone `Text` node has no `Styled` child to recurse into either, so a
+-    // `{`-free one carries no missing reference at any depth.
+-    if single_text_value(nodes).is_some_and(|value| !value.contains('{')) {
+-        return false;
+-    }
+-
+-    let (s, _) = build_match_string(nodes, Masked::UNKNOWN);
+-
+-    if s.contains('{')
+-        && find_attribute_matches(&s, parser, MissingHandling::DropLine)
+-            .matches
+-            .iter()
+-            .any(|m| matches!(m.kind, AttributeMatchKind::DropMissing))
+-    {
+-        return true;
+-    }
+-
+-    nodes.iter().any(|node| match node {
+-        InlineNode::Styled(styled) => subtree_has_missing_reference(&styled.children, parser),
+-        _ => false,
+-    })
++    let lines = lines.unwrap_or_else(|| std::iter::once(0..text.len()).collect());
++    rebuild_attribute_level(&nodes, &pieces, &matches, root, &lines, specials)
+ }
+ 
+ /// The ranges of `s` this level still emits, one per surviving line — or
+@@ -725,15 +549,11 @@
+ /// [`rebuild_attribute_level`] re-emits one `\n` between consecutive
+ /// survivors, which reproduces the same "join the kept lines"
+ /// shape for a drop anywhere — first line, last line, or a run in the middle.
+-#[allow(clippy::too_many_arguments)]
+ fn surviving_lines(
+     s: &str,
+     matches: &[AttributeMatch],
+     span_drops: &[usize],
+     missing: MissingHandling,
+-    pieces: &[Piece],
+-    root: Span<'_>,
+-    counters: &HashMap<usize, String>,
+ ) -> Option<Vec<std::ops::Range<usize>>> {
+     if !missing.drops_missing() {
+         return None;
+@@ -756,9 +576,6 @@
+             matches,
+             span_drops,
+             missing == MissingHandling::DropLine,
+-            pieces,
+-            root,
+-            counters,
+         );
+ 
+         if dropped {
+@@ -782,19 +599,15 @@
+ /// the level drops missing references at all, so
+ /// [`MissingHandling::Literal`] never reaches here — hence the plain flag
+ /// rather than the mode itself.
+-#[allow(clippy::too_many_arguments)]
+ fn line_is_dropped(
+     s: &str,
+     range: &std::ops::Range<usize>,
+     matches: &[AttributeMatch],
+     span_drops: &[usize],
+     unconditional: bool,
+-    pieces: &[Piece],
+-    root: Span<'_>,
+-    counters: &HashMap<usize, String>,
+ ) -> bool {
+     let has_missing = matches_in(matches, range)
+-        .any(|m| matches!(m.kind, AttributeMatchKind::DropMissing))
++        .any(|m| matches!(m.kind, AttributeMatchKind::Missing { .. }))
+         || span_drops
+             .iter()
+             .any(|start| *start >= range.start && *start < range.end);
+@@ -807,7 +620,7 @@
+         return true;
+     }
+ 
+-    let replaced = line_replacement(s, range, matches, pieces, root, counters);
++    let replaced = line_replacement(s, range, matches);
+ 
+     // A trailing `\r` left from a CRLF terminator is part of the line ending,
+     // not content — the same guard `drop_emptied_line` applies on the string
+@@ -825,14 +638,7 @@
+ /// flat rendered string would hold its markup or masking token instead; the
+ /// two differ in length but
+ /// agree on the only thing this test asks, which is whether anything is left.
+-fn line_replacement(
+-    s: &str,
+-    range: &std::ops::Range<usize>,
+-    matches: &[AttributeMatch],
+-    pieces: &[Piece],
+-    root: Span<'_>,
+-    counters: &HashMap<usize, String>,
+-) -> String {
++fn line_replacement(s: &str, range: &std::ops::Range<usize>, matches: &[AttributeMatch]) -> String {
+     let mut out = String::new();
+     let mut cursor = range.start;
+ 
+@@ -853,13 +659,7 @@
+ 
+             AttributeMatchKind::Expand { value } => out.push_str(value),
+ 
+-            AttributeMatchKind::Counter { display } => {
+-                if *display {
+-                    out.push_str(counter_value(pieces, &m.full, root, counters));
+-                }
+-            }
+-
+-            AttributeMatchKind::DropMissing => {}
++            AttributeMatchKind::Missing { .. } => {}
+         }
+ 
+         cursor = m.full.end;
+@@ -881,172 +681,10 @@
+         .filter(move |m| m.full.start >= range.start && m.full.end <= range.end)
+ }
+ 
+-/// The value [`resolve_counters`] recorded for the directive matched at
+-/// `full`, keyed by its absolute source byte offset.
+-///
+-/// `resolve_counters` records a value for every counter match this module's
+-/// own regex sweep finds, keyed by this exact offset, so the lookup always
+-/// hits; the empty fallback only guards against the two passes somehow
+-/// disagreeing, which would itself be a bug.
+-fn counter_value<'c>(
+-    pieces: &[Piece],
+-    full: &std::ops::Range<usize>,
+-    root: Span<'_>,
+-    counters: &'c HashMap<usize, String>,
+-) -> &'c str {
+-    let offset = source_slice(pieces, full.clone(), root).byte_offset();
+-
+-    counters
+-        .get(&offset)
+-        .map(String::as_str)
+-        .unwrap_or_default()
+-}
+-
+-/// One reference to a **missing** attribute, as this level's match string
+-/// holds it — the subject of the `attribute-missing` diagnostic, which is
+-/// decided separately from what the reference *renders* as.
+-///
+-/// Kept apart from [`AttributeMatch`] on purpose. A match says what the
+-/// rebuild emits, and under [`MissingHandling::Literal`] a missing reference
+-/// emits nothing at all (the surrounding gap logic carries its source text
+-/// through unchanged), so there is no match to hang a diagnostic on — while
+-/// `AttributeReplacer` warns in exactly that case. The two questions have
+-/// different answers and so travel separately.
+-struct MissingReference {
+-    /// The whole `{name}` match, in match-string offsets.
+-    full: std::ops::Range<usize>,
+-
+-    /// The attribute's name **as written**, which is what the warning names
+-    /// (the case-folded lookup name is an implementation detail).
+-    name: String,
+-}
+-
+-/// What one pass of [`find_attribute_matches`] found.
+-struct AttributeScan {
+-    matches: Vec<AttributeMatch>,
+-
+-    /// Every missing reference the level holds, whatever the handling —
+-    /// see [`MissingReference`].
+-    missing: Vec<MissingReference>,
+-}
+-
+-/// Finds every non-overlapping [`ATTRIBUTE_REFERENCE`] match in the escaped
+-/// match string `s`, left to right, exactly as `AttributeReplacer`'s
+-/// `replace_all` does. A `counter`/`counter2` directive is recorded as a
+-/// match here but not yet resolved (see [`AttributeMatchKind::Counter`]); a
+-/// reference to a missing attribute becomes a
+-/// [`DropMissing`](AttributeMatchKind::DropMissing) match under a
+-/// line-dropping `missing` handling, and is left out of the returned
+-/// **matches** entirely under [`MissingHandling::Literal`] — but is reported
+-/// either way in [`AttributeScan::missing`], which is what the diagnostic
+-/// reads.
+-fn find_attribute_matches(s: &str, parser: &Parser, missing: MissingHandling) -> AttributeScan {
+-    let mut matches = Vec::new();
+-    let mut missing_refs = Vec::new();
+-
+-    for caps in ATTRIBUTE_REFERENCE.captures_iter(s) {
+-        // `unwrap` on group 0 is safe: a capture always has an overall match.
+-        #[allow(clippy::unwrap_used)]
+-        let whole = caps.get(0).unwrap();
+-        let full = whole.start()..whole.end();
+-
+-        let backslashes: Vec<usize> = [caps.get(1), caps.get(5)]
+-            .into_iter()
+-            .flatten()
+-            .map(|m| m.start())
+-            .collect();
+-
+-        if !backslashes.is_empty() {
+-            matches.push(AttributeMatch {
+-                full,
+-                kind: AttributeMatchKind::Unescape { backslashes },
+-            });
+-
+-            continue;
+-        }
+-
+-        // A `counter`/`counter2` directive resolves *and advances* the named
+-        // counter rather than looking up an existing attribute — mirroring
+-        // `AttributeReplacer`'s own counter branch exactly, including which
+-        // directive spelling displays the new value. The value itself was
+-        // already resolved by `resolve_counters`.
+-        if let Some(directive) = caps.get(2) {
+-            matches.push(AttributeMatch {
+-                full,
+-                kind: AttributeMatchKind::Counter {
+-                    display: directive.as_str() == "counter",
+-                },
+-            });
+-
+-            continue;
+-        }
+-
+-        // Otherwise this is a plain attribute reference (group 4): the only
+-        // remaining alternation branch once group 2 (checked above) is absent,
+-        // so group 4 is always present here.
+-        #[allow(clippy::unwrap_used)]
+-        let attr_name = caps.get(4).unwrap().as_str();
+-        let lookup_name = attribute_lookup_name(attr_name);
+-
+-        let interpreted_value = parser.attribute_value(&lookup_name);
+-
+-        // A reference is "missing" for `attribute-missing` purposes both when
+-        // the attribute was never assigned at all and when it was explicitly
+-        // unset (a document `:name!:` entry or an API override that unsets
+-        // it) — both resolve to `InterpretedValue::Unset`. Only a value-less
+-        // `Set` attribute or a concrete `Value` counts as present, mirroring
+-        // `AttributeReplacer::replace_append`.
+-        if !parser.has_attribute(&lookup_name)
+-            || matches!(interpreted_value, InterpretedValue::Unset)
+-        {
+-            // Reported whatever the handling: whether the reference is dropped
+-            // or left literal decides its *bytes*, not whether the document's
+-            // `attribute-missing` mode diagnoses it.
+-            missing_refs.push(MissingReference {
+-                full: full.clone(),
+-                name: attr_name.to_string(),
+-            });
+-
+-            if missing.drops_missing() {
+-                matches.push(AttributeMatch {
+-                    full,
+-                    kind: AttributeMatchKind::DropMissing,
+-                });
+-            }
+-
+-            // Otherwise left unrecognized, so the surrounding gap logic emits
+-            // the reference as literal text — what `AttributeMissing::Skip`
+-            // (the default) and `AttributeMissing::Warn` both do, and what the
+-            // shapes `MissingHandling` defers fall back to.
+-            continue;
+-        }
+-
+-        let value = match interpreted_value {
+-            InterpretedValue::Value(value) => value,
+-
+-            // A value-less `Set` attribute substitutes to an empty string; an
+-            // `Unset` one never reaches here, having been treated as missing
+-            // above.
+-            InterpretedValue::Set | InterpretedValue::Unset => String::new(),
+-        };
+-
+-        matches.push(AttributeMatch {
+-            full,
+-            kind: AttributeMatchKind::Expand { value },
+-        });
+-    }
+-
+-    AttributeScan {
+-        matches,
+-        missing: missing_refs,
+-    }
+-}
+-
+ /// Rebuilds a level's node list from its attribute-reference matches: each gap
+ /// keeps its original nodes; each match becomes its unescaped literal text (an
+ /// [`Unescape`](AttributeMatchKind::Unescape)) or its classified expansion (an
+-/// [`Expand`](AttributeMatchKind::Expand)). `counters` supplies each
+-/// [`Counter`](AttributeMatchKind::Counter) match's already-resolved value.
++/// [`Expand`](AttributeMatchKind::Expand)).
+ ///
+ /// `lines` is the level's surviving line ranges (see [`surviving_lines`]).
+ /// When no line was dropped it is the single whole-level range `0..s.len()`,
+@@ -1054,13 +692,11 @@
+ /// lines *were* dropped, each survivor is emitted in turn with one `\n` — the
+ /// very byte that terminated the previous *survivor* in the source — re-emitted
+ /// between consecutive survivors.
+-#[allow(clippy::too_many_arguments)]
+ fn rebuild_attribute_level<'src>(
+     nodes: &[InlineNode<'src>],
+     pieces: &[Piece],
+     matches: &[AttributeMatch],
+     root: Span<'src>,
+-    counters: &HashMap<usize, String>,
+     lines: &[std::ops::Range<usize>],
+     specials: SplicedSpecials,
+ ) -> Vec<InlineNode<'src>> {
+@@ -1108,25 +744,12 @@
+                     split_attribute_value(value, location, specials, &mut out);
+                 }
+ 
+-                AttributeMatchKind::Counter { display } => {
+-                    emit_range(nodes, pieces, cursor..m.full.start, &mut out);
+-
+-                    // `counter2` advances silently: the match is consumed but
+-                    // splices no node, mirroring `AttributeReplacer`'s own
+-                    // directive-name check.
+-                    if *display {
+-                        let location = source_slice(pieces, m.full.clone(), root);
+-                        let value = counter_value(pieces, &m.full, root, counters);
+-                        split_attribute_value(value, location, specials, &mut out);
+-                    }
+-                }
+-
+                 // A missing reference under a line-dropping mode: the match is
+                 // consumed and splices nothing. Its line survived, so only the
+                 // reference itself goes (`AttributeMissing::Drop`'s own
+                 // behavior; under `DropLine` a line carrying one is never a
+                 // survivor in the first place).
+-                AttributeMatchKind::DropMissing => {
++                AttributeMatchKind::Missing { .. } => {
+                     emit_range(nodes, pieces, cursor..m.full.start, &mut out);
+                 }
+             }
+@@ -1779,7 +1402,7 @@
+             "page {counter:page} of many",
+             "*{counter:n}*",
+             // A directive outside a span and one nested inside it, in both
+-            // relative orders — regression coverage for `resolve_counters`'s
++            // relative orders — regression coverage for `resolve_attribute_references`'s
+             // document-order pass (see
+             // `a_counter_directive_advances_in_true_document_order_across_a_span_boundary`).
+             "{counter:n} *{counter:n}*",
+@@ -1845,7 +1468,7 @@
+         // child's own content *before* its own level, so a naive
+         // find-then-advance at match time would advance the directive nested
+         // in the *later* span before the plain directive that precedes it in
+-        // the source — reversing the numbering. `resolve_counters` fixes this
++        // the source — reversing the numbering. `resolve_attribute_references` fixes this
+         // by resolving every directive, across the whole tree, in one
+         // document-order pass first.
+         let nodes = build(
+@@ -1872,6 +1495,41 @@
+             fold_html(&nodes, &HtmlInlineRenderer {}),
+             "<strong>1</strong> 2",
+             "{nodes:?}"
++        );
++    }
++
++    #[test]
++    fn plain_reads_observe_the_counter_value_at_their_position() {
++        let source = "Before {n}; {counter2:n:3}read *{n}*, increment {counter:n}, then {n}.";
++        let nodes = build(Span::new(source), &Parser::default(), None);
++
++        assert_eq!(
++            fold_html(&nodes, &HtmlInlineRenderer {}),
++            "Before {n}; read <strong>3</strong>, increment 4, then 4."
++        );
++    }
++
++    #[test]
++    fn synthesized_references_keep_distinct_values_at_one_source_span() {
++        let nodes = crate::content::inline_builder::build_from_value(
++            CowStr::from("{counter:n:3}|{n}|{counter:n}|{n}".to_owned()),
++            Span::new("authored source"),
++            &Parser::default(),
++            None,
++        );
++
++        assert_eq!(fold_html(&nodes, &HtmlInlineRenderer {}), "3|3|4|4");
++    }
++
++    #[test]
++    fn drop_line_uses_the_missing_state_at_a_nested_read() {
++        let parser = parser_with_missing_mode("drop-line");
++        let source = "Keep first.\nMissing *{n}* before {counter:n:3}.\nKeep {n}.";
++        let nodes = build(Span::new(source), &parser, None);
++
++        assert_eq!(
++            fold_html(&nodes, &HtmlInlineRenderer {}),
++            "Keep first.\nKeep 3."
+         );
+     }
+ 
+@@ -2037,7 +1695,7 @@
+             // spliced `{nope}` stays literal and is *not* a missing reference:
+             // it neither drops its own line nor, from inside a span, the
+             // enclosing one. This is why the span-drop detection runs ahead of
+-            // the splicing recursion (see `styled_drop_indices`).
++            // the splicing recursion (see `AttributeScan::has_missing`).
+             "{looks-like-a-ref}",
+             "_{looks-like-a-ref}_",
+             "keep\n_{looks-like-a-ref}_\nkeep",
+@@ -2085,7 +1743,7 @@
+ 
+     #[test]
+     fn a_counter_directive_survives_a_dropped_neighbouring_line() {
+-        // A `counter` directive advances during `resolve_counters`, which runs
++        // A `counter` directive advances during `resolve_attribute_references`, which runs
+         // over the whole tree before any line is dropped — exactly as
+         // `AttributeReplacer` advances a counter as its own line loop reaches
+         // it. A directive on a *dropped* line has still advanced, so

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Embedded AsciiDoc Editor</title>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+  </style>
+</head>
+
+<body id="body"></body>
+<script type="module">
+  import init, {mount} from "../pkg/asciidoc_editor.js";
+
+  await init();
+
+  const editor = mount("#body", {
+    value: "= Embedded\n\nThis editor was put here by the page around it.\n\n* It carries its own styling\n* It reports what you write\n",
+    richText: true,
+  });
+</script>
+
+</html>

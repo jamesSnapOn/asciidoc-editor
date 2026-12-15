@@ -1,0 +1,240 @@
+--- a/src/blocks/table.rs
++++ b/src/blocks/table.rs
+@@ -1320,19 +1320,7 @@
+     // DSV is parsed by its own, simpler rules; CSV and TSV share their rules
+     // and differ only in the default separator (resolved by the caller).
+     // PSV never reaches this builder.
+-    let sources = parser
+-        .owned_cell_source_maps
+-        .last()
+-        .or(parser.source_map.as_ref());
+-    let normalized_line = |line| {
+-        // Ruby's AsciiDoc reader removes trailing whitespace. Raw includes
+-        // only remove the newline, so a last tab there still means a cell.
+-        sources
+-            .and_then(|map| map.origin_at(line, 1).file)
+-            .is_none_or(|file| {
+-                Some(file) == parser.primary_file_name.as_deref() || is_asciidoc_file(file)
+-            })
+-    };
++    let normalized_line = |line| uses_document_data_reader(parser, line);
+     let (fields, first_row_len) = if data_format == DataFormat::Dsv {
+         parse_dsv_fields(inside, separator, normalized_line)
+     } else {
+@@ -1369,6 +1357,19 @@
+     (columns, rows)
+ }
+ 
++fn uses_document_data_reader(parser: &Parser, line: usize) -> bool {
++    // The AsciiDoc reader trims line endings. Raw data includes retain
++    // their trailing bytes, including terminal tabs and plus padding.
++    parser
++        .owned_cell_source_maps
++        .last()
++        .or(parser.source_map.as_ref())
++        .and_then(|map| map.origin_at(line, 1).file)
++        .is_none_or(|file| {
++            Some(file) == parser.primary_file_name.as_deref() || is_asciidoc_file(file)
++        })
++}
++
+ /// A single field of a delimiter-separated (CSV, TSV, or DSV) table, as located
+ /// by [`parse_csv_fields`] or [`parse_dsv_fields`].
+ ///
+@@ -1378,6 +1379,7 @@
+ struct DataField<'src> {
+     content: Span<'src>,
+     replacement: Option<FilteredField<'src>>,
++    quoted_csv: bool,
+ }
+ 
+ enum FilteredField<'src> {
+@@ -1571,6 +1573,7 @@
+ ) -> DataField<'src> {
+     let trimmed = trim_surrounding_whitespace(region.slice(start..end));
+     let data = trimmed.data();
++    let quoted_csv = data.len() >= 2 && data.starts_with('"') && data.ends_with('"');
+ 
+     let content = if data == "\"" {
+         warnings.push(Warning::new(
+@@ -1578,7 +1581,7 @@
+             WarningType::TableCsvDataHasUnclosedQuote,
+         ));
+         trimmed.slice(0..0)
+-    } else if data.len() >= 2 && data.starts_with('"') && data.ends_with('"') {
++    } else if quoted_csv {
+         trim_surrounding_whitespace(trimmed.slice(1..data.len() - 1))
+     } else {
+         trimmed
+@@ -1586,21 +1589,68 @@
+ 
+     let raw = content.data();
+     let value = squeeze_quotes(raw);
+-    let replacement = (value != raw).then(|| {
+-        let mut offset = 0;
+-        let edits = std::iter::from_fn(|| {
+-            let start = offset + raw.get(offset..)?.find("\"\"")?;
+-            let tail = raw.get(start..)?;
+-            offset = start + tail.len() - tail.trim_start_matches('"').len();
+-            Some((start..offset, CowStr::from("\"")))
+-        });
+-        FilteredField::with_edits(content, value, edits)
+-    });
++    let replacement =
++        (value != raw).then(|| FilteredField::with_edits(content, value, csv_quote_edits(raw)));
+ 
+     DataField {
+         content,
+         replacement,
+-    }
++        quoted_csv,
++    }
++}
++
++fn csv_quote_edits(raw: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> {
++    let mut offset = 0;
++    std::iter::from_fn(move || {
++        let start = offset + raw.get(offset..)?.find("\"\"")?;
++        let tail = raw.get(start..)?;
++        offset = start + tail.len() - tail.trim_start_matches('"').len();
++        Some((start..offset, CowStr::from("\"")))
++    })
++}
++
++fn padded_quoted_csv_breaks<'src>(
++    content: Span<'src>,
++    parser: &Parser,
++) -> Option<FilteredField<'src>> {
++    let source = content.data();
++    let mut edits = Vec::new();
++    let mut offset = 0;
++    for (index, line) in source.split_inclusive('\n').enumerate() {
++        let Some(raw) = line.strip_suffix('\n') else {
++            break;
++        };
++        let marker = trim_data_line_end(raw);
++        if marker.len() < raw.len()
++            && marker.ends_with(" +")
++            && uses_document_data_reader(parser, content.line() + index)
++        {
++            let start = offset + marker.len() - 2;
++            // Replace the entire spelling as one sourced piece, so the
++            // line-breaking substitution still owns the original padding.
++            edits.push((start..offset + raw.len(), CowStr::from(" +")));
++        }
++        offset += line.len();
++    }
++    if edits.is_empty() {
++        return None;
++    }
++    edits.extend(csv_quote_edits(source));
++    edits.sort_unstable_by_key(|(range, _)| range.start);
++
++    let mut decoded = String::new();
++    let mut cursor = 0;
++    for (range, value) in &edits {
++        decoded.push_str(&source[cursor..range.start]);
++        decoded.push_str(value.as_ref());
++        cursor = range.end;
++    }
++    decoded.push_str(&source[cursor..]);
++    Some(FilteredField::with_edits(
++        content,
++        decoded,
++        edits.into_iter(),
++    ))
+ }
+ 
+ /// Collapse every run of consecutive double quotes to a single double quote,
+@@ -1793,6 +1843,7 @@
+     DataField {
+         content: trimmed,
+         replacement,
++        quoted_csv: false,
+     }
+ }
+ 
+@@ -2417,7 +2468,13 @@
+         let (h_align, v_align) = (column.h_align, column.v_align);
+ 
+         let source = field.content;
+-        let content = process_content(field.content, field.replacement, style, parser, warnings);
++        let replacement =
++            if field.quoted_csv && !matches!(style, ColumnStyle::Literal | ColumnStyle::AsciiDoc) {
++                padded_quoted_csv_breaks(field.content, parser).or(field.replacement)
++            } else {
++                field.replacement
++            };
++        let content = process_content(field.content, replacement, style, parser, warnings);
+ 
+         Self {
+             h_align,
+@@ -3541,6 +3598,68 @@
+     }
+ 
+     #[test]
++    fn quoted_document_data_keeps_the_span_of_a_padded_hard_break() {
++        use crate::{
++            blocks::{Block, FindBlocks, TableCellContent},
++            inlines::InlineNode,
++        };
++
++        for (format, separator) in [("csv", ','), ("tsv", '\t')] {
++            let input = format!(
++                "[format={format},cols=2*]\n|===\nA{separator}\"Read \"\"first\"\" +  \t\nthen return\"\n|==="
++            );
++            let document = crate::Parser::default().parse(&input);
++            let table = document
++                .descendant_blocks()
++                .find_map(|block| {
++                    let Block::Table(table) = block else {
++                        return None;
++                    };
++                    Some(table)
++                })
++                .unwrap();
++            let TableCellContent::Simple(cell) = table.body_rows()[0].cells()[1].content() else {
++                panic!("expected a text cell");
++            };
++            assert_eq!(cell.rendered_html(), "Read \"first\"<br>\nthen return");
++            let expected = input.find(" +  \t").unwrap();
++            assert!(cell.inlines().iter().any(|node| matches!(node,
++                InlineNode::LineBreak { location }
++                    if location.byte_offset() == expected && location.data() == " +  \t"
++            )));
++        }
++    }
++
++    #[test]
++    fn a_raw_csv_include_does_not_trim_padding_into_a_hard_break() {
++        use crate::{
++            blocks::{Block, FindBlocks, TableCellContent},
++            parser::SafeMode,
++            tests::prelude::inline_file_handler::InlineFileHandler,
++        };
++
++        let included = "A,\"Read first +  \t\nthen return\"";
++        let handler = InlineFileHandler::from_pairs([("notes.csv", included)]);
++        let document = crate::Parser::default()
++            .with_safe_mode(SafeMode::Server)
++            .with_include_file_handler(handler)
++            .parse("[format=csv,cols=2*]\n|===\ninclude::notes.csv[]\n|===");
++        let table = document
++            .descendant_blocks()
++            .find_map(|block| {
++                let Block::Table(table) = block else {
++                    return None;
++                };
++                Some(table)
++            })
++            .unwrap();
++        let TableCellContent::Simple(cell) = table.body_rows()[0].cells()[1].content() else {
++            panic!("expected a text cell");
++        };
++        assert_eq!(cell.rendered_html(), "Read first +  \t\nthen return");
++    }
++
++    #[test]
+     fn tsv_ignores_trailing_tabs_without_shifting_raw_field_offsets() {
+         let raw = "A\t\t  \nB\nC\tD";
+         let (fields, width) =

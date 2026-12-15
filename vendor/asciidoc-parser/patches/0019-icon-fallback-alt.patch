@@ -1,0 +1,40 @@
+--- a/src/parser/inline_renderer.rs
++++ b/src/parser/inline_renderer.rs
+@@ -1042,9 +1042,9 @@
+                 }
+ 
+                 format!(
+-                    r##"<i class="{i_class_attr_val}"{font_sets}{title_attr}></i>"##,
++                    r##"<i class="{i_class_attr_val}"{icon_metadata}{title_attr}></i>"##,
+                     i_class_attr_val = i_class_attrs.join(" "),
+-                    font_sets = preview_font_icon_sets(attrlist, context),
++                    icon_metadata = preview_font_icon_metadata(attrlist, context, alt),
+                     title_attr = if let Some(title) = attrlist.named_attribute("title") {
+                         format!(
+                             r#" title="{title}""#,
+@@ -1476,8 +1476,12 @@
+     dest.push('>');
+ }
+ 
+-/// Supplies the editor with font choices captured during the normal inline fold.
+-fn preview_font_icon_sets(attributes: &Attrlist<'_>, context: &RenderContext) -> String {
++/// Supplies the editor with the font choices and fallback text from this fold.
++fn preview_font_icon_metadata(
++    attributes: &Attrlist<'_>,
++    context: &RenderContext,
++    alt: &str,
++) -> String {
+     if !context.is_attribute_set("asciidoc-editor-icon-set-metadata") {
+         return String::new();
+     }
+@@ -1496,6 +1500,10 @@
+             known_set(set.value())
+         ));
+     }
++    metadata.push_str(&format!(
++        r#" data-preview-icon-alt="{}""#,
++        encode_attribute_value(alt.to_owned())
++    ));
+     metadata
+ }
+ 

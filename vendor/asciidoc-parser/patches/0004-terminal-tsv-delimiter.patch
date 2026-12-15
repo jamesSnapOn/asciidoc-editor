@@ -1,0 +1,216 @@
+--- a/src/blocks/table.rs
++++ b/src/blocks/table.rs
+@@ -14,7 +14,7 @@
+     parser::{
+         AttributeValue, InlineRenderer, ModificationContext, ReferenceResolver, ReferenceWarnings,
+         ResolvedAttributes, SourceLine, built_in_attr, built_in_attrs_iter,
+-        preprocessor::preprocess_with_initial_file_name,
++        preprocessor::{is_asciidoc_file, preprocess_with_initial_file_name},
+     },
+     span::MatchedItem,
+     strings::CowStr,
+@@ -1319,10 +1319,23 @@
+     // DSV is parsed by its own, simpler rules; CSV and TSV share their rules
+     // and differ only in the default separator (resolved by the caller).
+     // PSV never reaches this builder.
++    let sources = parser
++        .owned_cell_source_maps
++        .last()
++        .or(parser.source_map.as_ref());
++    let normalized_line = |line| {
++        // Ruby's AsciiDoc reader removes trailing whitespace. Raw includes
++        // only remove the newline, so a last tab there still means a cell.
++        sources
++            .and_then(|map| map.origin_at(line, 1).file)
++            .is_none_or(|file| {
++                Some(file) == parser.primary_file_name.as_deref() || is_asciidoc_file(file)
++            })
++    };
+     let (fields, first_row_len) = if data_format == DataFormat::Dsv {
+-        parse_dsv_fields(inside, separator)
++        parse_dsv_fields(inside, separator, normalized_line)
+     } else {
+-        parse_csv_fields(inside, separator, warnings)
++        parse_csv_fields(inside, separator, warnings, normalized_line)
+     };
+ 
+     let ncols = if cols_attr.is_empty() {
+@@ -1388,12 +1401,32 @@
+     region: Span<'src>,
+     separator: &str,
+     warnings: &mut Vec<Warning<'src>>,
++    normalized_line: impl Fn(usize) -> bool,
+ ) -> (Vec<DataField<'src>>, usize) {
+     let data = region.data();
+     let n = data.len();
+     let sep_len = separator.len().max(1);
+     let at = |k: usize| data.as_bytes().get(k).copied();
+-    let starts_with_sep = |pos: usize| data.get(pos..).is_some_and(|s| s.starts_with(separator));
++    // Asciidoctor strips trailing whitespace from each physical input line
++    // before recognizing delimiters. Limit delimiter recognition to those
++    // bytes while keeping all field offsets in the original source.
++    let delimiter_end = |start: usize, line_number| {
++        let tail = data.get(start..).unwrap_or_default();
++        let line = tail.split_once('\n').map_or(tail, |(line, _)| line);
++        let visible = if normalized_line(line_number) {
++            trim_data_line_end(line)
++        } else {
++            line
++        };
++        start + visible.len()
++    };
++    let whitespace_separator = trim_data_line_end(separator) != separator;
++    let mut line_number = region.line();
++    let mut separator_end = if whitespace_separator {
++        delimiter_end(0, line_number)
++    } else {
++        n
++    };
+ 
+     let mut fields: Vec<DataField<'src>> = vec![];
+     let mut first_row_len = 0usize;
+@@ -1407,8 +1440,15 @@
+ 
+     while i <= n {
+         let at_eof = i == n;
+-        let at_sep = !at_eof && starts_with_sep(i);
++        let at_sep = !at_eof
++            && data
++                .get(i..separator_end)
++                .is_some_and(|line| line.starts_with(separator));
+         let at_nl = !at_eof && at(i) == Some(b'\n');
++        if at_nl && whitespace_separator {
++            line_number += 1;
++            separator_end = delimiter_end(i + 1, line_number);
++        }
+ 
+         if !(at_eof || at_sep || at_nl) {
+             i += 1;
+@@ -1567,7 +1607,11 @@
+ /// An escaped separator is part of the current field. If it ends a physical
+ /// line, the field continues on the next line, as in Asciidoctor. An enclosing
+ /// character is not recognized in DSV.
+-fn parse_dsv_fields<'src>(region: Span<'src>, separator: &str) -> (Vec<DataField<'src>>, usize) {
++fn parse_dsv_fields<'src>(
++    region: Span<'src>,
++    separator: &str,
++    normalized_line: impl Fn(usize) -> bool,
++) -> (Vec<DataField<'src>>, usize) {
+     let data = region.data();
+     let n = data.len();
+     let sep_len = separator.len().max(1);
+@@ -1579,6 +1623,7 @@
+     let mut field_start = 0usize;
+     let mut continued = false;
+     let mut i = 0usize;
++    let mut line_number = region.line();
+ 
+     while i < n {
+         let mut line_end = i;
+@@ -1587,6 +1632,12 @@
+         }
+         let next_line = (line_end + 1).min(n);
+         let line = data.get(i..line_end).unwrap_or_default();
++        let content_end = if normalized_line(line_number) {
++            i + trim_data_line_end(line).len()
++        } else {
++            line_end
++        };
++        line_number += 1;
+         if !continued {
+             if line.trim().is_empty() {
+                 i = next_line;
+@@ -1595,7 +1646,6 @@
+             field_start = i;
+         }
+ 
+-        let content_end = i + trim_dsv_line_end(line).len();
+         let mut p = i;
+         continued = false;
+         while p < line_end {
+@@ -1638,7 +1688,7 @@
+     (fields, first_row_len)
+ }
+ 
+-fn trim_dsv_line_end(line: &str) -> &str {
++fn trim_data_line_end(line: &str) -> &str {
+     line.trim_end_matches([' ', '\t', '\r', '\x0b', '\x0c', '\0'])
+ }
+ 
+@@ -1660,7 +1710,7 @@
+         }
+         value
+             .split('\n')
+-            .map(|line| trim_dsv_line_end(line).replace(escaped, separator))
++            .map(|line| trim_data_line_end(line).replace(escaped, separator))
+             .collect::<Vec<_>>()
+             .join("\n")
+     });
+@@ -3353,9 +3403,46 @@
+     };
+ 
+     #[test]
++    fn tsv_ignores_trailing_tabs_without_shifting_raw_field_offsets() {
++        let raw = "A\t\t  \nB\nC\tD";
++        let (fields, width) =
++            super::parse_csv_fields(Span::new(raw), "\t", &mut Vec::new(), |_| true);
++        assert_eq!(width, 1);
++        let rendered: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
++        assert_eq!(rendered, ["A", "B", "C", "D"]);
++        let offset = fields.get(1).map(|field| field.content.byte_offset());
++        assert_eq!(offset, raw.find('B'));
++    }
++
++    #[test]
++    fn data_includes_retain_trailing_whitespace_boundaries() {
++        let tsv = Span::new("A\tB\t\nC\tD\tE");
++        let (fields, width) = super::parse_csv_fields(tsv, "\t", &mut Vec::new(), |_| false);
++        assert_eq!(width, 3);
++        let values: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
++        assert_eq!(values, ["A", "B", "", "C", "D", "E"]);
++
++        let dsv = Span::new("A::B\\::  \nC::D");
++        let (fields, width) = super::parse_dsv_fields(dsv, "::", |_| false);
++        assert_eq!(width, 2);
++        let values: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
++        assert_eq!(values, ["A", "B\\::", "C", "D"]);
++    }
++
++    #[test]
++    fn tsv_preserves_interior_and_quoted_empty_fields() {
++        let raw = "A\t\tC\nD\tE\t\"\"\t";
++        let (fields, width) =
++            super::parse_csv_fields(Span::new(raw), "\t", &mut Vec::new(), |_| true);
++        assert_eq!(width, 3);
++        let rendered: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
++        assert_eq!(rendered, ["A", "", "C", "D", "E", ""]);
++    }
++
++    #[test]
+     fn a_terminal_dsv_escape_keeps_the_entire_field_span() {
+         let input = "A::B\\::  \n  C::D\nE::F::G";
+-        let (fields, width) = super::parse_dsv_fields(Span::new(input), "::");
++        let (fields, width) = super::parse_dsv_fields(Span::new(input), "::", |_| true);
+         assert_eq!(width, 3);
+         let raw: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
+         assert_eq!(raw, ["A", "B\\::  \n  C", "D", "E", "F", "G"]);
+@@ -3365,7 +3452,7 @@
+ 
+     #[test]
+     fn a_terminal_dsv_escape_at_eof_keeps_the_last_value() {
+-        let (fields, width) = super::parse_dsv_fields(Span::new("A|B\\|\n"), "|");
++        let (fields, width) = super::parse_dsv_fields(Span::new("A|B\\|\n"), "|", |_| true);
+         assert_eq!(width, 2);
+         assert_eq!(
+             fields.last().and_then(|field| field.replacement.as_deref()),
+--- a/src/parser/preprocessor.rs
++++ b/src/parser/preprocessor.rs
+@@ -1880,7 +1880,7 @@
+ /// considered AsciiDoc — both matching Asciidoctor.
+ ///
+ /// [include directive]: https://docs.asciidoctor.org/asciidoc/latest/directives/include/#include-nonasciidoc
+-fn is_asciidoc_file(target: &str) -> bool {
++pub(crate) fn is_asciidoc_file(target: &str) -> bool {
+     const ASCIIDOC_EXTENSIONS: [&str; 5] = ["asciidoc", "adoc", "ad", "asc", "txt"];
+ 
+     let file_name = target.rsplit('/').next().unwrap_or(target);

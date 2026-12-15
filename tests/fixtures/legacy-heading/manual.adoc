@@ -1,0 +1,25 @@
+// Keep this comment before the title.
+[[workshop]]
+Workshop notes
+==============
+Morgan Example <morgan@example.test>
+v1.1, 2026-12-04: Proof
+:reproducible:
+:title-page:
+
+[[instruments]]
+== Instruments
+
+Inspect the *pressure gauge*.
+
+----
+Inside the listing
+------------------
+----
+
+////
+Inside the comment
+------------------
+////
+
+Return to <<instruments>>.

@@ -1,0 +1,37 @@
+--- a/src/blocks/admonition.rs
++++ b/src/blocks/admonition.rs
+@@ -317,7 +317,8 @@
+     let key = format!("{}-caption", variant.name());
+     match parser.attribute_value(key) {
+         InterpretedValue::Value(value) => value,
+-        _ => variant.default_caption().to_string(),
++        InterpretedValue::Set => String::new(),
++        InterpretedValue::Unset => variant.default_caption().to_string(),
+     }
+ }
+ 
+@@ -832,6 +833,24 @@
+         }
+ 
+         #[test]
++        fn empty_admonition_caption_suppresses_only_its_label() {
++            use crate::blocks::{Block, FindBlocks};
++
++            let doc = Parser::default().parse(concat!(
++                ":warning-caption:\n\nWARNING: Use the fixture.\n\nNOTE: Check the result.\n\n",
++                ":warning-caption: Local alert\n\nWARNING: Inspect the fixture.\n",
++            ));
++            let labels: Vec<_> = doc
++                .descendant_blocks()
++                .filter_map(|block| match block {
++                    Block::Admonition(block) => Some(block.label()),
++                    _ => None,
++                })
++                .collect();
++            assert_eq!(labels, ["", "Note", "Local alert"]);
++        }
++
++        #[test]
+         fn font_icons_when_enabled() {
+             let doc = Parser::default().parse(":icons: font\n\nNOTE: This is a note.");
+             assert_css(&doc, "td.icon i.fa.icon-note", 1);

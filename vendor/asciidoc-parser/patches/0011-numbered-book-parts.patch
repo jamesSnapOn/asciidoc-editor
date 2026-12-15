@@ -1,0 +1,117 @@
+--- a/src/blocks/list_item_marker.rs
++++ b/src/blocks/list_item_marker.rs
+@@ -657,7 +657,7 @@
+ }
+ 
+ /// Converts a numeric value to an uppercase Roman numeral string.
+-fn to_roman_numeral_upper(mut n: u32) -> String {
++pub(super) fn to_roman_numeral_upper(mut n: u32) -> String {
+     const NUMERALS: &[(u32, &str)] = &[
+         (1000, "M"),
+         (900, "CM"),
+--- a/src/blocks/section.rs
++++ b/src/blocks/section.rs
+@@ -168,6 +168,15 @@
+             && !discrete;
+ 
+         let is_appendix_root = !discrete && level == 1 && section_type == SectionType::Appendix;
++        let is_numbered_book_part = !discrete
++            && level == 0
++            && is_book_doctype(parser)
++            && parser.is_attribute_set("partnums")
++            && metadata
++                .attrlist
++                .as_ref()
++                .and_then(|list| list.block_style())
++                .is_none();
+ 
+         // A cross-reference builds `full`/`short` xrefstyle text from a
+         // section's signifier and number, but only when the section has
+@@ -199,7 +208,26 @@
+         let embedded_reftext =
+             embedded_reftext.map(|span| substitute_attributes_in_reftext(span, parser));
+ 
+-        let (section_number, caption, xref_signifier) = if is_appendix_root {
++        let (section_number, caption, xref_signifier) = if is_numbered_book_part {
++            parser.numbered_book_parts = parser.numbered_book_parts.saturating_add(1);
++            let numeral =
++                super::list_item_marker::to_roman_numeral_upper(parser.numbered_book_parts);
++            let caption = format!(
++                "{}: ",
++                join_signifier(
++                    parser.attribute_value("part-signifier").as_maybe_str(),
++                    &numeral
++                )
++            );
++            let signifier = (!has_explicit_reftext).then(|| XrefSignifier {
++                label: join_signifier(
++                    parser.attribute_value("part-refsig").as_maybe_str(),
++                    &numeral,
++                ),
++                emphasize: false,
++            });
++            (None, Some(caption), signifier)
++        } else if is_appendix_root {
+             // The appendix letter is resolved through the `appendix-number`
+             // counter (mirroring Ruby Asciidoctor's `Document#counter
+             // 'appendix-number', 'A'`): each appendix advances the counter, so
+@@ -3678,6 +3706,31 @@
+         use crate::{blocks::Block, tests::prelude::*};
+ 
+         #[test]
++        fn numbered_book_parts_have_a_separate_roman_sequence() {
++            let source = concat!(
++                "= Guide\n:doctype: book\n:partnums:\n:sectnums:\n:chapter-number: 4\n:part-signifier: Unit\n\n",
++                "= Operations\n\n== Inspection\n\nText.\n\n= Maintenance\n\n== Follow-up\n\nText.\n",
++            );
++            let mut parser = Parser::default();
++            for _ in 0..2 {
++                let document = parser.parse(source);
++                let mut parts = Vec::new();
++                let mut chapters = Vec::new();
++                for block in document.descendant_blocks() {
++                    if let Block::Section(section) = block {
++                        if section.level() == 0 {
++                            parts.push(block.caption());
++                        } else {
++                            chapters.push(section.section_number().map(ToString::to_string));
++                        }
++                    }
++                }
++                assert_eq!(parts, [Some("Unit I: "), Some("Unit II: ")]);
++                assert_eq!(chapters, [Some("5".into()), Some("6".into())]);
++            }
++        }
++
++        #[test]
+         fn single_section_with_sectnums() {
+             let input = ":sectnums:\n\n== First Section";
+             let mut parser = Parser::default();
+--- a/src/parser/parser.rs
++++ b/src/parser/parser.rs
+@@ -147,6 +147,9 @@
+     /// Most recently-assigned section number.
+     pub(crate) last_section_number: SectionNumber,
+ 
++    /// Number of ordinary book parts numbered in the current document.
++    pub(crate) numbered_book_parts: u32,
++
+     /// Most recently-assigned appendix section number.
+     pub(crate) last_appendix_section_number: SectionNumber,
+ 
+@@ -574,6 +577,7 @@
+             safe: SafeMode::default(),
+             catalog: RefCell::new(Catalog::new()),
+             last_section_number: SectionNumber::default(),
++            numbered_book_parts: 0,
+             last_appendix_section_number: SectionNumber {
+                 section_type: SectionType::Appendix,
+                 components: vec![],
+@@ -777,6 +781,7 @@
+ 
+         // Reset section numbering for each new document.
+         self.last_section_number = SectionNumber::default();
++        self.numbered_book_parts = 0;
+ 
+         // Start each parse with no block title carried over from a section
+         // heading.

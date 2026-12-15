@@ -1,0 +1,51 @@
+--- a/src/blocks/media.rs
++++ b/src/blocks/media.rs
+@@ -14,6 +14,7 @@
+     type_: MediaType,
+     target: Span<'src>,
+     resolved_target: CowStr<'src>,
++    imagesdir: Option<String>,
+     macro_attrlist: Attrlist<'src>,
+     source: Span<'src>,
+     title_source: Option<Span<'src>>,
+@@ -183,6 +184,7 @@
+                     // reference should drop the whole block); until then, the
+                     // resolved target mirrors the raw target verbatim.
+                     resolved_target: target.item.data().into(),
++                    imagesdir: None,
+                     macro_attrlist: macro_attrlist.item.item,
+                     source,
+                     title_source: metadata.title_source,
+@@ -212,6 +214,11 @@
+         self.type_
+     }
+ 
++    /// The asset directory in effect when the parser reached this block.
++    pub fn imagesdir(&self) -> Option<&str> {
++        self.imagesdir.as_deref()
++    }
++
+     /// Return a [`Span`] describing the macro target.
+     ///
+     /// This is the target exactly as written in the source, _before_ any
+@@ -252,15 +259,13 @@
+         match substitute_attributes_in_macro_target(self.target, parser) {
+             Some(resolved) => {
+                 self.resolved_target = resolved;
++                self.imagesdir = parser
++                    .attribute_value("imagesdir")
++                    .as_maybe_str()
++                    .map(str::to_owned);
+ 
+                 if self.type_ == MediaType::Image {
+-                    parser.register_image(
+-                        self.resolved_target.to_string(),
+-                        parser
+-                            .attribute_value("imagesdir")
+-                            .as_maybe_str()
+-                            .map(str::to_owned),
+-                    );
++                    parser.register_image(self.resolved_target.to_string(), self.imagesdir.clone());
+                 }
+ 
+                 TargetResolution::Keep

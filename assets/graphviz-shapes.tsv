@@ -1,0 +1,59 @@
+ellipse	Ellipse
+oval	Oval
+box	Rectangle
+rect	Rectangle (rect)
+rectangle	Rectangle (rectangle)
+square	Square
+diamond	Diamond
+circle	Circle
+doublecircle	Double circle
+point	Point
+egg	Egg
+triangle	Triangle
+invtriangle	Inverted triangle
+polygon	Polygon
+pentagon	Pentagon
+hexagon	Hexagon
+septagon	Septagon
+octagon	Octagon
+doubleoctagon	Double octagon
+tripleoctagon	Triple octagon
+trapezium	Trapezoid
+invtrapezium	Inverted trapezoid
+parallelogram	Parallelogram
+house	House
+invhouse	Inverted house
+Mdiamond	Marked diamond
+Msquare	Marked square
+Mcircle	Marked circle
+star	Star
+plaintext	Text only
+plain	Text at intrinsic size
+none	Text only (none)
+underline	Underlined text
+cylinder	Cylinder
+note	Note
+tab	Tab
+folder	Folder
+box3d	3D box
+component	Component
+rarrow	Right arrow
+larrow	Left arrow
+promoter	Promoter
+rpromoter	Right promoter
+lpromoter	Left promoter
+cds	Coding sequence
+terminator	Terminator
+utr	Untranslated region
+primersite	Primer site
+restrictionsite	Restriction site
+fivepoverhang	5′ overhang
+threepoverhang	3′ overhang
+noverhang	No overhang
+assembly	Assembly
+signature	Signature
+insulator	Insulator
+ribosite	Ribosome site
+rnastab	RNA stability
+proteasesite	Protease site
+proteinstab	Protein stability

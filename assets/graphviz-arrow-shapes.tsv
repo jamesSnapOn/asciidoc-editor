@@ -1,0 +1,47 @@
+normal	Triangle
+lnormal	Triangle, left half
+rnormal	Triangle, right half
+onormal	Open Triangle
+olnormal	Open Triangle, left half
+ornormal	Open Triangle, right half
+inv	Inverted triangle
+linv	Inverted triangle, left half
+rinv	Inverted triangle, right half
+oinv	Open Inverted triangle
+olinv	Open Inverted triangle, left half
+orinv	Open Inverted triangle, right half
+box	Box
+lbox	Box, left half
+rbox	Box, right half
+obox	Open Box
+olbox	Open Box, left half
+orbox	Open Box, right half
+diamond	Diamond
+ldiamond	Diamond, left half
+rdiamond	Diamond, right half
+odiamond	Open Diamond
+oldiamond	Open Diamond, left half
+ordiamond	Open Diamond, right half
+dot	Circle
+odot	Open Circle
+crow	Crow's foot
+lcrow	Crow's foot, left half
+rcrow	Crow's foot, right half
+vee	V
+lvee	V, left half
+rvee	V, right half
+tee	Tee
+ltee	Tee, left half
+rtee	Tee, right half
+curve	Curve
+lcurve	Curve, left half
+rcurve	Curve, right half
+icurve	Inverted curve
+licurve	Inverted curve, left half
+ricurve	Inverted curve, right half
+none	Gap or no shape
+empty	Outline triangle (legacy)
+invempty	Outline inverted triangle (legacy)
+ediamond	Outline diamond (legacy)
+open	Open arrow (legacy)
+halfopen	Half-open arrow (legacy)

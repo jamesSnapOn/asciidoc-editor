@@ -1,0 +1,30 @@
+= Field operations
+:reproducible:
+:toc:
+:sectnums:
+
+Read <<panel,inspection>>, <<_signal_flow,signal flow>>, and <<resume,more notes>>.
+
+[[panel,Panel inspection]]
+Panel inspection
+----------------
+
+Look for scratches.
+
+Signal flow
+~~~~~~~~~~~
+
+----
+Inside the listing
+------------------
+----
+
+////
+Inside the comment
+------------------
+////
+
+[[resume]]
+== Modern heading
+
+Retain this note.

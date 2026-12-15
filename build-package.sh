@@ -41,7 +41,7 @@ if [ -z "$optimiser" ] && [ "${ALLOW_UNOPTIMISED:-}" != "1" ]; then
   exit 1
 fi
 
-cargo build --release --lib --target wasm32-unknown-unknown
+cargo build --locked --release --lib --target wasm32-unknown-unknown
 
 "$generator" \
   --target web \
@@ -111,7 +111,14 @@ cat > pkg/package.json <<JSON
     "asciidoc_editor_bg.wasm",
     "asciidoc_editor_bg.wasm.d.ts",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "licenses/asciidoc-parser/LICENSE-MIT",
+    "licenses/asciidoc-parser/LICENSE-APACHE",
+    "licenses/font-awesome/FONT-AWESOME-LICENSE.txt",
+    "licenses/font-awesome/OFL-1.1.txt",
+    "licenses/font-awesome/ASCIIDOCTOR-PDF-LICENSE.txt",
+    "licenses/foundation-icons/FOUNDATION-ICONS-LICENSE.txt",
+    "licenses/paymentfont/PAYMENTFONT-MIT-LICENSE.txt"
   ],
   "keywords": [
     "asciidoc",
@@ -128,6 +135,14 @@ JSON
 # npm shows the README on the package page, and the licence must travel with
 # the code it covers.
 cp README.md LICENSE pkg/
+mkdir -p pkg/licenses/asciidoc-parser pkg/licenses/font-awesome \
+  pkg/licenses/foundation-icons pkg/licenses/paymentfont
+cp vendor/asciidoc-parser/LICENSE-MIT vendor/asciidoc-parser/LICENSE-APACHE \
+  pkg/licenses/asciidoc-parser/
+cp assets/font-awesome/FONT-AWESOME-LICENSE.txt assets/font-awesome/OFL-1.1.txt \
+  assets/font-awesome/ASCIIDOCTOR-PDF-LICENSE.txt pkg/licenses/font-awesome/
+cp assets/foundation-icons/FOUNDATION-ICONS-LICENSE.txt pkg/licenses/foundation-icons/
+cp assets/paymentfont/PAYMENTFONT-MIT-LICENSE.txt pkg/licenses/paymentfont/
 
 printf '\npkg/ holds:\n'
 ls -lh pkg | awk 'NR > 1 { printf "  %-30s %s\n", $9, $5 }'
