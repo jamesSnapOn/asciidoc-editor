@@ -12,7 +12,8 @@ const rows = matrix.split("\n").filter(line => line.startsWith("| ") && !/^\| (W
 assert.equal(stories.length, rows.length, "each matrix row needs a named workflow group");
 const inventory = (script, ...args) => execFileSync(process.execPath, [fileURLToPath(file(script)), ...args, "--list"], {
     encoding: "utf8", env: {
-        ...process.env, PDF_TABLE_TEMPLATE: "primary", PDF_SECOND_TEMPLATE: "Treadreader Emea Ramp",
+        ...process.env, PDF_TABLE_TEMPLATE: "primary", PDF_SECOND_TEMPLATE: "secondary",
+        PDF_RUNNING_TEMPLATE_FILE: "running-fields-theme.yml",
         PDF_INVALID_TEMPLATE: "invalid", PDF_INVALID_TEMPLATE_FILE: "invalid.yml",
         PDF_GEOMETRY_PYTHON: "yes", VERIFY_MATH_PDF: "1",
     },

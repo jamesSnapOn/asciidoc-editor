@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { chooseCommand, watchSource } from "./editor-workflow.mjs";
 
 const arg = name => process.argv.find(item => item.startsWith(name + "="))?.slice(name.length + 1);
-const url = arg("--url") ?? "http://127.0.0.1:8080/";
+const url = arg("--url") ?? "http://127.0.0.1:8081/";
 const offline = new URL(url).protocol === "file:";
 const modulePath = process.env.PLAYWRIGHT_MODULE;
 const { chromium } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : "playwright");

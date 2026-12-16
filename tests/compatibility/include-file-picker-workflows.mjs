@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -25,7 +26,7 @@ const expected = editing ? original.replace("{parts}/Pump setup.adoc", "../topic
 const pump = ["// tag::published[]", "Follow the pump setup instructions.", "// end::published[]", ""].join(ending);
 const backup = ["// tag::published[]", "Follow the replacement backup guide.", "// end::published[]", ""].join(ending);
 const pathFor = filename => join(project, filename);
-const canvas = page => page.frameLocator(".preview > iframe");
+const canvas = page => page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
 let server;
 let browser;
 try {
@@ -37,11 +38,11 @@ try {
     await writeFile(pathFor("topics/mechanical/illustration.png"), "not a topic");
     await writeFile(pathFor("topics/mechanical/.draft.adoc"), "= Private draft\n");
     await symlink(pathFor(pumpFile), pathFor("topics/mechanical/Linked topic.adoc"));
-    server = spawn(process.env.PYTHON ?? "python3", [
-        "tools/pdf-preview.py", "--project-root", project, "--document", owner,
+    server = spawn(projectService, [
+        "--project-root", project, "--document", owner,
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
-        ...(readOnly ? [] : ["--edit-project-files"]),
+        ...(readOnly ? ["--read-only"] : []),
     ]);
     const url = await serverUrl(server);
     browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
@@ -124,13 +125,13 @@ try {
         if (inspecting) {
             const link = form.getByRole("link", {name: "Open included file", exact: true});
             await link.waitFor({timeout: 5000});
-            const [child] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+            const destination = new URL(await link.getAttribute("href"), page.url());
+            assert.equal(destination.searchParams.get("include"), await targetInput.inputValue());
+            await link.click();
             const expectedText = editing ? "Follow the replacement backup guide." : "Follow the pump setup instructions.";
-            await canvas(child).getByText(expectedText, {exact: true}).waitFor();
-            assert.equal(new URL(child.url()).searchParams.get("include"), await targetInput.inputValue());
-            assert.equal(await child.locator("textarea.source").isVisible(), false);
-            await child.close();
-            await page.bringToFront();
+            await canvas(page).getByText(expectedText, {exact: true}).waitFor();
+            assert.equal(await page.locator("textarea.source:visible").count(), 0);
+            await page.locator(".document-tabs [aria-selected=true] + .close-tab").click();
             await page.keyboard.press("Escape");
             await form.waitFor({state: "hidden"});
             await checkFiles(original);
@@ -174,7 +175,7 @@ function serverUrl(process) {
         let output = "";
         process.stdout.on("data", chunk => {
             output += chunk;
-            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/);
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
             if (url) resolve(new URL(url[0]));
         });
         process.stderr.on("data", chunk => { output += chunk; });

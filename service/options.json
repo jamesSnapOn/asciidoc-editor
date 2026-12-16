@@ -1,0 +1,1096 @@
+[
+  {
+    "section": "Page layout",
+    "key": "page-columns",
+    "label": "Text columns",
+    "choices": [
+      {
+        "value": "1",
+        "label": "One"
+      },
+      {
+        "value": "2",
+        "label": "Two"
+      },
+      {
+        "value": "3",
+        "label": "Three"
+      }
+    ]
+  },
+  {
+    "section": "Page layout",
+    "key": "page-column-gap",
+    "label": "Column gap",
+    "choices": [
+      {
+        "value": "3mm",
+        "label": "3 mm"
+      },
+      {
+        "value": "5mm",
+        "label": "5 mm"
+      },
+      {
+        "value": "8mm",
+        "label": "8 mm"
+      },
+      {
+        "value": "10mm",
+        "label": "10 mm"
+      },
+      {
+        "value": "12mm",
+        "label": "12 mm"
+      }
+    ]
+  },
+  {
+    "section": "Page layout",
+    "key": "page-numbering-start-at",
+    "label": "Begin numbering at",
+    "choices": [
+      {
+        "value": "cover",
+        "label": "Front cover"
+      },
+      {
+        "value": "title",
+        "label": "Title page"
+      },
+      {
+        "value": "toc",
+        "label": "Contents"
+      },
+      {
+        "value": "after-toc",
+        "label": "After contents"
+      },
+      {
+        "value": "body",
+        "label": "First body page"
+      }
+    ]
+  },
+  {
+    "section": "Page layout",
+    "key": "running-content-start-at",
+    "label": "Show headers and footers from",
+    "choices": [
+      {
+        "value": "title",
+        "label": "Title page"
+      },
+      {
+        "value": "toc",
+        "label": "Contents"
+      },
+      {
+        "value": "after-toc",
+        "label": "After contents"
+      },
+      {
+        "value": "body",
+        "label": "First body page"
+      }
+    ]
+  },
+  {
+    "section": "Page layout",
+    "key": "page-background-color",
+    "label": "Paper color",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Title page",
+    "key": "title-page-text-align",
+    "label": "Title alignment",
+    "choices": [
+      {
+        "value": "left",
+        "label": "Left"
+      },
+      {
+        "value": "center",
+        "label": "Center"
+      },
+      {
+        "value": "right",
+        "label": "Right"
+      }
+    ]
+  },
+  {
+    "section": "Title page",
+    "key": "title-page-title-top",
+    "label": "Title position from top",
+    "choices": [
+      {
+        "value": "5%",
+        "label": "5%"
+      },
+      {
+        "value": "10%",
+        "label": "10%"
+      },
+      {
+        "value": "15%",
+        "label": "15%"
+      },
+      {
+        "value": "20%",
+        "label": "20%"
+      },
+      {
+        "value": "25%",
+        "label": "25%"
+      },
+      {
+        "value": "30%",
+        "label": "30%"
+      },
+      {
+        "value": "35%",
+        "label": "35%"
+      },
+      {
+        "value": "40%",
+        "label": "40%"
+      },
+      {
+        "value": "45%",
+        "label": "45%"
+      },
+      {
+        "value": "50%",
+        "label": "50%"
+      },
+      {
+        "value": "55%",
+        "label": "55%"
+      },
+      {
+        "value": "60%",
+        "label": "60%"
+      },
+      {
+        "value": "65%",
+        "label": "65%"
+      },
+      {
+        "value": "70%",
+        "label": "70%"
+      },
+      {
+        "value": "75%",
+        "label": "75%"
+      },
+      {
+        "value": "80%",
+        "label": "80%"
+      },
+      {
+        "value": "85%",
+        "label": "85%"
+      },
+      {
+        "value": "90%",
+        "label": "90%"
+      },
+      {
+        "value": "95%",
+        "label": "95%"
+      }
+    ]
+  },
+  {
+    "section": "Title page",
+    "key": "title-page-title-font-color",
+    "label": "Title color",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Title page",
+    "key": "title-page-title-font-size",
+    "label": "Title size",
+    "choices": [
+      {
+        "value": "16",
+        "label": "16 pt"
+      },
+      {
+        "value": "20",
+        "label": "20 pt"
+      },
+      {
+        "value": "24",
+        "label": "24 pt"
+      },
+      {
+        "value": "28",
+        "label": "28 pt"
+      },
+      {
+        "value": "32",
+        "label": "32 pt"
+      },
+      {
+        "value": "36",
+        "label": "36 pt"
+      },
+      {
+        "value": "40",
+        "label": "40 pt"
+      }
+    ]
+  },
+  {
+    "section": "Title page",
+    "key": "title-page-logo-align",
+    "label": "Logo alignment",
+    "choices": [
+      {
+        "value": "left",
+        "label": "Left"
+      },
+      {
+        "value": "center",
+        "label": "Center"
+      },
+      {
+        "value": "right",
+        "label": "Right"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "image-align",
+    "label": "Figure alignment",
+    "choices": [
+      {
+        "value": "left",
+        "label": "Left"
+      },
+      {
+        "value": "center",
+        "label": "Center"
+      },
+      {
+        "value": "right",
+        "label": "Right"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "image-border-width",
+    "label": "Figure frame",
+    "choices": [
+      {
+        "value": "0",
+        "label": "None"
+      },
+      {
+        "value": "0.5",
+        "label": "Fine"
+      },
+      {
+        "value": "1",
+        "label": "Medium"
+      },
+      {
+        "value": "2",
+        "label": "Thick"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "image-border-color",
+    "label": "Frame color",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "image-caption-end",
+    "label": "Figure caption",
+    "choices": [
+      {
+        "value": "top",
+        "label": "Above"
+      },
+      {
+        "value": "bottom",
+        "label": "Below"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "table-border-width",
+    "label": "Table border",
+    "choices": [
+      {
+        "value": "0",
+        "label": "None"
+      },
+      {
+        "value": "0.5",
+        "label": "Fine"
+      },
+      {
+        "value": "1",
+        "label": "Medium"
+      },
+      {
+        "value": "2",
+        "label": "Thick"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "table-grid-width",
+    "label": "Table grid",
+    "choices": [
+      {
+        "value": "0",
+        "label": "None"
+      },
+      {
+        "value": "0.5",
+        "label": "Fine"
+      },
+      {
+        "value": "1",
+        "label": "Medium"
+      },
+      {
+        "value": "2",
+        "label": "Thick"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "table-border-color",
+    "label": "Table border color",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "table-grid-color",
+    "label": "Table grid color",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "table-head-background-color",
+    "label": "Header row background",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Figures and tables",
+    "key": "table-head-font-color",
+    "label": "Header row text",
+    "choices": [
+      {
+        "value": "000000",
+        "label": "Black"
+      },
+      {
+        "value": "FFFFFF",
+        "label": "White"
+      },
+      {
+        "value": "555555",
+        "label": "Gray"
+      },
+      {
+        "value": "183A63",
+        "label": "Navy"
+      },
+      {
+        "value": "A22B1B",
+        "label": "Dark red"
+      },
+      {
+        "value": "00695C",
+        "label": "Teal"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-height",
+    "label": "Header height",
+    "choices": [
+      {
+        "value": "8mm",
+        "label": "8 mm"
+      },
+      {
+        "value": "10mm",
+        "label": "10 mm"
+      },
+      {
+        "value": "12mm",
+        "label": "12 mm"
+      },
+      {
+        "value": "15mm",
+        "label": "15 mm"
+      },
+      {
+        "value": "20mm",
+        "label": "20 mm"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-recto-left-content",
+    "label": "Right page · left",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-recto-center-content",
+    "label": "Right page · center",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-recto-right-content",
+    "label": "Right page · right",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-verso-left-content",
+    "label": "Left page · left",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-verso-center-content",
+    "label": "Left page · center",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Header",
+    "key": "header-verso-right-content",
+    "label": "Left page · right",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-height",
+    "label": "Footer height",
+    "choices": [
+      {
+        "value": "8mm",
+        "label": "8 mm"
+      },
+      {
+        "value": "10mm",
+        "label": "10 mm"
+      },
+      {
+        "value": "12mm",
+        "label": "12 mm"
+      },
+      {
+        "value": "15mm",
+        "label": "15 mm"
+      },
+      {
+        "value": "20mm",
+        "label": "20 mm"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-recto-left-content",
+    "label": "Right page · left",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-recto-center-content",
+    "label": "Right page · center",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-recto-right-content",
+    "label": "Right page · right",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-verso-left-content",
+    "label": "Left page · left",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-verso-center-content",
+    "label": "Left page · center",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  },
+  {
+    "section": "Footer",
+    "key": "footer-verso-right-content",
+    "label": "Left page · right",
+    "choices": [
+      {
+        "value": "none",
+        "label": "Leave blank"
+      },
+      {
+        "value": "{document-title}",
+        "label": "Document title"
+      },
+      {
+        "value": "{chapter-title}",
+        "label": "Chapter title"
+      },
+      {
+        "value": "{section-title}",
+        "label": "Section title"
+      },
+      {
+        "value": "{author}",
+        "label": "Author"
+      },
+      {
+        "value": "{revnumber}",
+        "label": "Revision"
+      },
+      {
+        "value": "{page-number}",
+        "label": "Page number"
+      },
+      {
+        "value": "{page-number} / {page-count}",
+        "label": "Page and total"
+      }
+    ]
+  }
+]

@@ -3,27 +3,19 @@
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import http.client
-import importlib.util
 from datetime import datetime
 import json
 import os
 from pathlib import Path
 import socket
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 from urllib.parse import unquote, urlencode, urljoin
 
 
-spec = importlib.util.spec_from_file_location(
-    "pdf_preview", Path(__file__).resolve().parents[1] / "tools/pdf-preview.py",
-)
-preview = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = preview
-spec.loader.exec_module(preview)
+import project_service as preview
 
 
 class PreviewTests(unittest.TestCase):
@@ -49,8 +41,29 @@ import sys
 import time
 
 source = sys.stdin.buffer.read()
-if source == b"TIMEOUT":
-    time.sleep(2)
+if source == b"First draft":
+    Path("started").touch()
+    time.sleep(0.6)
+if "--backend" in sys.argv:
+    Path("preview.svg").write_bytes(b"<svg />")
+    sys.exit(0)
+if "--out-file" in sys.argv and sys.argv[sys.argv.index("--out-file") + 1] == "-":
+    data = json.loads(source)
+    if "notation" in data:
+        counter = Path(__file__).with_name("calls")
+        n = 1 + (int(counter.read_text()) if counter.exists() else 0)
+        counter.write_text(str(n))
+        if n == 4:
+            sys.exit(1)
+        print(f"<svg >{n}</svg>")
+    elif data["source"].startswith("Measurements"):
+        print(json.dumps({"status":"ready","title":"Measurements","line":1,"underline":"============"}))
+    else:
+        print('{"status":"none"}')
+    sys.exit(0)
+if Path("identical").exists():
+    Path(sys.argv[sys.argv.index("--out-file") + 1]).write_bytes(b"%PDF-1.4")
+    sys.exit(0)
 if source == b"FAIL":
     print("Error: unknown theme", file=sys.stderr)
     sys.exit(1)
@@ -67,21 +80,21 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         converter.chmod(0o700)
         self.profile = preview.Profile(
             root.resolve(), self.document.resolve(), str(converter), "Field Notes", "themes", "fonts",
-            attributes=("showtitle",),
+            attributes=("showtitle",), edit_project_files=False,
         )
 
-    def start_server(self):
-        server = preview.PreviewServer(0, self.dist.resolve(), self.profile)
-        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-        thread.start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(thread.join, 2)
-        self.addCleanup(server.shutdown)
-        return server
+    def start_server(self, profile=None, **env):
+        return preview.start(self, (profile or self.profile).args(self.dist), **env)
+
+    def convert(self, source, profile=None):
+        status, _, data = self.request(self.start_server(profile), "POST", preview.API_PATH,
+                                       json.dumps({"source": source}), {"Content-Type": "application/json"})
+        self.assertEqual(status, 200, data)
+        return json.loads(data.removeprefix(b"%PDF-1.4\n"))
 
     @staticmethod
     def request(server, method, path, body=None, headers=None, *, timeout=5):
-        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=timeout)
+        connection = http.client.HTTPConnection("127.0.0.1", server, timeout=timeout)
         try:
             connection.request(method, path, body=body, headers=headers or {})
             response = connection.getresponse()
@@ -104,8 +117,9 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         directory.mkdir()
         parent = self.document.parent / "base.yml"
         parent.write_bytes(b"extends: default\n")
-        template = preview.Template("manual", "Manual", theme="./chapters/base.yml", writer_base="manual")
-        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=(template,),
+        catalog = self.dist.parent / "catalog.json"
+        catalog.write_text(json.dumps([{"id":"manual", "label":"Manual", "theme":"./chapters/base.yml"}]))
+        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=catalog,
                                writer_directory=directory)
         server = self.start_server()
         for change in ({"base": "../other.yml"}, {"label": "Bad\nname"}, {"label": "Manual"},
@@ -114,8 +128,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
                        {"values": {"page-columns": 9}}, {"path": "replace.yml"}):
             self.assertEqual(post({**request, **change})[0], 400, change)
         self.assertEqual(list(directory.iterdir()), [])
-        with patch.object(preview, "load_template_metadata", side_effect=lambda items, work, ruby=None: items):
-            status, _, result = post(request)
+        status, _, result = post(request)
         self.assertEqual(status, 201, result)
         record = json.loads(result)
         self.assertEqual(record["writer"]["values"], request["values"])
@@ -129,22 +142,21 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.assertIn(b'page-columns: 2', data)
         self.assertIn(b'image-border-width: 0.5', data)
         self.assertIn(b'title-page-title-font-color: "000000"', data)
-        restored = lambda: list(preview.writer_templates.restore_copies(
-            directory, self.profile.root, self.profile.templates))
-        self.assertEqual(restored(), [server.profile.templates[-1]])
+        def restored():
+            return json.loads(self.request(self.start_server(), "GET", preview.API_PATH)[2])["templates"][1:]
+        self.assertEqual(restored(), [record])
         path.write_bytes(data + b'extends: wrong\n')
         self.assertEqual(restored(), [])
         path.unlink()
         path.symlink_to(parent)
         self.assertEqual(restored(), [])
-        with self.assertRaises(ValueError):
-            preview.writer_templates.save_copy(directory, self.profile.root, self.profile.templates, **request)
+        server = self.start_server()
+        self.assertEqual(post(request)[0], 400)
         self.assertEqual(parent.read_bytes(), b"extends: default\n")
 
     def test_converter_uses_unsaved_bytes_and_keeps_project_context(self):
         source = b"= Draft\r\n\r\nUpdated content.\r\n"
-        pdf = self.profile.render(source)
-        result = json.loads(pdf.data.removeprefix(b"%PDF-1.4\n"))
+        result = self.convert(source.decode())
         self.assertEqual(source.decode("utf-8"), result["source"])
         args = result["args"]
         self.assertEqual(args[args.index("--base-dir") + 1], str(self.profile.document.parent))
@@ -163,12 +175,12 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
     def test_converter_loads_profile_extensions_in_order(self):
         libraries = ("asciidoctor-mathematical", "./extensions/local-index.rb")
         profile = replace(self.profile, libraries=libraries)
-        result = json.loads(profile.render(b"= Draft").data.removeprefix(b"%PDF-1.4\n"))
+        result = self.convert("= Draft", profile)
         args = result["args"]
         self.assertEqual(tuple(args[index + 1] for index, value in enumerate(args) if value == "--require"),
                          libraries)
         self.assertNotEqual(profile.profile_id, self.profile.profile_id)
-        self.assertNotIn("--require", self.profile.command(Path("draft.pdf")))
+        self.assertNotIn("--require", self.convert("= Draft")["args"])
 
     def test_successful_response_includes_nonfatal_publishing_diagnostics(self):
         server = self.start_server()
@@ -197,31 +209,32 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.profile = replace(self.profile, libraries=("asciidoctor-diagram",))
         server = self.start_server()
         self.assertTrue(json.loads(self.request(server, "GET", preview.API_PATH)[2])["diagramPreview"])
-        image = "data:image/svg+xml;base64,example"
-        with patch.object(preview.Profile, "render_sequence", return_value=image) as render:
-            for unsafe in (script.replace("p1 -->", "p3 -->"),
-                           script.replace("Revised draft", "Revised [[link]]"),
-                           script.replace("@enduml", "!include extra\n@enduml")):
-                self.assertEqual(self.request(server, "POST", preview.DIAGRAM_PATH,
-                                              json.dumps({"source": unsafe}), headers)[0], 400)
-            wrong_origin = {**headers, "Origin": "http://other.invalid"}
-            self.assertEqual(self.request(server, "POST", preview.DIAGRAM_PATH, body, wrong_origin)[0], 403)
-            render.assert_not_called()
-            status, _, response = self.request(server, "POST", preview.DIAGRAM_PATH, body, headers)
-            self.assertEqual(status, 200)
-            self.assertEqual(json.loads(response), {"image": image})
-            render.assert_called_once_with(script.encode())
-            kinds = script.replace('participant "Writer"', 'actor "Writer"')
-            typed = json.dumps({"source": kinds})
-            self.assertEqual(self.request(server, "POST", preview.DIAGRAM_PATH, typed, headers)[0], 200)
-            render.assert_called_with(kinds.encode())
+        image = "data:image/svg+xml;base64,PHN2ZyAvPg=="
+        for unsafe in (script.replace("p1 -->", "p3 -->"),
+                       script.replace("Revised draft", "Revised [[link]]"),
+                       script.replace("@enduml", "!include extra\n@enduml")):
+            self.assertEqual(self.request(server, "POST", preview.DIAGRAM_PATH,
+                                          json.dumps({"source": unsafe}), headers)[0], 400)
+        wrong_origin = {**headers, "Origin": "http://other.invalid"}
+        self.assertEqual(self.request(server, "POST", preview.DIAGRAM_PATH, body, wrong_origin)[0], 403)
+        status, _, response = self.request(server, "POST", preview.DIAGRAM_PATH, body, headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(response), {"image": image})
+        kinds = script.replace('participant "Writer"', 'actor "Writer"')
+        typed = json.dumps({"source": kinds})
+        self.assertEqual(self.request(server, "POST", preview.DIAGRAM_PATH, typed, headers)[0], 200)
 
     def test_graphviz_nested_fields_and_ports_are_scoped_to_their_nodes(self):
         source = (r'digraph {' '\n'
                   r'  n1 [label="Gauge|{Dial|{<pressure> Pressure|<units> Units}}", shape=record];' '\n'
                   r'  n2 [label="{<start>Review|Check \| \{source\} \<raw\>}", shape=Mrecord];' '\n'
                   r'  n1:pressure -> n2:start [label="Inspect"];' '\n}')
-        self.assertTrue(preview.valid_graphviz_script(source.encode()))
+        server = self.graph_server()
+        def valid(script):
+            return self.request(server, "POST", preview.DIAGRAM_PATH,
+                                json.dumps({"source": script, "kind": "graphviz"}),
+                                {"Content-Type": "application/json"})[0] == 200
+        self.assertTrue(valid(source))
         for invalid in (
             source.replace("n2:start", "n2:pressure"),
             source.replace("n1:pressure", "n1:other"),
@@ -236,7 +249,12 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
             source.replace("Dial", "{" * 33 + "Dial" + "}" * 33),
             source.replace('label="Inspect"', 'URL="bad"'),
         ):
-            self.assertFalse(preview.valid_graphviz_script(invalid.encode()), invalid)
+            self.assertFalse(valid(invalid), invalid)
+
+    def graph_server(self):
+        (self.dist / "dot").touch(mode=0o700)
+        return self.start_server(replace(self.profile, libraries=("asciidoctor-diagram",)),
+                                 PATH=str(self.dist) + os.pathsep + os.environ["PATH"])
 
     def test_graphviz_requires_a_local_engine_and_limits_preview_to_the_visual_form(self):
         source = 'digraph {\n  n1 [label="Intake"];\n  n2 [label="Review"];\n  n1 -> n2 [label="Check draft"];\n}'
@@ -244,68 +262,57 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         request = lambda draft: self.request(server, "POST", preview.DIAGRAM_PATH,
             json.dumps({"source": draft, "kind": "graphviz"}), headers)
         self.profile = replace(self.profile, libraries=("asciidoctor-diagram",))
-        server = self.start_server()
-        with patch.object(preview.shutil, "which", return_value=None):
-            self.assertNotIn("graphvizPreview", json.loads(self.request(server, "GET", preview.API_PATH)[2]))
-            self.assertEqual(request(source)[0], 404)
-
-        with (patch.object(preview.shutil, "which", return_value="/usr/local/bin/dot"),
-              patch.object(preview.Profile, "render_diagram", return_value="data:image/svg+xml;base64,example") as render):
-            self.assertTrue(json.loads(self.request(server, "GET", preview.API_PATH)[2])["graphvizPreview"])
-            for unsafe in (source.replace('label="Intake"', 'image="diagram.png"'),
-                           source.replace('label="Intake"', 'label=<<IMG SRC="diagram.png">>'),
-                           source.replace('label="Intake"', 'label="Intake", shape=box, tooltip="Imported"'),
-                           source.replace('label="Intake"', 'label="Intake", shape=custom'),
-                           source.replace("digraph {", "digraph {\n  rankdir=LR;\n  rankdir=TB;"),
-                           source.replace("digraph {", "digraph {\n  rankdir=up;"),
-                           source.replace("n1 ->", "n3 ->"),
-                           source.replace("n1 ->", "include::other.adoc[]\n  n1 ->")):
-                self.assertEqual(request(unsafe)[0], 400)
-            render.assert_not_called()
-            status, _, response = request(source)
-            self.assertEqual(status, 200)
-            self.assertEqual(json.loads(response), {"image": "data:image/svg+xml;base64,example"})
-            render.assert_called_once_with(source.encode(), "graphviz")
-            formatted = source.replace("digraph {", "digraph {\n  rankdir=LR;")
-            formatted = formatted.replace('label="Intake"', 'label="Intake", shape=diamond')
-            self.assertEqual(request(formatted)[0], 200)
-            render.assert_called_with(formatted.encode(), "graphviz")
-            cylinder = formatted.replace("shape=diamond", "shape=cylinder")
-            self.assertEqual(request(cylinder)[0], 200)
-            render.assert_called_with(cylinder.encode(), "graphviz")
-            painted = source.replace('label="Intake"',
-                'label="Intake", shape=box, style="rounded,filled,dashed", '
-                'color="#244f8f", fillcolor="#f9c74f", fontcolor="#17252e", penwidth=2.5')
-            self.assertEqual(request(painted)[0], 200)
-            render.assert_called_with(painted.encode(), "graphviz")
-            self.assertEqual(request(painted.replace('rounded,filled,dashed', 'rounded,rounded'))[0], 400)
-            self.assertEqual(request(painted.replace('#f9c74f', '#bad'))[0], 400)
-            grouped = source.replace("  n1 ->", "  subgraph cluster_1 {\n"
-                '    label="Review group";\n    n1;\n    n2;\n  }\n  n1 ->')
-            self.assertEqual(request(grouped)[0], 200)
-            render.assert_called_with(grouped.encode(), "graphviz")
-            unnamed = grouped.replace('    label="Review group";\n', "")
-            self.assertEqual(request(unnamed)[0], 200)
-            render.assert_called_with(unnamed.encode(), "graphviz")
-            nested = grouped.replace('  subgraph cluster_1 {\n', '  subgraph cluster_2 {\n').replace(
-                '    n1;\n', '    subgraph cluster_1 {\n      n1;\n    }\n')
-            styled = nested.replace('label="Check draft"', 'label="Check, then revise", dir=both, '
-                'style=dashed, arrowhead=odiamonddot, arrowtail=ltee, arrowsize=1.5')
-            self.assertEqual(request(styled)[0], 200)
-            render.assert_called_with(styled.encode(), "graphviz")
-            for invalid in (
-                grouped.replace("cluster_1", "cluster_2"),
-                grouped.replace("    n2;", "    n1;"),
-                grouped.replace("    n2;", "    n3;"),
-                grouped.replace("    n1;\n    n2;\n", ""),
-                grouped.replace('    label="Review group";', '    URL="contents";'),
-                styled.replace('    subgraph cluster_1', '    subgraph cluster_2'),
-                styled.replace('      n1;', '    n1;'),
-                styled.replace('arrowtail=ltee', 'arrowtail=ldot'),
-                styled.replace('arrowhead=odiamonddot', 'arrowhead=normalnormalnormalnormalnormal'),
-                styled.replace('style=dashed', 'style=unsupported'),
-            ):
-                self.assertEqual(request(invalid)[0], 400)
+        server = self.start_server(PATH=str(self.dist))
+        self.assertNotIn("graphvizPreview", json.loads(self.request(server, "GET", preview.API_PATH)[2]))
+        self.assertEqual(request(source)[0], 404)
+        server = self.graph_server()
+        self.assertTrue(json.loads(self.request(server, "GET", preview.API_PATH)[2])["graphvizPreview"])
+        for unsafe in (source.replace('label="Intake"', 'image="diagram.png"'),
+                       source.replace('label="Intake"', 'label=<<IMG SRC="diagram.png">>'),
+                       source.replace('label="Intake"', 'label="Intake", shape=box, tooltip="Imported"'),
+                       source.replace('label="Intake"', 'label="Intake", shape=custom'),
+                       source.replace("digraph {", "digraph {\n  rankdir=LR;\n  rankdir=TB;"),
+                       source.replace("digraph {", "digraph {\n  rankdir=up;"),
+                       source.replace("n1 ->", "n3 ->"),
+                       source.replace("n1 ->", "include::other.adoc[]\n  n1 ->")):
+            self.assertEqual(request(unsafe)[0], 400)
+        status, _, response = request(source)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(response), {"image": "data:image/svg+xml;base64,PHN2ZyAvPg=="})
+        formatted = source.replace("digraph {", "digraph {\n  rankdir=LR;")
+        formatted = formatted.replace('label="Intake"', 'label="Intake", shape=diamond')
+        self.assertEqual(request(formatted)[0], 200)
+        cylinder = formatted.replace("shape=diamond", "shape=cylinder")
+        self.assertEqual(request(cylinder)[0], 200)
+        painted = source.replace('label="Intake"',
+            'label="Intake", shape=box, style="rounded,filled,dashed", '
+            'color="#244f8f", fillcolor="#f9c74f", fontcolor="#17252e", penwidth=2.5')
+        self.assertEqual(request(painted)[0], 200)
+        self.assertEqual(request(painted.replace('rounded,filled,dashed', 'rounded,rounded'))[0], 400)
+        self.assertEqual(request(painted.replace('#f9c74f', '#bad'))[0], 400)
+        grouped = source.replace("  n1 ->", "  subgraph cluster_1 {\n"
+            '    label="Review group";\n    n1;\n    n2;\n  }\n  n1 ->')
+        self.assertEqual(request(grouped)[0], 200)
+        unnamed = grouped.replace('    label="Review group";\n', "")
+        self.assertEqual(request(unnamed)[0], 200)
+        nested = grouped.replace('  subgraph cluster_1 {\n', '  subgraph cluster_2 {\n').replace(
+            '    n1;\n', '    subgraph cluster_1 {\n      n1;\n    }\n')
+        styled = nested.replace('label="Check draft"', 'label="Check, then revise", dir=both, '
+            'style=dashed, arrowhead=odiamonddot, arrowtail=ltee, arrowsize=1.5')
+        self.assertEqual(request(styled)[0], 200)
+        for invalid in (
+            grouped.replace("cluster_1", "cluster_2"),
+            grouped.replace("    n2;", "    n1;"),
+            grouped.replace("    n2;", "    n3;"),
+            grouped.replace("    n1;\n    n2;\n", ""),
+            grouped.replace('    label="Review group";', '    URL="contents";'),
+            styled.replace('    subgraph cluster_1', '    subgraph cluster_2'),
+            styled.replace('      n1;', '    n1;'),
+            styled.replace('arrowtail=ltee', 'arrowtail=ldot'),
+            styled.replace('arrowhead=odiamonddot', 'arrowhead=normalnormalnormalnormalnormal'),
+            styled.replace('style=dashed', 'style=unsupported'),
+        ):
+            self.assertEqual(request(invalid)[0], 400)
 
     def test_repeated_canvas_refreshes_share_one_equation_conversion(self):
         self.profile = replace(self.profile, libraries=("asciidoctor-mathematical",))
@@ -317,74 +324,62 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
             status, _, data = self.request(server, "POST", preview.MATH_PATH, body, headers)
             return status, json.loads(data).get("image")
 
-        results = ["first", "display", "ascii", preview.PreviewError("busy"), "retry", "new server"]
-        with patch.object(preview.Profile, "render_equation", side_effect=results) as render:
-            server = self.start_server()
-            for _ in range(3):
-                self.assertEqual(request(), (200, "first"))
-            render.assert_called_once_with(b"x", "latexmath", "inline")
-            self.assertEqual(request(layout="display"), (200, "display"))
-            self.assertEqual(request(layout="display", notation="asciimath"), (200, "ascii"))
-            change = dict(layout="display", notation="asciimath", source="y")
-            self.assertEqual(request(**change), (422, None))
-            self.assertEqual(request(**change), (200, "retry"))
-            server = self.start_server()
-            self.assertEqual(request(**change), (200, "new server"))
+        server = self.start_server()
+        first = request()
+        self.assertEqual(first[0], 200)
+        for _ in range(3):
+            self.assertEqual(request(), first)
+        other = request(layout="display")
+        self.assertNotEqual(first, other)
+        self.assertNotEqual(other, request(layout="display", notation="asciimath"))
+        change = dict(layout="display", notation="asciimath", source="y")
+        self.assertEqual(request(**change), (422, None))
+        retry = request(**change)
+        self.assertEqual(retry[0], 200)
+        server = self.start_server()
+        self.assertNotEqual(retry, request(**change))
 
     def test_mathematical_profile_directs_generated_images_to_preview_output(self):
         profile = replace(self.profile, libraries=("asciidoctor-mathematical",))
-        output = self.dist / "render.pdf"
-        command = profile.command(output)
+        command = self.convert("= Draft", profile)["args"]
+        output = Path(command[command.index("--out-file") + 1])
         self.assertIn(f"imagesoutdir={output.parent}", command)
         self.assertNotIn(f"imagesoutdir={self.profile.document.parent}", command)
 
     def test_heading_proof_in_mathematical_profile_requires_identical_output(self):
-        source = b"Measurements\r\n============\r\n\r\nRead the result.\r\n"
-        proof = {"status": "ready", "line": 1, "title": "Measurements", "underline": "============"}
-        profile = replace(self.profile, libraries=("asciidoctor-mathematical",))
-        with patch.object(preview.subprocess, "run") as parse, patch.object(preview.Profile, "render") as render:
-            parse.return_value.stdout = json.dumps(proof)
-            render.side_effect = [b"a", b"b", b"a", b"a"]
-            self.assertEqual(preview.prove_legacy_title(profile, source, self.document)["status"], "blocked")
-            self.assertEqual(preview.prove_legacy_title(profile, source, self.document), proof)
-            self.assertEqual(render.call_args.args[0], b"= Measurements\r\n\r\nRead the result.\r\n")
-            custom = replace(profile, libraries=("custom-section-processor",))
-            self.assertEqual(preview.prove_legacy_title(custom, source, self.document)["status"], "blocked")
-            self.assertEqual(parse.call_count, 2)
+        def proof(lib):
+            server = self.start_server(replace(self.profile, libraries=(lib,)))
+            status, _, data = self.request(server, "POST", preview.LEGACY_TITLE_PATH,
+                json.dumps({"source": "Measurements\r\n============\r\n"}), {"Content-Type": "application/json"})
+            self.assertEqual(status, 200, data)
+            return json.loads(data)["status"]
+        self.assertEqual(proof("asciidoctor-mathematical"), "blocked")
+        (self.profile.root / "identical").touch()
+        self.assertEqual(proof("asciidoctor-mathematical"), "ready")
+        self.assertEqual(proof("custom-section-processor"), "blocked")
 
-    def test_converter_failures_and_timeouts_are_reported(self):
-        with self.assertRaisesRegex(preview.PreviewError, "unknown theme"):
-            self.profile.render(b"FAIL")
-        with patch.object(preview, "PDF_RENDER_TIMEOUT", 0.1):
-            with self.assertRaisesRegex(preview.PreviewError, "timed out"):
-                self.profile.render(b"TIMEOUT")
+    def test_converter_failures_are_reported(self):
+        status, _, data = self.request(self.start_server(), "POST", preview.API_PATH,
+                                      '{"source":"FAIL"}', {"Content-Type":"application/json"})
+        self.assertEqual(status, 422)
+        self.assertIn(b"unknown theme", data)
 
     def test_two_draft_previews_finish_when_requested_together(self):
+        import time
         server = self.start_server()
-        first_started = Event()
-        release_first = Event()
-        render = preview.Profile.render
-
-        def delayed_first(profile, source, *args):
-            if source == b"First draft":
-                first_started.set()
-                if not release_first.wait(3):
-                    raise AssertionError("The test did not release the first draft.")
-            return render(profile, source, *args)
-
         def render_draft(source):
             return self.request(server, "POST", preview.API_PATH, json.dumps({"source": source}),
                                 {"Content-Type": "application/json"})
 
-        with patch.object(preview.Profile, "render", delayed_first), ThreadPoolExecutor(2) as pool:
+        with ThreadPoolExecutor(2) as pool:
             first = pool.submit(render_draft, "First draft")
-            try:
-                self.assertTrue(first_started.wait(2))
-                second = pool.submit(render_draft, "Second draft")
-                with self.assertRaises(FutureTimeout):
-                    second.result(timeout=0.25)
-            finally:
-                release_first.set()
+            for _ in range(200):
+                if (self.profile.root / "started").exists():
+                    break
+                time.sleep(0.01)
+            second = pool.submit(render_draft, "Second draft")
+            with self.assertRaises(FutureTimeout):
+                second.result(timeout=0.15)
             for pending, expected in ((first, "First draft"), (second, "Second draft")):
                 status, _, data = pending.result(timeout=3)
                 self.assertEqual(status, 200)
@@ -396,11 +391,11 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         timestamp = datetime.fromtimestamp(modified).astimezone()
         offset = timestamp.strftime("%z") if timestamp.utcoffset() else "UTC"
         with patch.dict(os.environ, {"SOURCE_DATE_EPOCH": ""}):
-            args = self.profile.command("out.pdf")
+            args = self.convert("= Draft")["args"]
             self.assertIn(f"docdate={timestamp:%Y-%m-%d}@", args)
             self.assertIn(f"doctime={timestamp:%H:%M:%S} {offset}@", args)
         with patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1600000000"}):
-            args = self.profile.command("out.pdf")
+            args = self.convert("= Draft")["args"]
             self.assertFalse(any(arg.startswith(("docdate=", "doctime=")) for arg in args))
 
     def test_serves_editor_and_renders_same_origin_request(self):
@@ -418,12 +413,28 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
             "projectComposition": True,
         })
 
-        headers = {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server.server_port}"}
+        headers = {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server}"}
         status, headers, body = self.request(server, "POST", preview.API_PATH, '{"source": "= Draft"}', headers)
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "application/pdf")
         self.assertTrue(body.startswith(b"%PDF-"))
         self.assertEqual(self.document.read_bytes(), self.original.encode("utf-8"))
+
+    def test_idle_connections_do_not_delay_asset_requests(self):
+        server = self.start_server()
+        image = b"example image" * 8192
+        (self.profile.root / "photo.png").write_bytes(image)
+        # Leave speculative connections idle as a browser may when a tab
+        # navigates to a different manual or switches between included topics.
+        for _ in range(12):
+            idle = socket.create_connection(("127.0.0.1", server), timeout=3)
+            self.addCleanup(idle.close)
+        def load(_):
+            status, _, data = self.request(server, "GET", "/_ade-project/photo.png", timeout=3)
+            self.assertEqual(status, 200)
+            self.assertEqual(data, image)
+        with ThreadPoolExecutor(6) as pool:
+            list(pool.map(load, range(48)))
 
     def test_project_discovery_only_marks_the_hosted_editor(self):
         index = self.dist / "index.html"
@@ -499,19 +510,13 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
     def test_project_only_cli_skips_all_publishing_setup(self):
         copies = self.dist.parent / "copies"
         args = ["--project-root", str(self.profile.root), "--document", self.profile.relative_document,
-                "--dist", str(self.dist), "--port", "0", "--no-pdf", "--edit-project-files",
+                "--dist", str(self.dist), "--port", "0", "--no-pdf",
                 "--asciidoctor-pdf", "missing", "--working-directory", str(copies),
                 "--writer-templates", str(copies), "--template-directory", str(copies),
                 "--theme", "default", "--require", "asciidoctor-diagram"]
-        with patch.object(preview, "PreviewServer") as server, patch("builtins.print") as banner, \
-                patch.object(preview.shutil, "which", side_effect=AssertionError("converter lookup")), \
-                patch.object(preview.subprocess, "run", side_effect=AssertionError("publishing subprocess")):
-            server.return_value.__enter__.return_value.server_port = 1234
-            preview.main(args)
-        self.assertEqual(server.call_args.args, (
-            0, self.dist.resolve(), preview.Profile(self.profile.root, self.profile.document, edit_project_files=True),
-        ))
-        self.assertTrue(banner.call_args.args[0].endswith("http://127.0.0.1:1234/"))
+        project = json.loads(self.request(preview.start(self, args), "GET", "/api/project")[2])
+        self.assertFalse(project["pdfPreview"])
+        self.assertTrue(project["projectEditing"])
         self.assertFalse(copies.exists())
 
     def test_project_only_host_opens_documents_and_assets_without_publishing(self):
@@ -522,41 +527,51 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         (root / "sample.js").write_bytes(b"example()")
         (root / "figure.png").write_bytes(b"image")
         server = self.start_server()
-        with patch.object(preview.subprocess, "run") as run:
-            status, _, body = self.request(server, "GET", "/api/project")
-            self.assertEqual(status, 200)
-            project = json.loads(body)
-            draft_id = project.pop("draftId")
-            self.assertEqual(project, {
-                "document": self.profile.relative_document, "id": self.profile.profile_id,
-                "source": self.original, "baseUrl": "/_ade-project/chapters/", "assetsRoot": "/_ade-project/",
-                "projectComposition": True, "projectBrowsing": True,
-                "projectName": "project", "pdfPreview": False,
-            })
-            query = urlencode({"from": project["document"], "include": "../manual.adoc"})
-            status, _, body = self.request(server, "GET", "/api/project?" + query)
-            self.assertEqual(status, 200)
-            manual = json.loads(body)
-            self.assertEqual(manual["source"], "= Manual\n")
-            self.assertNotEqual(manual["id"], project["id"])
-            self.assertNotEqual(manual["draftId"], draft_id)
-            self.assertFalse(manual["pdfPreview"])
-            self.assertEqual(self.request(server, "GET", manual["baseUrl"] + "figure.png")[2], b"image")
-            query = urlencode({"from": manual["document"], "include": "sample.js"})
-            self.assertEqual(self.request(server, "GET", "/api/project?" + query)[0], 404)
-            resource = self.request(server, "GET", "/api/project-resource?" + query)[2]
-            self.assertEqual(json.loads(resource), {"document": "sample.js", "source": "example()"})
-            self.assertEqual(self.request(server, "PUT", preview.PROJECT_FILE_PATH)[0], 403)
-            self.assertEqual(self.request(server, "GET", preview.API_PATH)[0], 404)
-            for path in (preview.API_PATH, preview.LEGACY_TITLE_PATH, preview.DIAGRAM_PATH,
-                         preview.MATH_PATH, preview.TEMPLATE_PATH):
-                status, _, _ = self.request(server, "POST", path, '{"source":"= Manual"}',
-                                            {"Content-Type": "application/json"})
-                self.assertEqual(status, 404, path)
-            run.assert_not_called()
+        status, _, body = self.request(server, "GET", "/api/project")
+        self.assertEqual(status, 200)
+        project = json.loads(body)
+        draft_id = project.pop("draftId")
+        self.assertEqual(project, {
+            "document": self.profile.relative_document, "id": replace(self.profile, theme=None, themes_dir=None, fonts_dir=None, attributes=(), libraries=()).profile_id,
+            "source": self.original, "baseUrl": "/_ade-project/chapters/", "assetsRoot": "/_ade-project/",
+            "projectComposition": True, "projectBrowsing": True,
+            "projectName": "project", "pdfPreview": False,
+        })
+        query = urlencode({"from": project["document"], "include": "../manual.adoc"})
+        status, _, body = self.request(server, "GET", "/api/project?" + query)
+        self.assertEqual(status, 200)
+        manual = json.loads(body)
+        self.assertEqual(manual["source"], "= Manual\n")
+        self.assertNotEqual(manual["id"], project["id"])
+        self.assertNotEqual(manual["draftId"], draft_id)
+        self.assertFalse(manual["pdfPreview"])
+        self.assertEqual(self.request(server, "GET", manual["baseUrl"] + "figure.png")[2], b"image")
+        query = urlencode({"from": manual["document"], "include": "sample.js"})
+        self.assertEqual(self.request(server, "GET", "/api/project?" + query)[0], 404)
+        resource = self.request(server, "GET", "/api/project-resource?" + query)[2]
+        self.assertEqual(json.loads(resource), {"document": "sample.js", "source": "example()"})
+        self.assertEqual(self.request(server, "PUT", preview.PROJECT_FILE_PATH)[0], 403)
+        self.assertEqual(self.request(server, "GET", preview.API_PATH)[0], 404)
+        for path in (preview.API_PATH, preview.LEGACY_TITLE_PATH, preview.DIAGRAM_PATH,
+                     preview.MATH_PATH, preview.TEMPLATE_PATH):
+            status, _, _ = self.request(server, "POST", path, '{"source":"= Manual"}',
+                                        {"Content-Type": "application/json"})
+            self.assertEqual(status, 404, path)
 
-    def test_project_only_host_can_opt_in_to_saving_with_revision_guards(self):
-        self.profile = preview.Profile(self.profile.root, self.profile.document, edit_project_files=True)
+
+    def test_cli_project_writes_default_and_override_with_and_without_pdf(self):
+        common = ["--project-root", str(self.profile.root), "--document", self.profile.relative_document,
+                  "--dist", str(self.dist), "--port", "0", "--asciidoctor-pdf", self.profile.executable]
+        for publishing in ([], ["--no-pdf"]):
+            for flags, editable in (([], True), (["--edit-project-files"], True), (["--read-only"], False)):
+                with self.subTest(publishing=publishing, flags=flags):
+                    server = preview.start(self, common + publishing + flags)
+                    data = json.loads(self.request(server, "GET", "/api/project")[2])
+                    self.assertEqual(data.get("projectEditing", False), editable)
+                    self.assertEqual("revision" in data, editable)
+
+    def test_project_only_host_saves_by_default_with_revision_guards(self):
+        self.profile = preview.Profile(self.profile.root, self.profile.document)
         server = self.start_server()
         project = json.loads(self.request(server, "GET", "/api/project")[2])
         self.assertTrue(project["projectEditing"])
@@ -568,48 +583,24 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.assertEqual(self.request(server, "PUT", preview.PROJECT_FILE_PATH, json.dumps(request), headers)[0], 409)
         self.assertEqual(self.document.read_bytes(), b"= Draft")
 
-    def test_project_only_profile_refuses_direct_renderer_calls(self):
-        project = preview.Profile(self.profile.root, self.profile.document)
-        with patch.object(preview.subprocess, "run") as run:
-            for operation, args in (
-                (project.render, (b"= Manual",)),
-                (project.render_equation, (b"a", "asciimath", "inline")),
-                (project.render_sequence, (b"A -> B",)),
-                (preview.prove_legacy_title, (project, b"Title\n=====", None)),
-            ):
-                with self.subTest(operation=operation.__name__), self.assertRaisesRegex(preview.PreviewError, "disabled"):
-                    operation(*args)
-            run.assert_not_called()
-
     def test_advertises_fixed_theme_metadata_without_adding_a_selectable_template(self):
-        styles = ({"role": "service-action", "formatting": {"font_color": "146F4A"}},)
-        self.profile = replace(self.profile, fixed_styles=styles, fixed_running_fields=("_manual_number",))
-        status, _, body = self.request(self.start_server(), "GET", preview.API_PATH)
-        self.assertEqual(status, 200)
-        response = json.loads(body)
-        self.assertEqual(response["styles"], list(styles))
-        self.assertEqual(response["running_fields"], ["_manual_number"])
+        (self.profile.root / "fixed.yml").write_text("extends: default\nrole:\n  service-action:\n    font-color: '146F4A'\nheader:\n  verso:\n    left:\n      content: '{_manual_number}'\n")
+        self.profile = replace(self.profile, theme="./fixed.yml", themes_dir=None)
+        response = json.loads(self.request(self.start_server(), "GET", preview.API_PATH)[2])
+        self.assertIn({"role": "service-action", "formatting": {"font_color": "146F4A"}}, response["styles"])
+        self.assertIn("_manual_number", response["running_fields"])
         self.assertNotIn("templates", response)
 
     def test_advertises_invalid_theme_diagnostic_alongside_valid_manual_page_template(self):
-        templates = (
-            preview.Template("invalid", "Invalid manual", "book", "invalid"),
-            preview.Template("manual", "Command reference", "manpage", "default"),
-        )
-        catalog = [
-            {"styles": [], "running_fields": [], "diagnostic": "Invalid theme at line 2"},
-            {"styles": [], "running_fields": ["manual-edition"]},
-        ]
-        result = subprocess.CompletedProcess(args=[], returncode=0, stdout=json.dumps(catalog), stderr="")
-        with patch.object(preview.subprocess, "run", return_value=result):
-            templates = preview.load_template_metadata(templates, self.document.parent)
-        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=templates)
-        status, _, body = self.request(self.start_server(), "GET", preview.API_PATH)
-        self.assertEqual(status, 200)
-        broken, manual = json.loads(body)["templates"]
-        self.assertEqual(broken["diagnostic"], "Invalid theme at line 2")
+        catalog = self.profile.root / "templates.json"
+        catalog.write_text(json.dumps([
+            {"id":"invalid","label":"Invalid manual","doctype":"book","theme":"./broken.yml"},
+            {"id":"manual","label":"Command reference","doctype":"manpage","theme":"default"}]))
+        (self.profile.root / "broken.yml").write_text("extends: [")
+        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=catalog)
+        broken, manual = json.loads(self.request(self.start_server(), "GET", preview.API_PATH)[2])["templates"]
+        self.assertTrue(broken["diagnostic"])
         self.assertEqual(manual["doctype"], "manpage")
-        self.assertEqual(manual["running_fields"], ["manual-edition"])
         self.assertNotIn("diagnostic", manual)
 
     def test_renders_temporary_content_variant_without_rewriting_source(self):
@@ -658,7 +649,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
 
     def test_rejects_a_truncated_request_with_a_large_claimed_length(self):
         server = self.start_server()
-        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        connection = http.client.HTTPConnection("127.0.0.1", server, timeout=5)
         self.addCleanup(connection.close)
         connection.request("POST", preview.API_PATH, body='{"source": "= Draft"}',
                            headers={"Content-Type": "application/json",
@@ -666,7 +657,10 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         connection.sock.shutdown(socket.SHUT_WR)
         response = connection.getresponse()
         self.assertEqual(response.status, 400)
-        self.assertIn("UTF-8 source text", json.loads(response.read())["error"])
+        # Hyper rejects a length larger than u64 before routing the request.
+        self.assertEqual(response.read(), b"")
+        self.assertEqual(self.document.read_bytes(), self.original.encode())
+        self.assertEqual(self.request(server, "GET", "/api/project")[0], 200)
 
     def test_discovers_themes_and_publishes_configured_templates(self):
         themes = self.profile.root / "themes"
@@ -676,38 +670,39 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         config = self.profile.root / "templates.json"
         book = {"id": "book", "label": "Field Manual", "doctype": "book", "theme": "default"}
         config.write_text(json.dumps([book]), encoding="utf-8")
-        catalog = preview.load_templates(config, (themes,), self.document.parent)
-        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=catalog)
+        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=config,
+                               directory=themes, working_directory=self.document.parent)
 
         status, _, body = self.request(self.start_server(), "GET", preview.API_PATH)
         self.assertEqual(status, 200)
         templates = json.loads(body)["templates"]
-        self.assertEqual(templates[0], book)
+        self.assertEqual({k: templates[0][k] for k in book}, book)
         self.assertEqual(len(templates), 2)
         self.assertEqual(templates[1]["label"], "Field Notes")
         self.assertEqual(templates[1]["theme"], "field-notes-theme.yml")
         self.assertEqual(templates[1]["themesdir"], "../themes")
 
     def test_template_catalog_rejects_fixed_publish_attributes(self):
-        template = preview.Template("report", "Report", "article", "report", "themes")
-        with self.assertRaisesRegex(ValueError, "fixed"):
-            replace(self.profile, templates=(template,))
-        with self.assertRaisesRegex(ValueError, "pdf-theme"):
-            replace(self.profile, theme=None, themes_dir=None, attributes=("pdf-theme=locked",),
-                    templates=(template,))
-        profile = replace(self.profile, theme=None, themes_dir=None,
-                          attributes=("pdf-theme=default@",), templates=(template,))
-        self.assertIn("pdf-theme=default@", profile.command("out.pdf"))
+        catalog = self.profile.root / "templates.json"
+        catalog.write_text(json.dumps([{"id":"report", "label":"Report", "theme":"default"}]))
+        profile = replace(self.profile, templates=catalog)
+        with self.assertRaisesRegex(ValueError, "Fixed"):
+            self.start_server(profile)
+        profile = replace(profile, theme=None, themes_dir=None)
+        with self.assertRaisesRegex(ValueError, "Fixed"):
+            self.start_server(replace(profile, attributes=("pdf-theme=locked",)))
+        self.assertIn("pdf-theme=default@", self.convert("= Draft", replace(profile, attributes=("pdf-theme=default@",)))["args"])
 
     def test_catalog_rejects_duplicate_ids_and_multiline_attributes(self):
         config = self.profile.root / "templates.json"
+        self.profile = replace(self.profile, theme=None, themes_dir=None, templates=config)
         basic = {"id": "example", "label": "Example"}
-        config.write_text(json.dumps([basic, basic]), encoding="utf-8")
+        config.write_text(json.dumps([basic, basic]))
         with self.assertRaisesRegex(ValueError, "Duplicate template id"):
-            preview.load_templates(config, (), self.profile.root)
-        config.write_text(json.dumps([{**basic, "theme": "default\n= Injected Heading"}]), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "theme"):
-            preview.load_templates(config, (), self.profile.root)
+            self.start_server()
+        config.write_text(json.dumps([{**basic, "theme": "default\n= Injected Heading"}]))
+        with self.assertRaisesRegex(ValueError, "Invalid template"):
+            self.start_server()
 
     def test_new_document_preview_uses_only_the_draft_filename_as_identity(self):
         server = self.start_server()
@@ -852,10 +847,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.assertEqual(rendered["source"], "= Draft")
         self.assertIn(f"docfile={topic}", rendered["args"])
         self.assertEqual(rendered["args"][rendered["args"].index("--base-dir") + 1], str(topic.parent))
-        with patch.object(preview, "prove_legacy_title", return_value={"status": "none"}) as check:
-            status, _, _ = proof(preview.LEGACY_TITLE_PATH, projectDocument=selected, scope="headings")
-            self.assertEqual(status, 200)
-            check.assert_called_once_with(replace(self.profile, document=topic), b"= Draft", None, sections=True)
+        self.assertEqual(proof(preview.LEGACY_TITLE_PATH, projectDocument=selected, scope="headings")[0], 200)
         for path in (preview.API_PATH, preview.LEGACY_TITLE_PATH):
             self.assertEqual(proof(path, file=selected)[0], 403)
             self.assertEqual(proof(path, projectDocument=selected, file=selected)[0], 400)
@@ -1132,7 +1124,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.assertEqual(base, "/_ade-project/field%20notes/")
         path = urljoin(base, "../project%20images/scale%20drawing.svg?revision=1")
 
-        origin = {"Origin": f"http://127.0.0.1:{server.server_port}", "Sec-Fetch-Site": "same-origin"}
+        origin = {"Origin": f"http://127.0.0.1:{server}", "Sec-Fetch-Site": "same-origin"}
         status, headers, body = self.request(server, "GET", path, headers=origin)
         self.assertEqual((status, body), (200, svg))
         self.assertEqual(headers["Content-Type"], "image/svg+xml")

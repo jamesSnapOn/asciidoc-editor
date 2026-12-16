@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -19,6 +18,7 @@ def main():
             names = archive.namelist()
             assert len({name.casefold() for name in names}) == len(names)
             assert not any(n.lower().endswith((".ai", ".lnk")) or "/.git/" in n for n in names)
+            assert not any(n.startswith("runtime/python/") for n in names)
             archive.extractall(folder)
         runtime = Path(folder) / "runtime"
         config = json.loads((runtime / "project.json").read_text(encoding="utf-8"))
@@ -28,8 +28,7 @@ def main():
         original = topic.read_bytes()
         manual = project / config["document"]
         publication = manual.read_bytes()
-        python = runtime / "python/python.exe" if os.name == "nt" else sys.executable
-        command = [python, "-B", "-X", "utf8", "tools/pdf-preview.py", "--portable"]
+        command = [ROOT / "service/target/debug/examples" / ("desktop_check.exe" if os.name == "nt" else "desktop_check")]
         manuals = sorted(path.name for path in manual.parent.glob("*.asc"))
         with subprocess.Popen(command, cwd=runtime, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as service:
             url = service.stdout.readline().decode().strip()

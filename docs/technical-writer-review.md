@@ -30,7 +30,9 @@ meddelandet du ser och kontakta den som skickade programmet.
    du väntade dig text?
 2. **Följ ett återanvänt avsnitt.** Välj **Visa filreferenser**. Klicka på
    en fil för att öppna den. Om den i sin tur inkluderar en annan fil,
-   öppna även den. Stäng de nya fönstren och välj **Visa inkluderat
+   öppna även den. Växla mellan flikarna och kontrollera att du kommer
+   tillbaka till samma plats. Håll pekaren över en filreferens, ta bort
+   referensen och välj **Ångra**. Stäng de nya flikarna och välj **Visa inkluderat
    innehåll** i manualen. En separat fil kan visa platshållare. Kontrollera
    att namn och nummer stämmer i den sammansatta manualen.
 3. **Ändra en mening i ett återanvänt avsnitt.** Välj **Spara ändringar i
@@ -67,7 +69,7 @@ meddelandet du ser och kontakta den som skickade programmet.
    avsnittet och kontrollera den med **Förhandsvisa PDF**. Välj **Spara
    .adoc** och leta upp filen bland dina hämtade filer. Stäng programmet
    och starta det igen. Har programmet kommit ihåg språk och utseende?
-   Välj **Öppna** och välj filen. Kontrollera rubriken, stegen, länken,
+   Välj **Öppna fil** och välj filen. Kontrollera rubriken, stegen, länken,
    bilden och tabellen.
 
 ## Berätta hur det gick

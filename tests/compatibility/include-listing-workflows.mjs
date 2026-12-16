@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -110,8 +111,7 @@ try {
   await mkdir(pathFor("topics"));
   await writeFile(pathFor(owner), original);
   await writeFile(pathFor(target), snippet);
-  server = spawn(process.env.PYTHON ?? "python3", [
-    "tools/pdf-preview.py",
+  server = spawn(projectService, [
     "--project-root",
     project,
     "--document",
@@ -396,7 +396,7 @@ function serverUrl(process) {
     let output = "";
     process.stdout.on("data", (chunk) => {
       output += chunk;
-      const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/);
+      const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (url) resolve(new URL(url[0]));
     });
     process.stderr.on("data", (chunk) => {

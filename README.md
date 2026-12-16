@@ -1,10 +1,10 @@
 # AsciiDoc Editor
 
 AsciiDoc Editor runs in a browser and as a Tauri desktop app on Windows
-and macOS. All three use the same Rust editor. You can open a project,
-edit text and images directly on the page, choose a publishing template
-and check page breaks in **PDF preview**. The app saves your work as
-AsciiDoc files. You can leave **Source** closed.
+and macOS. All three use the same Rust editor and project service.
+You can open a project, edit text and images directly on the page,
+choose a publishing template and check page breaks in **PDF preview**.
+The app saves your work as AsciiDoc files. You can leave **Source** closed.
 
 We're inviting technical writers to try the app. Tell us which tasks you
 can complete on your own and where you need help. The writing guide and
@@ -47,8 +47,16 @@ editor from a checkout, see [Build the Mac app with Tauri](#build-the-mac-app-wi
 A **project** is a folder that contains manuals, reusable sections called
 *topics*, images and publishing templates.
 
-**In a browser**, [start the project service](#run-the-editor-in-a-browser)
-with the folder and manual you want.
+**In a browser**, click **Open project** in the upper left. Click
+**Choose folder…**, select the whole project folder and click a manual.
+It opens in a tab inside the editor. If you already opened a single file, you can
+also click **Show included content** or a topic reference. Choose the
+folder and check the suggested file. The editor keeps the original
+draft in its tab and opens the file from disk in a new one.
+
+If you already see a project name in the upper left, click it to browse
+that project. For PDF preview and publishing templates in the browser,
+[start the project service](#run-the-editor-in-a-browser).
 
 **On Windows or Mac**, the desktop app starts the service for you.
 If a manual opens automatically, you're working in the project copy that
@@ -63,12 +71,22 @@ If the folder picker is already open, follow these steps.
    and want to work in that folder, click **OK**. When you choose
    **Save to project**, the app updates the file in that folder.
 
-Click the project name in the upper left to browse manuals and topics.
+Click the project name in the upper left to browse manuals, topics and images.
 For example, click **CustomerDocumentation → Documents** and select
 `ZEETD919AEA2_OM_Core-Flush_EMEA_en-GB.asc` for the Core-Flush operation manual.
 If you see filenames in the manual, choose **Show included content**.
-The toolbar's **Open** button imports one file. Use the project menu
+The toolbar's **Open file** button imports one file. Use the project menu
 to keep the manual connected to its topics, images and templates.
+
+To find a picture, click the project name and choose **Images**. The gallery
+shows thumbnails from the current folder and its subfolders. Click a thumbnail
+to see a larger preview. Choose **Insert image** to set its description and
+size, or **Back to files** to keep browsing. Choose **Images** again to show
+documents and folders.
+
+Type part of a filename to narrow the results. A pattern such as `*.png`
+finds both `.png` and `.PNG` files in this folder and its subfolders.
+Switch between **Thumbnails** and **List view** without clearing the search.
 
 ### Choose the language and appearance
 
@@ -83,9 +101,19 @@ remembers your choices on this computer.
 ## Edit, save and check a manual
 
 In **Rich text**, click where you want to write. You can edit a topic
-directly in the manual. To open it in a separate window, choose
-**Show included references** and click the topic's filename. In the
-manual, choose **Show included content** to see the text again.
+directly in the manual. To work on a topic separately, choose
+**Show included references** and click the filename. Hover over the
+filename to see three actions.
+
+- **Open included file** opens a tab or takes you to the existing tab.
+- **Edit include** lets you change the file or choose which parts to include.
+- **Remove reference** removes this occurrence from the manual. The file
+  stays in the project. Use **Undo** to put the reference back.
+
+When you open a second file, the tabs appear above the toolbar. Click a
+tab to return to a draft. A dot marks unsaved changes. Click **×** to
+close a tab. Choose **Show included content** in the manual to read the
+assembled text again.
 
 To start with a blank page, choose **New document**. Enter a title and
 author, select a template and click **Create document**. The
@@ -99,7 +127,7 @@ inside it, use **Save to project** and **Save included edits**.
 
 | What you edited | Choose | What happens when you save |
 | --- | --- | --- |
-| A manual or a topic open in its own window | **Save to project** | The app updates the file open in that window. |
+| A manual or a topic open in its own tab | **Save to project** | The app updates the file open in that tab. |
 | A topic within a manual | **Save included edits** | The app updates the topic's file. Other manuals that use the topic will also show your changes. |
 | A new document or a copy you want to keep separately | **Save .adoc** | The app downloads a single file. Linked images and topics stay in the project. |
 
@@ -115,10 +143,12 @@ inside it, use **Save to project** and **Save included edits**.
 
 ## Current status and roadmap
 
-We tested the contents of the Windows ZIP file on macOS. We opened 19
-manuals from `CustomerDocumentation`, checked their topics and images,
-and generated PDFs of the Flush Frame installation manual with two
-templates. We still need to test the app on a writer's Windows PC.
+On macOS, we tested the Rust project service in Chrome with the files
+extracted from the Windows ZIP. We opened 19 manuals from
+`CustomerDocumentation` and checked all 1,183 image placements. We saved
+an edit in a nested topic and verified that it appeared in PDF previews
+with both the original template and a customized copy. We still need to
+run the Windows executable on a writer's PC.
 
 1. **Get feedback from a technical writer.** Watch a writer work through
    the [checklist](docs/technical-writer-review.md) with **Source** closed.
@@ -141,34 +171,18 @@ The result in `target/preview` runs in a browser or inside Tauri.
 
 ### Open a project and save changes
 
-The project service runs the editor and gives it access to the folder
-you choose. These examples use a trusted `CustomerDocumentation` checkout.
-Run either command. In PowerShell, replace `python3` with `python` and use
-backticks for line breaks in place of backslashes.
-
-**To edit and preview PDFs**, [set up Asciidoctor PDF](docs/development.md#install-the-pdf-publisher)
-and start the service with the project's publishing templates.
-
-```sh
-python3 tools/pdf-preview.py --dist target/preview --port 0 \
-  --project-root CustomerDocumentation \
-  --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc \
-  --edit-project-files \
-  --working-directory CustomerDocumentation/Documents \
-  --template-directory CustomerDocumentation/_themes \
-  --writer-templates CustomerDocumentation/.editor-templates
-```
-
-**To edit without PDF preview**, you can skip the publisher setup.
+If you have a `CustomerDocumentation` checkout inside the editor repository,
+run the command below to open the Flush Frame manual. Cargo builds the
+Rust project service on first use. The service runs on port
+**8081** and serves both the editor and the project.
+[Install Asciidoctor PDF](docs/development.md#install-the-pdf-publisher)
+for PDF preview, or replace `--discover` with `--no-pdf` to skip publishing.
 
 ```sh
-python3 tools/pdf-preview.py --dist target/preview --port 0 \
-  --project-root CustomerDocumentation \
-  --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc \
-  --edit-project-files --no-pdf
+cargo project --dist target/preview --project-root CustomerDocumentation --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc --discover
 ```
 
-Open the first URL printed in the terminal. Click **CustomerDocumentation**
+Open [the editor](http://127.0.0.1:8081/). Click **CustomerDocumentation**
 to browse the project. Choose **Show included content** to expand topic
 references. **Save to project** updates the open file. **Save included
 edits** updates the topics you edited in the manual. Both commands write
@@ -176,43 +190,43 @@ to the selected project folder.
 
 For another project, change the [folder, manual and publishing options](docs/development.md#opening-a-local-project).
 
+For a faster first look, developers can enable [Typst drafts](docs/typst-prototype.md)
+alongside **PDF preview**. Use **PDF preview** for final checks. Typst can
+change the layout and leave some document attributes unresolved.
+
 ### Choose a port and stop the editor
 
-- **Browser** — Use `--port 0` to pick a free port, or choose one with
-  `--port 8090`. The project service defaults to 8081 if you omit
-  `--port`. Save your changes, then press **Ctrl+C** in the terminal
-  that started the service. Closing a tab leaves the service running.
-  To switch project folders, restart with the new paths.
+- **Browser** — Use port **8081**. The project service serves the editor
+  and the project at [http://127.0.0.1:8081/](http://127.0.0.1:8081/).
+  Start just one server. Save your changes and press **Ctrl+C** in its
+  terminal to stop it before switching projects. Closing the browser
+  leaves the server running. If another program needs 8081, add
+  `--port` followed by a free port number and use the address printed at startup.
 - **Windows and Mac Tauri** — Each app starts its own service on a free
   port. Save your changes and choose **Quit** from the app menu to stop
-  the app and its services.
+  the app and release the port.
 
-### Why are there two localhost addresses?
+### Which command opens my files?
 
-You may see two addresses if you start a separate server for single-file
-tests. For example, the command below serves just the editor on port 8080.
+- **Open file** imports a single file. **Save .adoc** downloads a copy.
+- **Open project** lets the browser read a folder you choose. In Chrome
+  or Edge, grant edit access to save changes to existing files. If the
+  browser only provides read access, use **Save .adoc** to keep a copy.
+  After a browser reload, choose the folder again.
+- **The project service** connects a folder at startup. It can also
+  provide PDF preview. **Save to project** writes to the original file
+  by default. To try edits without changing project documents, start the
+  service with `--read-only`.
 
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1 --directory target/preview
-```
-
-This example shows the **AsciiDoc** logo at [http://127.0.0.1:8080/](http://127.0.0.1:8080/).
-Use **Save .adoc** to download a file. Change `8080` to choose another
-port and press **Ctrl+C** to stop the server.
-
-The server you start determines which tools you see. You can run the
-project service on 8080 too, once that port is free. The project menu
-takes the logo's place. If **Save to project** is missing for an existing
-project file, check that you started the service with `--edit-project-files`.
-Browser drafts stay with the address you used, including the port. Save
-before you switch addresses.
+Save before switching addresses. Each hostname and port has its own
+browser storage.
 
 ## Build the Mac app with Tauri
 
 Follow [Run Tauri on macOS](docs/development.md#run-tauri-on-macos) to build
-the native window, prepare its local project service and launch the app
-from Terminal. This development build uses the Mac's Python and Ruby.
-It opens the project picker on startup.
+the native window and launch the app from Terminal. The app opens the
+project picker on startup. Tauri runs the Rust project service inside
+the app. PDF preview uses Ruby.
 
 ## Build the Windows app with Tauri
 
@@ -220,9 +234,9 @@ These instructions are for developers preparing the Windows app for a
 writer. Run the commands for your operating system from the root of this
 repository.
 
-The [build script](tools/build-review.py) compiles the web editor and the
-[Tauri 2 desktop app](src-tauri/) with one Cargo job at a time. It bundles
-the app with Python, Ruby and Asciidoctor PDF.
+[`cargo review --windows`](tools/review/src/main.rs) builds the web editor
+and the [Tauri desktop app](src-tauri/) with one Rust job at a time.
+It packages the app with Ruby and Asciidoctor PDF.
 
 You'll find the finished package at
 `target/review/AsciiDoc Editor Windows x64.zip`. Send the writer the entire
@@ -236,17 +250,17 @@ when you build the ZIP file.
 
 Follow the [Tauri setup instructions](https://v2.tauri.app/start/prerequisites/)
 to install the C++ build tools, WebView2 and stable Rust for x64 MSVC.
-Install Python 3.10 or later, [Trunk 0.21.14](https://github.com/trunk-rs/trunk/releases/tag/v0.21.14)
-and 7-Zip. Make sure PowerShell can find `python`, `cargo`, `trunk` and `7z`.
+Install [Trunk 0.21.14](https://github.com/trunk-rs/trunk/releases/tag/v0.21.14)
+and 7-Zip. Make sure PowerShell can find `cargo`, `trunk`, `curl.exe` and `7z`.
 
 ```powershell
 rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc
-python tools/build-review.py --windows
+cargo review --windows
 ```
 
 ### On macOS or Linux
 
-Install stable Rust, Python 3.10 or later, Trunk 0.21.14, Ruby with
+Install stable Rust, Trunk 0.21.14, curl, Ruby with
 RubyGems and either bsdtar or 7-Zip. Extract [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases)
 into `target/local-tools/llvm-mingw/` or add the directory containing
 `x86_64-w64-mingw32-clang` to your `PATH`.
@@ -259,36 +273,35 @@ matches `Cargo.lock` before starting the build.
 rustup target add wasm32-unknown-unknown x86_64-pc-windows-gnullvm
 cargo fetch --locked
 cargo install wasm-bindgen-cli --version 0.2.127 --locked --jobs 1
-python3 tools/build-review.py --windows
+cargo review --windows
 ```
 
 ### Include a project in the ZIP
 
 To give the writer a working copy of a project, replace the last command
-for your operating system with the command below. Use `python3` on macOS
-or Linux. Each build replaces the previous ZIP file, so move it first if
-you want to keep it.
+for your operating system with the command below. Each build replaces
+the previous ZIP file, so move it first if you want to keep it.
 
 This example assumes you have cloned `CustomerDocumentation` into the root
 of this repository. When the writer starts the app, it opens the DriveOver
 Flush Frame installation manual from the extracted copy.
 
 ```powershell
-python tools/build-review.py --windows --project-root CustomerDocumentation --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc --template-directory _themes
+cargo review --windows --project-root CustomerDocumentation --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc --template-directory _themes
 ```
 
 For another project, set `--project-root` to the folder containing its
 manuals and resources. Specify the paths for `--document` and
 `--template-directory` relative to that folder. Repeat
 `--template-directory` for each template folder. If you omit this option,
-the script looks for `_themes` and `themes` in the project folder.
+the build looks for `_themes` and `themes` in the project folder.
 
-**Check the contents before sharing the ZIP file.** The script copies
+**Check the contents before sharing the ZIP file.** The build copies
 supported files from the entire project, including unused images, archived
 manuals, fonts and templates. Make sure the recipient has permission to
 see everything in the ZIP file.
 
-The script skips symbolic links and any file or folder whose name begins
+The build skips symbolic links and any file or folder whose name begins
 with a dot. This excludes Git history and custom templates saved in
 `.editor-templates`. If the manual uses one of those templates, send it
 separately. Place it in the same folder within the extracted project

@@ -8,7 +8,8 @@ use crate::{
     include_edit::{
         self, IncludePlacement, IncludeProperties, LineSelection, MissingInclude, TagRule,
     },
-    project::{ProjectFileChoice, ProjectFileKind, Resources},
+    project::{ProjectFileKind, Resources},
+    project_chooser::ProjectFileChooser,
 };
 
 // Capture the mount's ports when the panel is constructed. Event handlers
@@ -326,7 +327,7 @@ pub(crate) fn IncludePanel(
                         target_line_count.get()?;
                         project.get_value()?.url(owner.as_deref()?, &target)
                     }).map(|url| view! {
-                        <a class="button" href=url target="_blank" rel="noopener">{tr("Open included file")}</a>
+                        <a class="button" data-open-document="" href=url target="_blank" rel="noopener">{tr("Open included file")}</a>
                     })
                 }}
                 {remove.filter(|_| editing).map(|remove| view! {
@@ -341,137 +342,6 @@ pub(crate) fn IncludePanel(
             </div>
             {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{ui(message)}</p> })}
         </form>
-    }
-}
-
-#[component]
-pub(crate) fn ProjectFileChooser(
-    owner: String,
-    choose: Callback<String>,
-    cancel: Callback<()>,
-    #[prop(optional)] filter_target: Option<fn(&str) -> bool>,
-    #[prop(optional)] kind: ProjectFileKind,
-    #[prop(optional)] folders_only: bool,
-) -> impl IntoView {
-    let owner = StoredValue::new(owner);
-    let project = expect_context::<ProjectContext>();
-    let directory = RwSignal::new(String::new());
-    let filter = RwSignal::new(String::new());
-    let entries = RwSignal::new(Vec::<ProjectFileChoice>::new());
-    let matching_files = Memo::new(move |_| {
-        let query = filter.get().to_lowercase();
-        entries
-            .get()
-            .into_iter()
-            .filter(|entry| {
-                entry.name.to_lowercase().contains(&query)
-                    && (!folders_only || entry.target.is_none())
-                    && filter_target.is_none_or(|filter| entry.target.as_deref().is_none_or(filter))
-            })
-            .collect::<Vec<_>>()
-    });
-    let request = RwSignal::new(0_u64);
-    let status = RwSignal::new(None::<String>);
-    let search = NodeRef::<leptos::html::Input>::new();
-    let open = move |folder: String| {
-        let owner = owner.get_value();
-        request.update(|current| *current += 1);
-        let pending = request.get_untracked();
-        status.set(Some("Loading project files…".into()));
-        let Some(catalog) = project.get_value().and_then(|resources| resources.catalog) else {
-            status.set(Some("Project browsing is unavailable.".into()));
-            return;
-        };
-        leptos::task::spawn_local(async move {
-            let result = catalog.list(&owner, &folder, kind).await;
-            if request.try_get_untracked() != Some(pending) {
-                return;
-            }
-            match result {
-                Ok(files) => {
-                    filter.set(String::new());
-                    directory.set(folder);
-                    entries.set(files);
-                    status.set(None);
-                    if let Some(input) = search.get_untracked() {
-                        let _ = input.focus();
-                    }
-                }
-                Err(message) => status.set(Some(message)),
-            }
-        });
-    };
-    Effect::new(move |_| open(String::new()));
-    let activate = move |entry: &ProjectFileChoice| {
-        if let Some(target) = &entry.target {
-            choose.run(target.clone());
-        } else {
-            open(entry.path.clone());
-        }
-    };
-
-    view! {
-        <div role="group" aria-label=tr("Project file chooser")
-            on:keydown=move |event: KeyboardEvent| {
-                if event.key() == "Escape" && !event.is_composing() {
-                    event.prevent_default();
-                    event.stop_propagation();
-                    cancel.run(());
-                }
-            }>
-            <p>{move || directory.with(|folder| if folder.is_empty() { crate::i18n::text("Project root") } else { folder.clone() })}</p>
-            <div class="authoring-actions">
-                <button class="button" type="button" disabled=move || directory.with(String::is_empty)
-                    on:click=move |_| {
-                        let parent = directory.with_untracked(|folder| folder.rsplit_once('/').map_or("", |(parent, _)| parent).to_owned());
-                        open(parent);
-                    }>{tr("Up one folder")}</button>
-                <label>
-                    {tr("Filter files in this folder")}
-                    <input type="search" node_ref=search prop:value=move || filter.get()
-                        on:input=move |event| filter.set(event_target_value(&event))
-                        on:keydown=move |event: KeyboardEvent| {
-                            if event.key() == "Enter" && !event.is_composing() {
-                                event.prevent_default();
-                                event.stop_propagation();
-                                if status.with_untracked(Option::is_none) {
-                                    matching_files.with_untracked(|files| {
-                                        if let [only] = files.as_slice() {
-                                            activate(only);
-                                        }
-                                    });
-                                }
-                            }
-                        } />
-                </label>
-                <button class="button" type="button" on:click=move |_| cancel.run(())>{tr("Close file chooser")}</button>
-                <Show when=move || folders_only>
-                    <button class="button" type="button"
-                        disabled=move || status.with(Option::is_some)
-                        on:click=move |_| choose.run(directory.get_untracked())
-                    >{tr("Choose this folder")}</button>
-                </Show>
-            </div>
-            {move || status.get().map_or_else(|| {
-                let results = matching_files.get();
-                if results.is_empty() {
-                    let message = if folders_only { "No folders match." } else { "No files or folders match." };
-                    return view! { <p role="status">{crate::i18n::ui(message)}</p> }.into_any();
-                }
-                view! {
-                    <ul class="outline-actions" aria-label=tr("Project files")>
-                        {results.into_iter().map(|entry| {
-                            let name = entry.name.clone();
-                            let label = if entry.target.is_some() { format!("Choose {name}") } else { format!("Open {name}") };
-                            view! {
-                                <li><button class="button" type="button" aria-label=ui(label)
-                                    on:click=move |_| activate(&entry)>{name}</button></li>
-                            }
-                        }).collect_view()}
-                    </ul>
-                }.into_any()
-            }, |message| view! { <p role="status">{crate::i18n::ui(message)}</p> }.into_any())}
-        </div>
     }
 }
 

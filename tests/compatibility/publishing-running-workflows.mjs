@@ -4388,7 +4388,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
         id: "fill-template-running-content-fields",
         async run(page) {
             const heading = "Equipment handbook";
-            const attributes = ":doctype: book\n:pdf-theme: treadreader-theme-emea-ramp.yml\n:pdf-themesdir: ../_themes\n:revnumber: 1.0\n:_doclang: EN\n";
+            const attributes = `:doctype: book\n:pdf-theme: ${process.env.PDF_RUNNING_TEMPLATE_FILE}\n:pdf-themesdir: ../_themes\n:revnumber: 1.0\n:_doclang: EN\n`;
             const body = "== Inspect the assembly\n\nBody text stays the same.\n\n<<<\n\nCheck the running footer on the second body page.\n";
             const original = documentBytes(heading, attributes, body, "crlf");
             const layout = page.getByRole("form", { name: "PDF publishing layout", exact: true });
@@ -4425,7 +4425,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const reset = documentBytes(heading, attributes + ":_document_number: FS-127\n", body, "crlf");
             assertSaved("restore-template-default-for-one-field", reset, await save(page));
             assert.doesNotMatch(await publishedBodyText(page), /Installation guide/);
-            await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
+            await page.getByRole("button", { name: "Undo (ctrl+Z)", exact: true }).click();
             assertSaved("undo-template-running-field-reset", expected, await save(page));
         },
     }, {
@@ -4504,7 +4504,7 @@ print(json.dumps([[(i.image.width, i.image.height) for i in p.images] for p in r
         },
     }].filter(({ id }) => {
         if (id === "fill-template-running-content-fields") {
-            return process.env.PDF_SECOND_TEMPLATE === "Treadreader Emea Ramp" && pdfPreview;
+            return process.env.PDF_RUNNING_TEMPLATE_FILE && pdfPreview;
         }
         if (id === "report-an-unavailable-publishing-template") {
             return process.env.PDF_INVALID_TEMPLATE && process.env.PDF_INVALID_TEMPLATE_FILE && process.env.PDF_TABLE_TEMPLATE && pdfPreview;

@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import {chooseCommand, watchSource, downloadDraft} from "./editor-workflow.mjs";
 import {extractPdfText} from "./pdf-text.mjs";
 import assert from "node:assert/strict";
@@ -36,8 +37,8 @@ async function checkManual(file, product, number, stations, portable) {
     const violations = await watchSource(page);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    const server = spawn(process.env.PYTHON ?? "python3", [
-        "tools/pdf-preview.py", "--project-root", root, "--document", file,
+    const server = spawn(projectService, [
+        "--project-root", root, "--document", file,
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
     ]);
@@ -47,7 +48,7 @@ async function checkManual(file, product, number, stations, portable) {
     try {
         const lines = createInterface({input: server.stdout});
         const [banner] = await Promise.race([once(lines, "line", {signal: AbortSignal.timeout(15000)}), stopped]);
-        const url = banner?.match?.(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/)?.[0];
+        const url = banner?.match?.(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
         assert(url, "Preview service did not start. " + diagnostic);
         page.setDefaultTimeout(7500);
         const origin = new URL(url).origin;

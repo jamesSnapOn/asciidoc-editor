@@ -25,7 +25,22 @@ med programmet öppnas en manual automatiskt.
 - Klicka på projektnamnet i verktygsfältet för att öppna en annan fil i
   samma projekt.
 - Välj **Arkiv → Öppna projekt…** för att byta projekt i Windows.
-- Välj **Öppna** för att läsa in en enskild fil som ett separat utkast.
+- Välj **Öppna fil** för att läsa in en enskild fil som ett separat utkast.
+- I webbläsaren kan du välja **Öppna projekt** och sedan **Välj mapp…**.
+  Välj hela projektmappen och klicka på manualen. Om du redan har öppnat
+  en enskild fil kan du klicka på **Visa inkluderat innehåll** eller på
+  en filreferens. Filen från projektet öppnas i en ny flik. Ditt utkast
+  finns kvar i den första fliken.
+
+Klicka på projektnamnet och välj **Bilder**. Du ser miniatyrer av bilderna
+i den aktuella mappen och dess undermappar. Klicka på en miniatyr för att
+se en större bild. Välj **Infoga bild** för att ange beskrivning och storlek
+eller **Tillbaka till filer** för att fortsätta leta. Klicka på **Bilder**
+igen för att visa dokument och mappar.
+
+Skriv en del av filnamnet för att begränsa sökningen. Skriv `*.png` för att
+hitta både `.png` och `.PNG` i mappen och alla undermappar. Du kan växla
+mellan **Miniatyrer** och **Listvy** utan att sökningen försvinner.
 
 ## Skapa ett dokument
 
@@ -38,7 +53,7 @@ med programmet öppnas en manual automatiskt.
 3. Öppna **Dokument → Dokumentinställningar**. Här kan du visa och placera
    innehållsförteckningen, välja pappersstorlek och ange revisionsuppgifter.
 4. Välj **Spara .adoc** för att hämta filen. Du kan öppna den igen med
-   **Öppna**.
+   **Öppna fil**.
 
 ## Redigera avsnitt, listor och länkar
 
@@ -83,9 +98,17 @@ all information i bilden.
 Ett avsnitt som används i flera manualer kan ligga i en egen fil. Välj
 **Infoga → Inkludera fil…** för att lägga till filen i manualen. Välj
 **Visa filreferenser** för att se vilka filer som ingår. Klicka på ett
-filnamn för att öppna filen i ett eget fönster. Använd pennan för att
-ändra sökvägen eller välja vilka delar som ska ingå. Välj **Visa
-inkluderat innehåll** för att läsa hela manualen igen.
+filnamn för att öppna filen i en flik i redigeraren. Om filen redan är
+öppen går du direkt till den fliken.
+
+Håll pekaren över filnamnet för att visa verktygen. Pilen öppnar filen.
+Med pennan kan du byta fil eller välja vilka delar som ska ingå.
+Papperskorgen tar bort referensen från manualen. Filen finns kvar i
+projektet. Välj **Ångra** om du vill lägga tillbaka referensen.
+
+Klicka på manualens flik och välj **Visa inkluderat innehåll** för att
+läsa hela manualen igen. En punkt på fliken visar att du har osparade
+ändringar. Klicka på **×** för att stänga en flik.
 
 Ett **dokumentattribut** är ett namngivet värde, till exempel ett produktnamn.
 I en separat fil kan det stå `{product}` eftersom värdet anges i manualen.
@@ -98,7 +121,7 @@ Infoga element i löptext… → Referens till dokumentattribut** och anger
 
 | Vad har du ändrat? | Välj | Vad händer? |
 | --- | --- | --- |
-| Manualen eller en fil i ett eget fönster | **Spara i projektet** | Programmet uppdaterar filen i det fönstret. |
+| Manualen eller en fil på en egen flik | **Spara i projektet** | Programmet uppdaterar filen på den fliken. |
 | Ett inkluderat avsnitt direkt i manualen | **Spara ändringar i inkluderade filer** | Programmet uppdaterar avsnittets fil. Ändringen syns även i andra manualer som inkluderar filen. |
 | Ett nytt dokument eller en separat kopia | **Spara .adoc** | Du hämtar en fil. Länkade bilder och inkluderade filer ligger kvar i projektet. |
 

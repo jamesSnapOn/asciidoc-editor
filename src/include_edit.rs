@@ -1,6 +1,7 @@
 //! Visual editing for include directives authored in the current document.
 
 pub(crate) mod compose;
+mod paths;
 
 use std::{
     collections::{HashMap, HashSet},

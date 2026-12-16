@@ -3,7 +3,7 @@ import {setTimeout as delay} from "node:timers/promises";
 // Exercise the disclosure and the command as a writer would, with the
 // current selection in the canvas. Scope names shared with dialog buttons.
 export async function openCommandMenu(page, group) {
-    const menu = page.locator(`.toolbar details.command-menu[data-command-menu="${group}"]`);
+    const menu = page.locator(`.toolbar:visible details.command-menu[data-command-menu="${group}"]`);
     await menu.locator(":scope > summary").click();
     await menu.and(page.locator("details[open]")).waitFor({ state: "visible" });
     return menu;

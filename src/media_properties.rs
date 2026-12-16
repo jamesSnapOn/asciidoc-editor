@@ -308,9 +308,15 @@ pub(crate) fn set_canvas_media(
     images: Vec<ImagePreview>,
     playback: Vec<PlaybackPreview>,
     assets_root: Option<&str>,
+    bind_media: Option<js_sys::Function>,
 ) {
     let has_file_icons = html.contains("<span class=\"icon") && html.contains("<img");
-    if images.is_empty() && playback.is_empty() && !html.contains("<object") && !has_file_icons {
+    if bind_media.is_none()
+        && images.is_empty()
+        && playback.is_empty()
+        && !html.contains("<object")
+        && !has_file_icons
+    {
         content.set_inner_html(html);
         if let Ok(tables) = content.query_selector_all("table[data-preview-compound-cells]") {
             crate::wysiwyg::scope_compound_data_table_cells(tables);
@@ -453,6 +459,9 @@ pub(crate) fn set_canvas_media(
                 &mut pending,
             );
         }
+    }
+    if let Some(bind) = bind_media {
+        let _ = bind.call2(&wasm_bindgen::JsValue::NULL, &fragment, &base.into());
     }
     content.replace_children_with_node_1(&fragment);
     for (image, primary, fallback) in pending {

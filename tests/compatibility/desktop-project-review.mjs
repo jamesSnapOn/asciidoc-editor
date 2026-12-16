@@ -16,18 +16,31 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome" });
 const button = (parent, name) => parent.getByRole("button", { name, exact: true });
-const canvas = page => page.frameLocator(".preview > iframe");
+const canvas = page => page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
 const manual = "Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc";
 const about = "topics/About-This-Document_TR_DO_IM.adoc";
 const nested = "Abbreviations.adoc";
 const title = /DriveOver Flush Frame.*Installation Manual/;
 
 try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // Playwright's built-in blocker reads navigator.serviceWorker in every
+    // frame. Chrome denies that getter inside the sandboxed PDF viewer.
+    await context.addInitScript(() => {
+        if (typeof ServiceWorkerContainer !== "undefined") {
+            ServiceWorkerContainer.prototype.register = async () => {
+                throw new Error("Service worker registration is disabled in this test");
+            };
+        }
+    });
     context.setDefaultTimeout(45000);
     await guardProjectSource(context);
     const errors = [];
-    context.on("page", page => page.on("pageerror", error => errors.push(error.name)));
+    context.on("page", page => page.on("pageerror", error => {
+        const description = String(error.stack || error.message).replace(/\/_start\/[^\s]+/g, "/_start/[redacted]");
+        console.error(error.name, description.slice(0, 1000));
+        errors.push(error.name);
+    }));
     context.on("response", response => {
         const path = new URL(response.url()).pathname;
         if (response.status() >= 400 && path.startsWith("/_ade-project/")) {
@@ -82,8 +95,8 @@ try {
         assert.equal(save.status(), 200);
         await abbreviations.getByRole("status").getByText("No unsaved changes", { exact: true }).waitFor();
     }
-    await abbreviations.close();
-    await topic.close();
+    await button(page, "Close " + nested).click();
+    await button(page, "Close " + about.split("/").pop()).click();
     await page.bringToFront();
     if (disposable) {
         await page.reload();
@@ -94,13 +107,11 @@ try {
     await page.getByTitle("Open project document", { exact: true }).click();
     const chooser = page.getByRole("group", { name: "Project file chooser", exact: true });
     await button(chooser, "Open topics").click();
-    const [chosen] = await Promise.all([
-        context.waitForEvent("page"),
-        button(chooser, "Choose " + nested).click(),
-    ]);
+    await button(chooser, "Choose " + nested).click();
+    const chosen = page;
     await richText(chosen, /Abbreviations/);
     await canvas(chosen).getByText(/In this manual the following abbreviations/).first().waitFor();
-    await chosen.close();
+    await button(page, "Close " + nested).click();
     await page.bringToFront();
     await richText(page, title);
     console.log("Include links and the project chooser opened the expected topics and preserved the manual.");
@@ -118,7 +129,7 @@ try {
 async function richText(page, heading) {
     await canvas(page).getByRole("heading", { name: heading }).first().waitFor();
     assert.equal(await button(page, "Rich text").getAttribute("aria-pressed"), "true");
-    assert.equal(await page.locator("textarea.source").isVisible(), false);
+    assert.equal(await page.locator("textarea.source:visible").count() > 0, false);
 }
 
 async function assembled(page) {
@@ -169,7 +180,17 @@ async function checkManual(page) {
 async function checkImages(frame) {
     const images = await frame.locator("img").evaluateAll(elements => Promise.all(elements.map(async image => {
         try {
-            await image.decode();
+            let timer;
+            try {
+                await Promise.race([
+                    image.decode(),
+                    new Promise((_, reject) => {
+                        timer = setTimeout(() => reject(new Error("Image load timed out")), 30000);
+                    }),
+                ]);
+            } finally {
+                clearTimeout(timer);
+            }
             if (image.naturalWidth && image.naturalHeight) return null;
         } catch { /* Report the broken illustration by name. */ }
         return image.alt || "unnamed illustration";
@@ -180,14 +201,15 @@ async function checkImages(frame) {
 
 async function follow(parent, owner, target, heading) {
     const link = canvas(parent).locator("a[data-edit-include]").filter({ hasText: target });
-    const [child] = await Promise.all([parent.context().waitForEvent("page"), link.click()]);
-    await richText(child, heading);
-    const destination = new URL(child.url());
+    const destination = new URL(await link.evaluate(node => node.href));
+    const count = parent.context().pages().length;
+    await link.click();
+    await richText(parent, heading);
+    assert.equal(parent.context().pages().length, count);
     assert.equal(destination.origin, start.origin);
     assert.equal(destination.searchParams.get("from"), owner);
     assert.equal(destination.searchParams.get("include"), target);
-    assert.equal(await link.evaluate(node => node.ownerDocument.URL), "about:srcdoc");
-    return child;
+    return parent;
 }
 
 async function checkPublisher(page) {
@@ -198,10 +220,8 @@ async function checkPublisher(page) {
     assert.equal(await selected.textContent(), "Treadreader");
     assert.equal(await selected.evaluate(option => option.disabled), false);
     if (disposable) {
-        const options = await template.locator("option").evaluateAll(items =>
-            Object.fromEntries(items.map(item => [item.textContent, item.disabled])));
-        assert.equal(options["Treadreader Na Ramp (unavailable)"], true, JSON.stringify(options));
-        assert.equal(options["Treadreader Emea Ramp"], false, JSON.stringify(options));
+        const unavailable = await template.locator("option:disabled").allTextContents();
+        assert.deepEqual(unavailable, [], "Every template in the review package should be usable");
     }
     await button(settings, "Cancel").click();
     await proof(page, "treadreader-theme.yml");

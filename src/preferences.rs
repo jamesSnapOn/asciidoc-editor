@@ -54,7 +54,7 @@ pub(crate) struct Preferences {
     theme: RwSignal<Theme>,
 }
 
-pub(crate) fn install() {
+pub(crate) fn install(host: web_sys::HtmlElement) {
     let prefs = Preferences {
         swedish: RwSignal::new(saved_swedish()),
         theme: RwSignal::new(theme()),
@@ -77,6 +77,7 @@ pub(crate) fn install() {
         }
     });
     Effect::new(move |_| {
+        let _ = host.set_attribute(crate::THEME_ATTRIBUTE, prefs.theme.get().attribute());
         if let Some(body) = document().body() {
             let _ = body.set_attribute(crate::THEME_ATTRIBUTE, prefs.theme.get().attribute());
         }

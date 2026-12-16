@@ -18,12 +18,12 @@ commands on one line without the trailing backslashes.
 
 ## Check a Windows build
 
-The [packaging command](../tools/build-review.py) runs Trunk, prepares the
+The [`cargo review --windows`](../tools/review/src/main.rs) command runs Trunk, prepares the
 publisher and compiles the [Tauri host](../src-tauri/src/main.rs) with its
-own Cargo manifest and lockfile. The [runtime script](../tools/windows-runtime.py)
+own Cargo manifest and lockfile. The [publisher setup](../tools/review/src/publisher.rs)
 checks download hashes, caches the downloads in `target/runtime-cache/` and
 tests PDF generation with a template, nested topics and an image. The ZIP
-contains Python 3.14.11, Ruby 3.3.14, Asciidoctor 2.0.26 and Asciidoctor PDF
+contains Ruby 3.3.14, Asciidoctor 2.0.26 and Asciidoctor PDF
 2.3.28. The first build needs internet access.
 
 Use `--from-dist target/preview` with `--windows` to reuse a current Trunk
@@ -42,6 +42,7 @@ If you installed Playwright in `target/compatibility-tools`, set
 `PLAYWRIGHT_MODULE` to the full path of its `node_modules/playwright/index.mjs`.
 
 ```sh
+cargo build --manifest-path service/Cargo.toml --locked --example desktop_check -j 1
 python3 tests/compatibility/desktop-review-zip.py
 ```
 
@@ -52,8 +53,8 @@ It previews PDFs with the original template and a customized copy. Set
 `PDFTOTEXT` to the path of Poppler's `pdftotext` to check the revised wording
 in the PDF. Set `BROWSER_CHANNEL=msedge` to use Edge.
 
-On macOS and Linux this check runs in a browser with the host's Python and
-Ruby and the packaged Ruby libraries. For a native Windows check, run
+The test harness launches the same Rust library as Tauri. On macOS and
+Linux it uses the host's Ruby and the packaged Ruby libraries. For a native Windows check, run
 **Actions → Windows writer review → Run workflow** when the [workflow](../.github/workflows/windows-review.yml)
 is available in GitHub. It builds with a sample project, moves the extracted
 files, checks a topic, an SVG image and a PDF with the Windows runtimes, then
@@ -68,7 +69,7 @@ HTML, JavaScript and WebAssembly files to `target/preview`. A browser or
 the Tauri window loads those files. The project service handles access to
 the filesystem and the PDF publisher.
 
-Install stable Rust with rustup, Python 3.10 or later and
+Install stable Rust with rustup and
 [Trunk 0.21.14](https://github.com/trunk-rs/trunk/releases/tag/v0.21.14).
 Put `trunk` on `PATH`. On macOS and Linux, `nix develop` also provides
 the web build tools. If you already have the version of `wasm-bindgen`
@@ -80,12 +81,10 @@ cargo fetch --locked
 cargo install wasm-bindgen-cli --version 0.2.127 --locked --jobs 1
 ```
 
-On macOS or Linux, run the [quiet build helper](../tools/quiet-build.py).
-It builds offline with one worker at low priority and exits if another
-quiet build is running.
+On macOS or Linux, run the following command.
 
 ```sh
-python3 tools/quiet-build.py build
+CARGO_BUILD_JOBS=1 RAYON_NUM_THREADS=1 trunk build --locked --dist target/preview
 ```
 
 On Windows, use PowerShell.
@@ -103,8 +102,8 @@ build command and refresh the browser. Run one build at a time.
 ## Run Tauri on macOS
 
 This builds a native executable for local development. Install the Xcode
-Command Line Tools, Python 3.10 or later, and Ruby with RubyGems. Make sure
-`python3`, `ruby` and `gem` are on `PATH`. [Build the browser editor](#build-the-browser-editor)
+Command Line Tools and Ruby with RubyGems. Make sure
+`ruby` and `gem` are on `PATH`. [Build the browser editor](#build-the-browser-editor)
 first. You can build the Mac app independently of the Windows package.
 
 From the repository root in zsh or bash, install the PDF publisher once
@@ -114,16 +113,14 @@ in the development folder.
 gem install --no-document --install-dir "$PWD/target/tauri-dev/runtime/gems" asciidoctor:2.0.26 asciidoctor-pdf:2.3.28
 ```
 
-Build the Tauri host, copy the web files and project service next to it,
+Build the Tauri host, copy the web files next to it,
 and start the executable.
 
 ```sh
 cargo build --locked --jobs 1 --manifest-path src-tauri/Cargo.toml --target-dir src-tauri/target
 app="$PWD/target/tauri-dev"
 runtime="$app/runtime"
-mkdir -p "$runtime/tools" "$runtime/assets" "$runtime/web"
-cp tools/{pdf-preview.py,desktop_project.py,writer_templates.py} tools/*.rb "$runtime/tools/"
-cp assets/graphviz-*.tsv "$runtime/assets/"
+mkdir -p "$runtime/web"
 cp -R target/preview/. "$runtime/web/"
 cp src-tauri/target/debug/asciidoc-editor-review "$app/AsciiDoc Editor"
 "$app/AsciiDoc Editor"
@@ -134,34 +131,46 @@ folder you selected. Use **File → Open project…** to open another folder.
 Choose **Quit** to stop the app. To launch it again from the repository
 root, run `"target/tauri-dev/AsciiDoc Editor"`.
 
-Rebuild and copy the executable after native changes. Rebuild and copy
-the web files after editor changes. For changes to the service, copy the
-updated scripts and restart the app. The development executable uses
+Rebuild and copy the executable after changing Tauri, the Rust project
+service or its embedded Ruby helpers. Rebuild and copy the web files
+after editor changes. The development executable uses
 the adjacent `runtime` folder. These steps don't create a Finder bundle
 or a signed installer.
 
 ## Low-resource local checks
 
 After [building the web files](#build-the-browser-editor), run the tests
-and start a single-file server.
+and start the standalone server only for browser tests. Stop any running
+project service first. For normal use, [open a project](#opening-a-local-project)
+directly. The project service also serves the editor.
 
 ```sh
-python3 tools/quiet-build.py test
-python3 -B -m unittest discover -s tests -p 'test_*.py'
-python3 -m http.server 8080 --bind 127.0.0.1 --directory target/preview
+cargo test --locked -j 1 -- --test-threads=1
+cargo test --locked --manifest-path service/Cargo.toml -j 1 -- --test-threads=1
+cargo build --locked --manifest-path service/Cargo.toml --bins --examples -j 1
+trunk serve --address 127.0.0.1 --port 8081 --locked
 ```
 
-Open the [standalone editor](http://127.0.0.1:8080/). Use **Save .adoc**
-to keep a file. Press **Ctrl+C** in the terminal to stop the server.
-For automatic rebuilds during single-file development, you can instead
-run `trunk serve --address 127.0.0.1 --port 8080 --locked`. Stop the
-watcher before starting another build.
+Open the [standalone editor](http://127.0.0.1:8081/). Use **Open file** to
+import one document or **Open project** to grant access to a folder.
+The [browser adapter](../assets/browser-folder.js) supplies the same file
+operations as an embedding host. Project tabs share access in memory.
+No local publisher runs in this setup. Use **Save .adoc** to download a copy. Press **Ctrl+C** in the terminal to stop the server.
+Stop the watcher before starting another build.
+
+Run the packaging tests with
+`cargo test --locked --manifest-path tools/review/Cargo.toml -j 1 -- --test-threads=1`.
+
+The HTTP regression tests use Python 3.10 or later as a test runner.
+After building the service and its examples and installing the
+[PDF publisher](#install-the-pdf-publisher), run
+`python3 -B -m unittest discover -s tests -p 'test_*.py'` on macOS or Linux.
 
 To create the single-file browser version and test it offline, run these
 commands after the web build. The test needs [Playwright and Chrome](asciidoc-compatibility.md#browser-audit).
 
 ```sh
-python3 tools/build-review.py --from-dist target/preview
+cargo review --from-dist target/preview
 node tests/compatibility/offline-review-workflows.mjs
 ```
 
@@ -172,29 +181,33 @@ reopens the file in a fresh browser profile.
 ## Opening a local project
 
 After [building the web files](#build-the-browser-editor), run one server
-for the whole project. This example enables saves without requiring Ruby.
+for the whole project. `cargo project` builds and runs the
+[Rust service](../service/src/main.rs). Use `cargo project --help` to
+see all startup options. This example enables saves without requiring Ruby.
 Replace the folder and manual with your own paths.
 
 ```sh
-python3 tools/pdf-preview.py --dist target/preview --port 0 \
+cargo project --dist target/preview \
   --project-root "/path/to/project" --document "docs/manual.adoc" \
-  --edit-project-files --no-pdf
+  --no-pdf
 ```
 
-Open the first URL printed in the terminal. The project name replaces
-the logo in the upper left. Click it to browse the folder. Each file opens
-in a new tab. Use **Show included content** to expand topic references.
+Open the URL printed in the terminal. The project name appears
+in the upper left. Click it to browse the folder. Each file opens
+in a tab inside the editor. Use **Show included content** to expand topic references.
 
-- `--edit-project-files` enables **Save to project** and **Save included
-  edits** for existing files. Both Tauri apps pass this option automatically.
-  Omit it to try edits in browser drafts without updating the AsciiDoc
-  files. **Save .adoc** downloads an individual file in either mode.
+- **Save to project** and **Save included edits** update existing project
+  files by default in the browser and in Tauri. The service still accepts
+  `--edit-project-files` for existing launch scripts.
+- Use `--read-only` to keep edits in browser drafts. To recover an earlier
+  draft, run the service with that flag and open the same document at the
+  original address. Choose **Save .adoc** to download a copy. Opening a
+  writable project loads the file on disk and leaves old drafts untouched.
 - `--no-pdf` skips the publisher. You can save project changes with or
   without PDF preview.
-- `--port 0` asks the operating system for a free port. Omit the option for
-  8081 or use a fixed port such as `--port 8090` to return to the same
-  address. If the port is busy, pick a different one. Tauri chooses a
-  free port for each project automatically.
+- The browser uses port 8081 by default. Change `--port` if another
+  program needs it. Tauri and isolated tests use `--port 0` to allocate
+  a private port automatically.
 - Save your work and press **Ctrl+C** in the terminal to stop the browser
   service. Restart with different paths to change projects. Browser drafts
   are separate for each hostname and port, including `localhost` and
@@ -220,6 +233,10 @@ For browser development on Windows with Ruby and RubyGems on `PATH`,
 run `gem install --no-document asciidoctor:2.0.26 asciidoctor-pdf:2.3.28`
 and check `asciidoctor-pdf --version` in PowerShell.
 
+The browser service looks for `asciidoctor-pdf` on your `PATH`. If it
+cannot find it there, it looks in `target/pdf-gems/bin`. Pass
+`--asciidoctor-pdf` to select a specific installation.
+
 ## Previewing a publishing theme locally
 
 Use a trusted project and the same Asciidoctor PDF installation, fonts and
@@ -228,13 +245,12 @@ extensions as your publishing process. The default Asciidoctor setting
 accepts `--safe-mode` if you need a different setting.
 
 This example opens an editable project with templates and PDF preview.
-Use `--port 0` if 8081 is busy.
+Stop the standalone test server first if it is running.
 
 ```sh
-python3 tools/pdf-preview.py --dist target/preview --port 8081 \
+cargo project --dist target/preview \
   --project-root CustomerDocumentation \
   --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc \
-  --edit-project-files \
   --working-directory CustomerDocumentation/Documents \
   --template-directory CustomerDocumentation/_themes \
   --writer-templates CustomerDocumentation/.editor-templates
@@ -248,13 +264,14 @@ PDF**. The Swedish writing guide explains how to
 
 ### Configure the publisher
 
-For `pdf-preview.py`, `--document` is relative to the project root.
+For `cargo project`, `--document` is relative to the project root.
 `--working-directory` and `--template-directory` are relative to the folder
 where you run the command, or you can use absolute paths. For
-`build-review.py`, template folders are relative to the project root.
+`cargo review --windows`, template folders are relative to the project root.
 
 | Option | When to use it |
 | --- | --- |
+| `--discover` | Use the manual’s folder for publishing. Look for themes in the project's `_themes` and `themes` folders and the manual's `themes` folder. Save template copies in `.editor-templates` at the project root. |
 | `--working-directory` | Set the folder you publish from so relative paths resolve correctly. The service defaults to the project root. The desktop app uses the manual's folder. |
 | `--asciidoctor-pdf` | Give the full path to a particular converter executable. |
 | `--template-directory` | List YAML themes in the template picker. Repeat for more folders. |
@@ -285,16 +302,15 @@ terminal, run these [Playwright checks](asciidoc-compatibility.md#browser-audit)
 with Source hidden.
 
 ```sh
-node tests/compatibility/workspace-workflows.mjs --url=http://127.0.0.1:8080/
-node tests/compatibility/preferences-workflows.mjs --url=http://127.0.0.1:8080/
-node tests/compatibility/local-project-workflows.mjs --url=http://127.0.0.1:8080/
-node tests/compatibility/hosted-project-workflows.mjs --url=http://127.0.0.1:8080/
+node tests/compatibility/workspace-workflows.mjs --url=http://127.0.0.1:8081/
+node tests/compatibility/preferences-workflows.mjs --url=http://127.0.0.1:8081/
+node tests/compatibility/browser-folder-workflows.mjs --url=http://127.0.0.1:8081/
+node tests/compatibility/local-project-workflows.mjs --url=http://127.0.0.1:8081/
+node tests/compatibility/hosted-project-workflows.mjs --url=http://127.0.0.1:8081/
 ```
 
 The first check covers four window sizes, navigation, keyboard controls,
-Undo, property panels and embedded toolbars. Add
-`--project-url='http://127.0.0.1:8081/'` to the first two commands to check a
-multi-file manual with a heading below the visible area. The second check
+Undo, property panels and embedded toolbars. The second check
 switches languages and appearance, reloads the editor and compares the
 downloaded documents before and after the switch. The remaining checks
 cover temporary local projects and projects supplied by a host page.

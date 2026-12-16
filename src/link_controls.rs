@@ -39,6 +39,9 @@ const DESCRIPTION_TERM: &str = "data-edit-description-term";
 const DESCRIPTION_LAYOUT: &str = "data-edit-description-layout";
 const DESCRIPTION_ENTRY_BODY: &str =
     "[data-edit-description-entry][data-edit-description-definition]";
+const TOOLS_ID: &str = "ade-preview-tools";
+const OPEN_ID: &str = "ade-open-include";
+const REMOVE_ID: &str = "ade-remove-include";
 const OVERLAY_ID: &str = "ade-preview-action";
 const RESIZE_ID: &str = "ade-preview-resize";
 const RESIZE_OUTLINE_ID: &str = "ade-preview-resize-outline";
@@ -47,9 +50,13 @@ const BUTTON_GAP: f64 = 4.0;
 const RESIZE_SIZE: f64 = 18.0;
 
 pub const STYLE: &str = r#"
-#ade-preview-action {
+#ade-preview-tools {
     position: fixed;
     z-index: 20;
+    display: flex;
+    gap: 2px;
+}
+#ade-preview-tools button {
     display: grid;
     place-items: center;
     box-sizing: border-box;
@@ -60,11 +67,17 @@ pub const STYLE: &str = r#"
     border-radius: 4px;
     background: var(--ade-preview-bg, #fff);
     color: var(--ade-preview-link, #2156a5);
-    font: 16px/1 system-ui;
     cursor: pointer;
 }
-#ade-preview-action[hidden] { display: none; }
-#ade-preview-action:focus-visible { outline: 2px solid currentColor; }
+#ade-preview-tools .editor-icon, #ade-preview-resize .editor-icon {
+    width: 17px;
+    height: 17px;
+    pointer-events: none;
+}
+#ade-preview-tools[hidden], #ade-preview-tools button[hidden] { display: none; }
+#ade-preview-tools button:hover { background: #e8f1fa; }
+#ade-preview-tools #ade-remove-include { color: #b3261e; }
+#ade-preview-tools button:focus-visible { outline: 2px solid currentColor; }
 #ade-preview-resize {
     position: fixed;
     z-index: 22;
@@ -76,9 +89,12 @@ pub const STYLE: &str = r#"
     border-radius: 3px;
     background: var(--ade-preview-bg, #fff);
     color: var(--ade-preview-link, #2156a5);
-    font: 14px/1 system-ui;
+    display: grid;
+    place-items: center;
     cursor: nwse-resize;
 }
+#ade-preview-resize[hidden] { display: none; }
+#ade-preview-resize .editor-icon { width: 14px; height: 14px; }
 #ade-preview-resize:focus-visible { outline: 2px solid currentColor; }
 #ade-preview-resize-outline {
     position: fixed;
@@ -140,7 +156,7 @@ pub fn has_focus(element: &Element) -> bool {
         || element.matches(TABLE_SELECTOR).unwrap_or(false)
         || element.matches(DOCUMENT_DETAILS_SELECTOR).unwrap_or(false)
         || element.matches(CONTENTS_SELECTOR).unwrap_or(false)
-        || matches!(element.id().as_str(), OVERLAY_ID | RESIZE_ID)
+        || matches!(element.id().as_str(), TOOLS_ID | OPEN_ID | REMOVE_ID | OVERLAY_ID | RESIZE_ID)
 }
 
 pub fn selected(document: &Document) -> Option<usize> {
@@ -176,6 +192,8 @@ fn marked_link(element: &Element) -> Option<Element> {
 pub(crate) enum LocalAction {
     EditLink(usize),
     EditInclude(usize),
+    OpenInclude(usize),
+    RemoveInclude(usize),
     EditDisclosure(usize),
     EditBibliographyEntry(Element),
     EditImage(usize),
@@ -300,34 +318,36 @@ impl LocalAction {
 
     fn set_button(&self, button: &HtmlElement) {
         let (label, shortcut, icon) = match self {
-            Self::EditLink(_) => ("Edit link", "Alt+Enter", "✎"),
-            Self::EditInclude(_) => ("Edit include", "Alt+Enter", "✎"),
-            Self::EditDisclosure(_) => ("Edit collapsible block", "Alt+Enter", "✎"),
-            Self::EditBibliographyEntry(_) => ("Edit bibliography entry", "Alt+Enter", "✎"),
-            Self::EditImage(_) => ("Edit image", "Alt+Enter", "✎"),
-            Self::ResizeImage { .. } => ("Resize image", "Enter", "↘"),
-            Self::EditMedia(_) => ("Edit media", "Alt+Enter", "✎"),
-            Self::EditDiagram(_, kind) => (kind.form_name(true), "Alt+Enter", "✎"),
-            Self::EditEquation(_) => ("Edit equation", "Alt+Enter", "✎"),
-            Self::EditTable(_) => ("Edit table", "Alt+Enter", "✎"),
-            Self::EditDocumentDetails => ("Edit document details", "Alt+Enter", "✎"),
-            Self::RemoveContents => ("Remove table of contents", "Alt+Shift+Enter", "🗑︎"),
-            Self::EditInline(_) => ("Edit inline element", "Alt+Enter", "✎"),
+            Self::EditLink(_) => ("Edit link", "Alt+Enter", "pencil"),
+            Self::OpenInclude(_) => ("Open included file", "Enter", "open"),
+            Self::RemoveInclude(_) => ("Remove reference", "Alt+Shift+Enter", "trash"),
+            Self::EditInclude(_) => ("Edit include", "Alt+Enter", "pencil"),
+            Self::EditDisclosure(_) => ("Edit collapsible block", "Alt+Enter", "pencil"),
+            Self::EditBibliographyEntry(_) => ("Edit bibliography entry", "Alt+Enter", "pencil"),
+            Self::EditImage(_) => ("Edit image", "Alt+Enter", "pencil"),
+            Self::ResizeImage { .. } => ("Resize image", "Enter", "resize"),
+            Self::EditMedia(_) => ("Edit media", "Alt+Enter", "pencil"),
+            Self::EditDiagram(_, kind) => (kind.form_name(true), "Alt+Enter", "pencil"),
+            Self::EditEquation(_) => ("Edit equation", "Alt+Enter", "pencil"),
+            Self::EditTable(_) => ("Edit table", "Alt+Enter", "pencil"),
+            Self::EditDocumentDetails => ("Edit document details", "Alt+Enter", "pencil"),
+            Self::RemoveContents => ("Remove table of contents", "Alt+Shift+Enter", "trash"),
+            Self::EditInline(_) => ("Edit inline element", "Alt+Enter", "pencil"),
             Self::DeleteSection(_) | Self::DeleteIncludedSection(_) => {
-                ("Delete section", "Alt+Shift+Enter", "🗑︎")
+                ("Delete section", "Alt+Shift+Enter", "trash")
             }
-            Self::DeleteBlock(_) => ("Delete block", "Alt+Shift+Enter", "🗑︎"),
-            Self::DeleteIncludedParagraph(_) => ("Delete paragraph", "Alt+Shift+Enter", "🗑︎"),
-            Self::DeleteListItem(_) => ("Delete list item", "Alt+Shift+Enter", "🗑︎"),
-            Self::DeleteDescriptionEntry(_) => ("Delete description entry", "Alt+Shift+Enter", "🗑︎"),
-            Self::EditDescriptionTerm(_) => ("Edit description term", "Alt+Enter", "✎"),
-            Self::EditPlainPassthrough(_) => ("Edit plain passthrough", "Alt+Enter", "✎"),
-            Self::EditDescriptionLayout(_) => ("Edit description list layout", "Alt+Enter", "✎"),
+            Self::DeleteBlock(_) => ("Delete block", "Alt+Shift+Enter", "trash"),
+            Self::DeleteIncludedParagraph(_) => ("Delete paragraph", "Alt+Shift+Enter", "trash"),
+            Self::DeleteListItem(_) => ("Delete list item", "Alt+Shift+Enter", "trash"),
+            Self::DeleteDescriptionEntry(_) => ("Delete description entry", "Alt+Shift+Enter", "trash"),
+            Self::EditDescriptionTerm(_) => ("Edit description term", "Alt+Enter", "pencil"),
+            Self::EditPlainPassthrough(_) => ("Edit plain passthrough", "Alt+Enter", "pencil"),
+            Self::EditDescriptionLayout(_) => ("Edit description list layout", "Alt+Enter", "pencil"),
         };
         let label = crate::i18n::action(label);
         let _ = button.set_attribute("aria-label", label);
         let _ = button.set_attribute("title", &format!("{label} ({shortcut})"));
-        button.set_text_content(Some(icon));
+        crate::editor_icon::set_icon(button, icon);
     }
 }
 
@@ -378,7 +398,8 @@ fn action_target(element: &Element) -> Option<Element> {
 pub(crate) fn mark_include_links(
     content: &Element,
     rich: bool,
-    resolve: impl Fn(usize) -> Option<String>,
+    targets: &std::collections::HashMap<usize, String>,
+    resolve: impl Fn(&str) -> Option<String>,
 ) {
     let Ok(containers) = content.query_selector_all("div[data-edit-includes]") else {
         return;
@@ -417,7 +438,8 @@ pub(crate) fn mark_include_links(
             }
             // Only synthetic includes get a route. Ordinary authored links
             // with role=include have no line marker, even in the same block.
-            if let Some(url) = resolve(number) {
+            let target = targets.get(&number).map(String::as_str).unwrap_or_default();
+            if let Some(url) = (!target.is_empty()).then(|| resolve(target)).flatten() {
                 // Copy Link and the browser's Open Link command use href
                 // directly. This anchor is a generated placeholder, so the
                 // directive and its attribute spelling stay in the source.
@@ -426,7 +448,7 @@ pub(crate) fn mark_include_links(
                 let _ = link.set_attribute("rel", "noopener");
                 let _ = link.set_attribute(PROJECT_REFERENCE, &url);
             } else {
-                let _ = link.set_attribute("data-include-unavailable", "");
+                let _ = link.set_attribute("data-include-unavailable", target);
             }
         }
     }
@@ -539,25 +561,34 @@ fn event_element(event: &Event) -> Option<Element> {
 
 /// Clears the local action before the preview replaces its rendered content.
 pub fn hide(document: &Document) {
-    for id in [OVERLAY_ID, RESIZE_ID, RESIZE_OUTLINE_ID] {
+    for id in [TOOLS_ID, RESIZE_ID, RESIZE_OUTLINE_ID] {
         if let Some(element) = document.get_element_by_id(id) {
             let _ = element.set_attribute("hidden", "");
         }
     }
 }
 
-/// Adds a single action outside the rendered content, owned by this iframe.
+/// Adds contextual tools outside the rendered content, owned by this iframe.
 pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
     if document.get_element_by_id(OVERLAY_ID).is_some() {
         return;
     }
-    let (Some(body), Ok(button)) = (document.body(), document.create_element("button")) else {
+    let (Some(body), Ok(tools)) = (document.body(), document.create_element("div")) else {
         return;
     };
-    button.set_id(OVERLAY_ID);
-    let _ = button.set_attribute("type", "button");
-    let _ = button.set_attribute("hidden", "");
-    if body.append_child(&button).is_err() {
+    tools.set_id(TOOLS_ID);
+    let _ = tools.set_attribute("hidden", "");
+    let make = |id| {
+        let button = document.create_element("button").ok()?;
+        button.set_id(id);
+        button.set_attribute("type", "button").ok()?;
+        tools.append_child(&button).ok()?;
+        Some(button.unchecked_into::<HtmlElement>())
+    };
+    let (Some(open), Some(edit), Some(remove)) = (make(OPEN_ID), make(OVERLAY_ID), make(REMOVE_ID)) else {
+        return;
+    };
+    if body.append_child(&tools).is_err() {
         return;
     }
     let (Ok(grip), Ok(outline)) = (
@@ -567,7 +598,7 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
         return;
     };
     grip.set_id(RESIZE_ID);
-    grip.set_text_content(Some("↘"));
+    crate::editor_icon::set_icon(&grip, "resize");
     let _ = grip.set_attribute("type", "button");
     let _ = grip.set_attribute("aria-label", crate::i18n::action("Resize image"));
     let _ = grip.set_attribute("title", crate::i18n::action("Drag to resize. Press Enter for image dimensions."));
@@ -581,7 +612,8 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
     }
 
     let overlay = Rc::new(Overlay {
-        button: button.unchecked_into(),
+        button: tools.unchecked_into(),
+        open, edit, remove,
         grip: grip.unchecked_into(),
         outline: outline.unchecked_into(),
         drag: RefCell::new(None),
@@ -622,7 +654,7 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
             let Some(target) = event_element(&event) else {
                 return;
             };
-            if matches!(target.id().as_str(), OVERLAY_ID | RESIZE_ID)
+            if matches!(target.id().as_str(), TOOLS_ID | OPEN_ID | REMOVE_ID | OVERLAY_ID | RESIZE_ID)
                 || overlay.drag.borrow().is_some()
             {
                 overlay.cancel_hide();
@@ -685,15 +717,16 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
             }
             return;
         }
-        if on_click.button.hidden()
-            || !event_element(event.as_ref()).is_some_and(|target| target.id() == OVERLAY_ID)
-        {
+        let Some(clicked) = event_element(event.as_ref()) else { return };
+        if on_click.button.hidden() || !matches!(clicked.id().as_str(), OPEN_ID | OVERLAY_ID | REMOVE_ID) {
             return;
         }
-        let action = on_click
-            .current_target()
-            .as_ref()
-            .and_then(LocalAction::for_target);
+        let action = on_click.current_target().as_ref().and_then(LocalAction::for_target)
+            .map(|action| match (clicked.id().as_str(), action) {
+                (OPEN_ID, LocalAction::EditInclude(line)) => LocalAction::OpenInclude(line),
+                (REMOVE_ID, LocalAction::EditInclude(line)) => LocalAction::RemoveInclude(line),
+                (_, other) => other,
+            });
         on_click.dismiss();
         if let Some(action) = action {
             run_on_click(action);
@@ -706,7 +739,7 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
             event.prevent_default();
             if keyboard_document
                 .active_element()
-                .is_some_and(|active| matches!(active.id().as_str(), OVERLAY_ID | RESIZE_ID))
+                .is_some_and(|active| matches!(active.id().as_str(), TOOLS_ID | OPEN_ID | REMOVE_ID | OVERLAY_ID | RESIZE_ID))
                 && let Some(target) = overlay.current_target()
             {
                 let _ = target.unchecked_ref::<HtmlElement>().focus();
@@ -760,7 +793,7 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
                         .as_ref()
                         .and_then(LocalAction::for_target)
                 })
-            && event.shift_key()
+            && (matches!(action, LocalAction::EditInclude(_)) || event.shift_key()
                 == matches!(
                     action,
                     LocalAction::DeleteSection(_)
@@ -770,14 +803,17 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
                         | LocalAction::DeleteIncludedParagraph(_)
                         | LocalAction::DeleteListItem(_)
                         | LocalAction::DeleteDescriptionEntry(_)
-                )
+                ))
         {
             event.prevent_default();
             // The canvas also handles Enter. This shortcut opens a panel
             // from the image block without inserting a paragraph below it.
             event.stop_immediate_propagation();
             overlay.dismiss();
-            run(action);
+            run(match action {
+                LocalAction::EditInclude(line) if event.shift_key() => LocalAction::RemoveInclude(line),
+                action => action,
+            });
         }
     });
 }
@@ -806,6 +842,9 @@ pub(crate) fn mark_contents(content: &Element, id: &str) {
 
 struct Overlay {
     button: HtmlElement,
+    open: HtmlElement,
+    edit: HtmlElement,
+    remove: HtmlElement,
     grip: HtmlElement,
     outline: HtmlElement,
     drag: RefCell<Option<ImageDrag>>,
@@ -852,7 +891,14 @@ impl Overlay {
     fn show(&self, target: Element, action: LocalAction) {
         self.cancel_hide();
         self.target.replace(Some(target));
-        action.set_button(&self.button);
+        let include = matches!(action, LocalAction::EditInclude(_));
+        self.open.set_hidden(!include);
+        self.remove.set_hidden(!include);
+        if let LocalAction::EditInclude(line) = action {
+            LocalAction::OpenInclude(line).set_button(&self.open);
+            LocalAction::RemoveInclude(line).set_button(&self.remove);
+        }
+        action.set_button(&self.edit);
         self.button.set_hidden(false);
         self.reposition();
     }
@@ -937,7 +983,7 @@ impl Overlay {
         let timer = set_timeout_with_handle(
             move || {
                 overlay.hide_timer.take();
-                let active = |element: &Element| element.matches(":hover, :focus").unwrap_or(false);
+                let active = |element: &Element| element.matches(":hover, :focus-within").unwrap_or(false);
                 if !active(&overlay.button)
                     && !active(&overlay.grip)
                     && !overlay.current_target().as_ref().is_some_and(active)
@@ -1109,14 +1155,15 @@ fn overlay_position(target: &Element) -> Option<(f64, f64)> {
         return None;
     }
 
-    let x = if rect.right() + BUTTON_GAP + BUTTON_SIZE <= width {
+    let size = if target.has_attribute(EDIT_INCLUDE) { BUTTON_SIZE * 3.0 + 4.0 } else { BUTTON_SIZE };
+    let x = if rect.right() + BUTTON_GAP + size <= width {
         rect.right() + BUTTON_GAP
     } else {
-        rect.left() - BUTTON_GAP - BUTTON_SIZE
+        rect.left() - BUTTON_GAP - size
     };
     let y = rect.top() + (rect.height() - BUTTON_SIZE) / 2.0;
     Some((
-        x.clamp(0.0, (width - BUTTON_SIZE).max(0.0)),
+        x.clamp(0.0, (width - size).max(0.0)),
         y.clamp(0.0, (height - BUTTON_SIZE).max(0.0)),
     ))
 }

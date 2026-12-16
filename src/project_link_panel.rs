@@ -7,7 +7,7 @@ use web_sys::HtmlTemplateElement;
 
 use crate::{
     include_panel::ProjectContext,
-    include_panel::ProjectFileChooser,
+    project_chooser::ProjectFileChooser,
     reference_targets::{Destination, Kind},
     render, wysiwyg,
 };
@@ -279,7 +279,7 @@ pub(crate) fn ProjectLinkFields(
                         }
                     })}
                     {move || destination_url().map(|url| view! {
-                        <a class="button" href=url target="_blank" rel="noopener">{tr("Open linked document")}</a>
+                        <a class="button" data-open-document="" href=url target="_blank" rel="noopener">{tr("Open linked document")}</a>
                     })}
                 })
             })}

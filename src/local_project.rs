@@ -81,13 +81,30 @@ pub fn startup_error(reason: &str) -> String {
 /// A static page never probes for a backend. The local host includes the
 /// marker on its index page. Old servers only support the explicit query.
 pub async fn mount_page(target: &MountTarget) -> Result<Editor, JsValue> {
+    let href = web_sys::window()
+        .ok_or("Missing browser window")?
+        .location()
+        .href()?;
+    mount_workspace_tab(target, href, None, None, false).await
+}
+
+/// Each desktop tab owns a normal editor mount in the same WASM runtime.
+/// The route is supplied by the workspace, never by rewriting the window URL.
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = mountWorkspaceTab)]
+pub async fn mount_workspace_tab(
+    target: &MountTarget,
+    href: String,
+    filename: Option<String>,
+    source: Option<String>,
+    new_document: bool,
+) -> Result<Editor, JsValue> {
     let window = web_sys::window().ok_or("Could not find the browser window.")?;
     let page = window.document().ok_or("Could not find the editor page.")?;
     let marked = page
         .query_selector(r#"meta[name="asciidoc-project"][content="/api/project"]"#)?
         .is_some();
-    let location = window.location();
-    let query = location.search()?;
+    let location = web_sys::Url::new(&href)?;
+    let query = location.search();
     let params = query.trim_start_matches('?').split('&');
     let legacy = params
         .clone()
@@ -105,7 +122,18 @@ pub async fn mount_page(target: &MountTarget) -> Result<Editor, JsValue> {
         set("value", &include_str!("../assets/review.adoc").into())?;
         return crate::mount_desktop(target, options.unchecked_into()).await;
     }
+    if let (Some(name), Some(text)) = (filename, source) {
+        set("initialFilename", &name.into())?;
+        set("value", &text.into())?;
+        set("newDocument", &new_document.into())?;
+        if !marked && !legacy {
+            return crate::mount_desktop(target, options.unchecked_into()).await;
+        }
+    }
     if !marked && !legacy {
+        if let Some(folder) = crate::browser_folder::options(&href).await? {
+            return crate::mount_desktop(target, folder.unchecked_into()).await;
+        }
         set("autosave", &"asciidoc-editor.source".into())?;
         return crate::mount_desktop(target, options.unchecked_into()).await;
     }
@@ -126,12 +154,13 @@ pub async fn mount_page(target: &MountTarget) -> Result<Editor, JsValue> {
         body.set_attribute("data-ade-native-menu", "")?;
     }
     let anchor = location
-        .hash()?
+        .hash()
         .strip_prefix('#')
         .filter(|hash| !hash.is_empty())
         .and_then(|hash| js_sys::decode_uri_component(hash).ok()?.as_string());
     let project = session(&data, endpoint, anchor)?;
-    if project.revision.is_none() {
+    let loose = crate::raw_string(&options, "initialFilename").is_some();
+    if !loose && project.revision.is_none() {
         // Keep existing browser drafts when upgrading the local server.
         let key = format!("asciidoc-editor.pdf-preview.{}", required(&data, "id")?);
         if let Some(id) = property(&data, "draftId") {
@@ -141,7 +170,9 @@ pub async fn mount_page(target: &MountTarget) -> Result<Editor, JsValue> {
             set("autosave", &key.into())?;
         }
     }
-    set("value", &required(&data, "source")?.into())?;
+    if !loose {
+        set("value", &required(&data, "source")?.into())?;
+    }
     if let Some(base) = property(&data, "baseUrl") {
         set("baseUrl", &base.into())?;
     }

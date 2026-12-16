@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import {writeProfileResults} from "./profile-report.mjs";
 import { chooseCommand, openCommandMenu, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
@@ -884,8 +885,8 @@ with pdfplumber.open(io.BytesIO(sys.stdin.buffer.read())) as pdf:
 }
 
 function start(extension) {
-    const server = spawn(process.env.PYTHON ?? "python3", [
-        "tools/pdf-preview.py", "--project-root", root, "--document", document,
+    const server = spawn(projectService, [
+        "--project-root", root, "--document", document,
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", ...extension,
     ], { stdio: ["ignore", "pipe", "pipe"] });
@@ -895,7 +896,7 @@ function start(extension) {
         let errors = "";
         server.stdout.on("data", (chunk) => {
             output += chunk;
-            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/)?.[0];
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
             if (url) resolve(new URL(url));
         });
         server.stderr.on("data", (chunk) => { errors += chunk; });

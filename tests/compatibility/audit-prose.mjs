@@ -13,7 +13,7 @@ const exercise = all || args.includes("--exercise");
 const paths = args.filter(arg => !["--strict", "--exercise", "--exercise-all", "--check-includes"].includes(arg));
 if (paths.length !== 1 || paths[0].startsWith("--")) {
     console.error("Usage: node tests/compatibility/audit-prose.mjs [--strict] [--check-includes] [--exercise | --exercise-all] <directory-or-file>");
-    console.error("Set AUDIT_ORIGIN to a local editor URL (default http://127.0.0.1:8080/).");
+    console.error("Set AUDIT_ORIGIN to a local editor URL (default http://127.0.0.1:8081/).");
     process.exit(args.includes("--help") ? 0 : 2);
 }
 
@@ -33,7 +33,7 @@ if (!isFile) {
 }
 if (!files.length) throw new Error("No .adoc, .asciidoc or .asc files found");
 
-const url = new URL(process.env.AUDIT_ORIGIN ?? "http://127.0.0.1:8080/");
+const url = new URL(process.env.AUDIT_ORIGIN ?? "http://127.0.0.1:8081/");
 if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
     || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search) {
     throw new Error("Use a local standalone editor URL without a query string");

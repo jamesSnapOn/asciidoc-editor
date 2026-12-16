@@ -1965,7 +1965,7 @@ pub fn InlinePropertiesPanel(
                             {tr("Choose project image…")}
                         </button>
                         <Show when=move || browsing_images.get()>
-                            <crate::include_panel::ProjectFileChooser owner=owner.clone()
+                            <crate::project_chooser::ProjectFileChooser owner=owner.clone()
                                 kind=crate::project::ProjectFileKind::Image
                                 choose=Callback::new(move |file| {
                                     close_image_chooser(());

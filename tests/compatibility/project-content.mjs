@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { extractPdfText } from "./pdf-text.mjs";
@@ -96,10 +97,8 @@ try {
   await writeFile(join(project, nestedTopic), nested);
   await writeFile(join(project, appendixTopic), appendix);
 
-  server = spawn(
-    process.env.PYTHON ?? "python3",
+  server = spawn(projectService,
     [
-      "tools/pdf-preview.py",
       "--project-root",
       project,
       "--document",
@@ -153,8 +152,12 @@ try {
     name: "Open included file",
     exact: true,
   });
-  const child = await openInTab(context, openTopic);
-  const staleChild = await openInTab(context, openTopic);
+  // Simulate a competing writer in an independent window. Ordinary navigation
+  // reuses an existing file in this workspace, so it cannot make a stale copy.
+  const staleChild = await context.newPage();
+  await staleChild.goto(new URL(await openTopic.getAttribute("href"), parent.url()).href);
+  await openTopic.click();
+  const child = parent;
   for (const page of [child, staleChild]) {
     await canvas(page)
       .getByRole("heading", { name: "Night shift", exact: true })
@@ -168,13 +171,13 @@ try {
   assert.equal(await readFile(join(project, topic), "utf8"), updated);
   assert.equal(await readFile(join(project, document), "utf8"), manual);
 
-  await child.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
+  await child.getByRole("button", {name: "Undo (ctrl+Z)", exact: true }).click();
   await canvas(child)
     .getByText("Follow the checklist.", { exact: true })
     .waitFor();
   await saveProject(child, 200);
   assert.equal(await readFile(join(project, topic), "utf8"), original);
-  await child.getByTitle("Redo (ctrl+shift+Z)", { exact: true }).click();
+  await child.getByRole("button", {name: "Redo (ctrl+shift+Z)", exact: true }).click();
   await saveProject(child, 200);
   assert.equal(await readFile(join(project, topic), "utf8"), updated);
 
@@ -195,7 +198,8 @@ try {
       new URL(response.url()).pathname === "/api/project" &&
       response.request().method() === "GET",
   );
-  await child.reload();
+  await child.locator(".document-tabs [aria-selected=true] + .close-tab").click();
+  await openTopic.click();
   const openedFile = await reloaded;
   assert.equal(
     openedFile.status(),
@@ -207,7 +211,7 @@ try {
     .getByText("Follow the checklist. Confirm the lock.", { exact: true })
     .waitFor();
   await sourceHidden(child);
-  await child.close();
+  await child.locator(".document-tabs [aria-selected=true] + .close-tab").click();
   await staleChild.close();
   await parent.bringToFront();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -849,7 +853,7 @@ print(json.dumps({'links': [name for name in links if isinstance(name, str) and 
       process.execPath,
       [
         "tests/compatibility/run.mjs",
-        url.href + "&math-canvas",
+        new URL("?math-canvas", url).href,
         "--strict",
         "--case=author-inline-equation-and-edit-neighboring-prose",
         "--case=build-and-revise-equations-without-typing-notation",
@@ -883,7 +887,7 @@ async function convertHeadingBesideInclude(page, projectRoot) {
     "== Safety checks\r\n",
   );
   const unchangedInclude = await readFile(join(projectRoot, appendixTopic));
-  const file = page.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]');
+  const file = page.locator('.asciidoc-editor:not([hidden]) input[accept=".adoc,.asciidoc,.asc,.txt"]');
   await file.setInputFiles({
     name: "legacy-with-includes.adoc",
     mimeType: "text/plain",
@@ -941,7 +945,7 @@ async function convertHeadingBesideInclude(page, projectRoot) {
     extractPdfText(await publish()),
     extractPdfText(originalPdf),
   );
-  await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
+  await page.getByRole("button", { name: "Undo (ctrl+Z)", exact: true }).click();
   assert.equal(await saveDraft(), source);
   await file.setInputFiles({
     name: "converted-heading-with-includes.adoc",
@@ -1454,7 +1458,7 @@ function serverUrl(process) {
     let errors = "";
     process.stdout.on("data", (chunk) => {
       output += chunk;
-      const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/)?.[0];
+      const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
       if (url) resolve(new URL(url));
     });
     process.stderr.on("data", (chunk) => {
@@ -1468,7 +1472,7 @@ function serverUrl(process) {
 }
 
 function canvas(page) {
-  return page.frameLocator(".preview iframe");
+  return page.frameLocator(".asciidoc-editor:not([hidden]) .preview iframe");
 }
 
 async function keepsFocusWhileOpeningAnotherDraft(context, url) {
@@ -1536,7 +1540,7 @@ async function keepsFocusWhileOpeningAnotherDraft(context, url) {
 
 async function sourceHidden(page) {
   assert.equal(
-    await page.locator("textarea.source").isVisible(),
+    await page.locator("textarea.source:visible").count() > 0,
     false,
     "Source should stay hidden",
   );
@@ -1551,15 +1555,6 @@ async function append(page, before, suffix) {
   await canvas(page)
     .getByText(before + suffix, { exact: true })
     .waitFor();
-}
-
-async function openInTab(context, link) {
-  await link.waitFor({ timeout: 7500 });
-  const [opened] = await Promise.all([
-    context.waitForEvent("page"),
-    link.click(),
-  ]);
-  return opened;
 }
 
 async function saveProject(page, code) {

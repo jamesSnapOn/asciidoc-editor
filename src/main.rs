@@ -8,7 +8,9 @@ fn main() {
     if !web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.body())
-        .is_some_and(|body| body.has_attribute("data-asciidoc-desktop"))
+        .is_some_and(|body| {
+            body.has_attribute("data-asciidoc-desktop") && !body.has_attribute("data-ade-workspace")
+        })
     {
         return;
     }

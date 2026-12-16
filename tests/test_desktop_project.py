@@ -1,23 +1,19 @@
-"""Exercise the desktop startup pipe and loopback service with an isolated project."""
+"""Exercise the desktop Rust adapter and loopback service with an isolated project."""
 
 import http.client
 import json
 import os
 from pathlib import Path
 from queue import Queue
-import shutil
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
-from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
-with patch.object(sys, "path", [str(ROOT), *sys.path]):
-    from tools import desktop_project
+CHECK = ROOT / "service/target/debug/examples" / ("desktop_check.exe" if os.name == "nt" else "desktop_check")
 
 
 class DesktopProjectTests(unittest.TestCase):
@@ -30,12 +26,8 @@ class DesktopProjectTests(unittest.TestCase):
         self.manual = "Documents/Å guide.asc"
         self.topic = "topics/First steps.adoc"
         self.image = b"\x89PNG\r\n\x1a\n"
-        for folder in ("tools", "web", "assets", "ruby/bin", "gems/bin"):
+        for folder in ("web", "ruby/bin", "gems/bin"):
             (self.runtime / folder).mkdir(parents=True)
-        for name in ("desktop_project.py", "pdf-preview.py", "writer_templates.py"):
-            shutil.copyfile(ROOT / "tools" / name, self.runtime / "tools" / name)
-        for file in (ROOT / "assets").glob("graphviz-*.tsv"):
-            shutil.copyfile(file, self.runtime / "assets" / file.name)
         (self.runtime / "web/index.html").write_bytes(b"<head></head><main>Editor</main>")
         # Startup with no themes needs a discoverable publisher, but never runs it.
         ruby = self.runtime / "ruby/bin" / ("ruby.exe" if os.name == "nt" else "ruby")
@@ -50,7 +42,7 @@ class DesktopProjectTests(unittest.TestCase):
 
     def launch(self, *args):
         child = subprocess.Popen(
-            [sys.executable, "-B", "-X", "utf8", "tools/pdf-preview.py", *args],
+            [CHECK, *args],
             cwd=self.runtime, env=self.environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
@@ -99,7 +91,7 @@ class DesktopProjectTests(unittest.TestCase):
                 "Content-Type": "application/json"}
 
     def test_one_time_launch_and_authorized_project_requests(self):
-        self.launch("--portable", self.project, self.project / self.manual)
+        self.launch(self.project, self.project / self.manual)
         invalid = [{"Host": "example.invalid"}, {"Origin": "https://example.invalid"},
                    {"Sec-Fetch-Site": "cross-site"}]
         for headers in invalid:
@@ -126,7 +118,7 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(topic["baseUrl"], "/_ade-project/topics/")
 
     def test_native_menu_language_uses_the_desktop_session(self):
-        self.launch("--portable", self.project, self.project / self.manual)
+        self.launch(self.project, self.project / self.manual)
         auth = self.authenticate()
         path = "/api/ui-language/"
         self.assertEqual(self.request(path + "sv", method="POST")[0], 403)
@@ -142,7 +134,7 @@ class DesktopProjectTests(unittest.TestCase):
     def test_packaged_project_saves_with_authorized_revision_only(self):
         config = {"root": self.project.name, "document": self.manual, "themes": []}
         (self.runtime / "project.json").write_text(json.dumps(config), encoding="utf-8")
-        self.launch("--portable")
+        self.launch()
         auth = self.authenticate()
         project = json.loads(self.request("/api/project", auth)[2])
         edit = {"document": self.manual, "revision": project["revision"], "source": "= Revised\r\n"}
@@ -155,8 +147,7 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(self.request("/api/project-file", auth, "PUT", edit)[0], 409)
 
     def test_desktop_reader_without_publisher_still_requires_login_and_exits_on_eof(self):
-        self.launch("--desktop", "--port", "0", "--project-root", self.project,
-                    "--document", self.manual, "--dist", "web", "--no-pdf")
+        self.launch(self.project, self.project / self.manual, "--reader")
         self.assertEqual(self.request("/api/project")[0], 403)
         auth = self.authenticate()
         project = json.loads(self.request("/api/project", auth)[2])
@@ -170,18 +161,14 @@ class DesktopProjectTests(unittest.TestCase):
         folders = [self.project / folder for folder in ("_themes", "themes", "Documents/themes")]
         for folder in folders:
             folder.mkdir()
-        with patch.dict(os.environ, self.environment):
-            manual = self.project / self.manual
-            args = desktop_project.arguments(self.runtime, [self.project, manual])
-            self.assertEqual(args[args.index("--working-directory") + 1], str(manual.parent))
-            self.assertEqual([Path(args[i + 1]) for i, flag in enumerate(args) if flag == "--template-directory"],
-                             folders)
-            self.assertEqual(Path(args[args.index("--writer-templates") + 1]), self.project / ".editor-templates")
-            self.assertFalse((self.project / ".editor-templates").exists())
-            with self.assertRaises(ValueError):
-                desktop_project.arguments(self.runtime, [self.project / "topics", manual])
-            with self.assertRaises(ValueError):
-                desktop_project.arguments(self.runtime, [self.project])
+        for folder in folders:
+            (folder / (folder.parent.name + "-" + folder.name + "-theme.yml")).write_text("extends: default")
+        self.launch(self.project, self.project / self.manual)
+        project = json.loads(self.request("/api/project", self.authenticate())[2])
+        self.assertEqual(len(project["templates"]), 3)
+        self.assertFalse((self.project / ".editor-templates").exists())
+        for args in ([self.project / "topics", self.project / self.manual], [self.project]):
+            self.assertNotEqual(subprocess.run([CHECK, *args], cwd=self.runtime, capture_output=True).returncode, 0)
 
 
 if __name__ == "__main__":

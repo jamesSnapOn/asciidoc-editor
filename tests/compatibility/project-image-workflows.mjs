@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
@@ -59,12 +60,12 @@ for folder, name, width, rgb in [("art", "Panel close.png", 25, bytes((240, 16, 
 `, root]);
     await writeFile(join(root, "art", "Retired description.txt"), "A non-image companion.\n");
     const args = [
-        "tools/pdf-preview.py", "--project-root", root, "--document", owner,
+        "--project-root", root, "--document", owner,
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
     ];
-    if (!readOnly) args.push("--edit-project-files");
-    server = spawn(process.env.PYTHON ?? "python3", args);
+    if (readOnly) args.push("--read-only");
+    server = spawn(projectService, args);
     const url = await serverUrl(server);
     if (!readOnly && !directRoot) {
         url.searchParams.set("from", owner);
@@ -192,6 +193,18 @@ print(json.dumps(sorted((list(image.image.size) for page in pdf.pages for image 
     await openEdit();
     const canvasGeometry = await page.locator(".preview > iframe").boundingBox();
     await browse.click();
+    await chooser.getByRole("button", {name: "Images", exact: true}).click();
+    const far = chooser.getByRole("button", {name: "Choose Panel far.PNG", exact: true});
+    await far.locator(".thumbnail img").evaluate(img => img.decode());
+    assert.equal(await chooser.locator(".image-tile").count(), 3);
+    await far.click();
+    await chooser.waitFor({state: "hidden"});
+    assert.equal(await path.inputValue(), "Panel far.PNG");
+    assert.equal(await readSource(), before);
+    await page.keyboard.press("Escape");
+    await browse.waitFor({state: "hidden"});
+    await openEdit();
+    await browse.click();
     await search.press("Escape");
     await chooser.waitFor({state: "hidden"});
     assert(await browse.evaluate(button => button === button.ownerDocument.activeElement));
@@ -317,7 +330,7 @@ function serverUrl(process) {
         let output = "";
         process.stdout.on("data", chunk => {
             output += chunk;
-            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/);
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
             if (url) resolve(new URL(url[0]));
         });
         process.stderr.on("data", chunk => { output += chunk; });

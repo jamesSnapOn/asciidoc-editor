@@ -38,9 +38,13 @@ jobs:
 
       - name: Test native Windows project files, startup and packaging
         run: |
+          cargo test --manifest-path service/Cargo.toml --locked -j 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --manifest-path service/Cargo.toml --locked --bins --examples -j 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B -m unittest discover -s tests -p 'test_*project.py' -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s tests -p test_build_review.py -v
+          cargo test --locked --manifest-path tools/review/Cargo.toml -j 1
 
       - name: Build the portable app with a synthetic project
         shell: pwsh
@@ -76,7 +80,7 @@ jobs:
           base:
             font-size: 11
           '@ | Set-Content -LiteralPath (Join-Path $project '_themes/field-theme.yml') -Encoding utf8NoBOM
-          python tools/build-review.py --windows --project-root $project --document Documents/Guide.asc --template-directory _themes
+          cargo review --windows --project-root $project --document Documents/Guide.asc --template-directory _themes
 
       - name: Verify the extracted project, include, image, template and PDF service
         shell: python {0}
@@ -94,8 +98,8 @@ jobs:
           with ZipFile("target/review/AsciiDoc Editor Windows x64.zip") as archive:
               archive.extractall(folder)
           runtime = folder / "runtime"
-          # Use the same startup pipe and private session as the native host.
-          cmd = [runtime / "python/python.exe", "-B", "-X", "utf8", "tools/pdf-preview.py", "--portable"]
+          assert not (runtime / "python").exists()
+          cmd = [Path("service/target/debug/examples/desktop_check.exe").resolve()]
           with subprocess.Popen(cmd, cwd=runtime, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as service:
               client = build_opener(HTTPCookieProcessor())
               url = service.stdout.readline().decode().strip()

@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 // Run each publishing variant in a disposable project. A profile starts only
 // after the previous publisher and browser have closed.
 import assert from "node:assert/strict";
@@ -120,7 +121,7 @@ for (const profile of profiles.filter(p => !requested.length || requested.includ
         await copyFile(join(fixtures, "column-breaks/columns-theme.yml"), join(theme, "columns-theme.yml"));
         await profile.prepare?.(root);
         const options = (profile.options || []).map(s => s.startsWith("--") || s === "rouge" ? s : join(root, s));
-        server = spawn(process.env.PYTHON || "python3", ["tools/pdf-preview.py", "--dist", dist, "--port", "0",
+        server = spawn(projectService, ["--dist", dist, "--port", "0",
             "--project-root", root, "--document", profile.document || "manual.adoc",
             "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF || "asciidoctor-pdf", ...options],
             {stdio: ["ignore", "pipe", "ignore"]});
@@ -129,10 +130,10 @@ for (const profile of profiles.filter(p => !requested.length || requested.includ
         const first = await lines[Symbol.asyncIterator]().next();
         clearTimeout(timer);
         lines.close();
-        const url = first.value?.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/)?.[0];
+        const url = first.value?.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
         assert(url, "The publishing service did not start for " + profile.name);
         console.log("Testing publishing profile", profile.name);
-        const browser = spawn(process.execPath, ["tests/compatibility/run.mjs", [url, ...profile.query || []].join("&"),
+        const browser = spawn(process.execPath, ["tests/compatibility/run.mjs", profile.query ? url + "?" + profile.query.join("&") : url,
             "--strict", ...profile.cases.map(id => "--case=" + id),
             ...(profile.name === "image-moves" && process.env.IMAGE_MOVES_REPORT
                 ? ["--report=" + process.env.IMAGE_MOVES_REPORT] : [])], {

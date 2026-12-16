@@ -54,7 +54,7 @@ const args = process.argv.slice(2);
 const strict = args.includes("--strict");
 const cases = args.filter((arg) => arg.startsWith("--case=")).map((arg) => arg.slice(7));
 const selected = ({ id }) => !cases.length || cases.includes(id);
-const url = new URL(args.find((arg) => !arg.startsWith("--")) ?? "http://127.0.0.1:8080/");
+const url = new URL(args.find((arg) => !arg.startsWith("--")) ?? "http://127.0.0.1:8081/");
 const playwrightModule = process.env.PLAYWRIGHT_MODULE;
 const fixtures = JSON.parse(await readFile(new URL("cases.json", import.meta.url), "utf8"));
 const channel = process.env.BROWSER_CHANNEL ?? "chrome";
@@ -417,7 +417,7 @@ async function inFreshEditor(run) {
         const richText = page.getByRole("button", { name: "Rich text", exact: true });
         await richText.waitFor({timeout: 20000});
         await richText.click();
-        assert.equal(await page.locator("textarea.source").isVisible(), false, "Source should be hidden at the start of the workflow");
+        assert.equal(await page.locator("textarea.source:visible").count(), 0, "Source should be hidden at the start of the workflow");
         const violations = await watchSource(page);
         // Guard direct browser evaluations and stalled pointer gestures as
         // well as locator actions, which have their own shorter deadline.
@@ -428,7 +428,7 @@ async function inFreshEditor(run) {
             }),
         ]);
         assert.deepEqual(violations, [], "Source was shown or used during the workflow");
-        assert.equal(await page.locator("textarea.source").isVisible(), false, "Source should be hidden at the end of the workflow");
+        assert.equal(await page.locator("textarea.source:visible").count(), 0, "Source should be hidden at the end of the workflow");
         return result;
     } finally {
         clearTimeout(timer);
@@ -438,7 +438,7 @@ async function inFreshEditor(run) {
 
 async function open(page, id, bytes, heading, extension = "adoc") {
     const filename = `${id}.${extension}`;
-    await page.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
+    await page.locator('.asciidoc-editor:not([hidden]) input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
         name: filename,
         mimeType: "text/plain",
         buffer: bytes,
@@ -448,7 +448,7 @@ async function open(page, id, bytes, heading, extension = "adoc") {
 }
 
 function preview(page) {
-    return page.frameLocator(".preview > iframe");
+    return page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
 }
 
 async function save(page, expectedFilename) {

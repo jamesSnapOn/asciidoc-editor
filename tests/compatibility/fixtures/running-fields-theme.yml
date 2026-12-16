@@ -1,0 +1,12 @@
+extends: default
+footer:
+  recto:
+    left:
+      content: "{_document_number} {_doclang} {revnumber}"
+    right:
+      content: "{_type_of_manual}"
+  verso:
+    left:
+      content: "{_type_of_manual}"
+    right:
+      content: "{_document_number} {_doclang} {revnumber}"

@@ -212,6 +212,8 @@
   border-radius: var(--_ade-radius);
   background: var(--_ade-bg-raised);
 }
+.asciidoc-editor .panel .file-chooser .file-results { max-height: 55dvh; }
+
 .asciidoc-editor .panel .outline-actions {
   min-width: 0;
   max-width: 100%;

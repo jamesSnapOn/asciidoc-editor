@@ -1,4 +1,5 @@
-// node tests/compatibility/local-project-workflows.mjs --url=http://127.0.0.1:8084/
+import { projectService } from "./project-service.mjs";
+// node tests/compatibility/local-project-workflows.mjs --url=http://127.0.0.1:8081/
 // Compare the static build with the same editor served from a temporary project.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -11,17 +12,18 @@ import { pathToFileURL } from "node:url";
 import { chooseCommand, guardProjectSource, openCommandMenu } from "./editor-workflow.mjs";
 
 const staticUrl = new URL(process.argv.find(arg => arg.startsWith("--url="))?.slice(6)
-    ?? "http://127.0.0.1:8084/");
+    ?? "http://127.0.0.1:8081/");
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
 const button = (parent, name) => parent.getByRole("button", { name, exact: true });
-const canvas = page => page.frameLocator(".preview > iframe");
+const canvas = page => page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
 const browse = page => page.getByTitle("Open project document", { exact: true });
 const main = "service guide.adoc";
 const second = "topics/night shift.adoc";
 const third = "shift checklist.adoc";
 const original = "= Service guide\r\n:topic-dir: topics\r\n\r\nCheck the label.\r\n\r\ninclude::{topic-dir}/night shift.adoc[leveloffset=+1]\r\n\r\nInspections\r\n-----------\r\n\r\nKeep this wording.\r\n";
-const topic = "= Night shift\n\nRead the log.\n\ninclude::../shift checklist.adoc[leveloffset=+1]\n";
+const topic = "= Night shift\n\nRead the log.\n\ninclude::../shift checklist.adoc[leveloffset=+1]\n"
+    + "\nAdditional notes.\n".repeat(70);
 const checklist = "= Shift checklist\n\nRecord the reading.\n";
 const root = await mkdtemp(join(tmpdir(), "asciidoc-local-project-"));
 let browser;
@@ -30,6 +32,9 @@ try {
     await writeFile(join(root, main), original);
     await writeFile(join(root, second), topic);
     await writeFile(join(root, third), checklist);
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGMQ852EFTEMpAQAX2kt8fDq9f8AAAAASUVORK5CYII=", "base64");
+    await writeFile(join(root, "overview.png"), png);
+    await writeFile(join(root, "topics", "detail.PNG"), png);
     browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome" });
     await checkStatic();
     await checkProject(false);
@@ -74,7 +79,11 @@ async function checkStatic() {
     });
     const link = canvas(page).locator("a[data-edit-include]");
     await link.click();
-    await page.getByText(/Check the include path or open the document in its project/).waitFor();
+    const folderDialog = page.getByRole("dialog", { name: "Open project" });
+    await button(folderDialog, "Choose folder…").waitFor();
+    await page.keyboard.press("Escape");
+    await folderDialog.waitFor({ state: "detached" });
+    await button(page, "Show included content").waitFor();
     assert.equal(await link.evaluate(node => node.ownerDocument.URL), "about:srcdoc");
     assert.equal(context.pages().length, 1);
     assert.deepEqual(errors, []);
@@ -84,16 +93,16 @@ async function checkStatic() {
 async function checkPage(page, title, editable) {
     await canvas(page).getByRole("heading", { name: title, exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.has("pdf-preview"), false);
-    assert.equal(await page.locator("textarea.source").isVisible(), false);
+    assert.equal(await page.locator("textarea.source:visible").count() > 0, false);
     assert.equal(await button(page, "PDF preview").count(), 0);
     assert.equal(await button(page, "Save to project").count(), editable ? 1 : 0);
 }
 
 async function checkProject(editable) {
-    const server = spawn(process.env.PYTHON ?? "python3", [
-        "tools/pdf-preview.py", "--project-root", root, "--document", main, "--no-pdf",
+    const server = spawn(projectService, [
+        "--project-root", root, "--document", main, "--no-pdf",
         "--dist", resolve(process.env.EDITOR_DIST ?? "target/preview"), "--port", "0",
-        ...(editable ? ["--edit-project-files"] : []),
+        ...(editable ? [] : ["--read-only"]),
     ]);
     let diagnostic = "";
     server.stderr.on("data", chunk => { diagnostic = (diagnostic + chunk).slice(-2000); });
@@ -108,6 +117,7 @@ async function checkProject(editable) {
         const { context, page, errors } = await openEditor(new URL(address), allowed);
         await checkPage(page, "Service guide", editable);
         assert.equal(page.url(), address);
+        await checkChooser(page);
         if (!editable) {
             await button(page, "Show included references").waitFor();
             await button(await openCommandMenu(page, "preferences"), "Svenska").click();
@@ -122,9 +132,13 @@ async function checkProject(editable) {
         const night = await followInclude(page, editable, main, second, "Night shift");
         const list = await followInclude(night, editable, second, "../" + third, "Shift checklist");
         await canvas(list).getByText("Record the reading.", { exact: true }).waitFor();
-        await list.close();
-        await night.close();
-        await page.bringToFront();
+        assert.equal(context.pages().length, 1);
+        assert.equal(await page.getByRole("tab").count(), 3);
+        assert.equal(await page.locator(".file-name:visible").count(), 0);
+        await button(page, "Close " + third).click();
+        await button(page, "Close night shift.adoc").click();
+        await canvas(page).locator("a[data-edit-include]").waitFor();
+        if (editable) await checkReferenceTools(page);
 
         // The underlined section would normally trigger a legacy heading check.
         await chooseCommand(page, "document", "Document settings");
@@ -139,12 +153,10 @@ async function checkProject(editable) {
             await browse(page).click();
             const chooser = page.getByRole("group", { name: "Project file chooser", exact: true });
             await button(chooser, "Open topics").click();
-            const [child] = await Promise.all([
-                context.waitForEvent("page"),
-                button(chooser, "Choose night shift.adoc").click(),
-            ]);
-            await checkPage(child, "Night shift", false);
-            await canvas(child).getByText("Read the log.", { exact: true }).waitFor();
+            await button(chooser, "Choose night shift.adoc").click();
+            await checkPage(page, "Night shift", false);
+            await canvas(page).getByText("Read the log.", { exact: true }).waitFor();
+            assert.equal(context.pages().length, 1);
             assert.equal(page.url(), address);
             await checkMigration(page, address, allowed);
             assert.equal(await readFile(join(root, main), "utf8"), original);
@@ -178,20 +190,102 @@ async function followInclude(parent, editable, owner, target, title) {
     assert.equal(await button(form, "Choose project file").count(), editable ? 1 : 0);
     await parent.keyboard.press("Escape");
     await form.waitFor({ state: "hidden" });
-    const [child] = await Promise.all([
-        parent.context().waitForEvent("page"),
-        owner === main ? link.click() : link.press("Enter"),
-    ]);
-    await checkPage(child, title, editable);
-    const opened = new URL(child.url());
-    assert.equal(opened.href, destination.href);
-    assert.equal(opened.origin, url.origin);
-    assert.equal(opened.searchParams.get("from"), owner);
-    assert.equal(opened.searchParams.get("include"), target);
+    if (owner === main) await link.click();
+    else await link.press("Enter");
+    await checkPage(parent, title, editable);
     assert.equal(parent.url(), url.href);
-    assert.equal(await link.evaluate(node => node.ownerDocument.URL), "about:srcdoc");
-    assert.equal(await parent.locator("textarea.source").isVisible(), false);
-    return child;
+    assert.equal(parent.context().pages().length, 1);
+    return parent;
+}
+
+async function checkChooser(page) {
+    const trigger = browse(page);
+    await trigger.click();
+    const chooser = page.getByRole("group", {name: "Project file chooser"});
+    const filter = chooser.getByRole("searchbox");
+    await button(chooser, "Open topics").waitFor();
+    const box = await chooser.boundingBox(), anchor = await trigger.boundingBox();
+    assert(box.y >= anchor.y + anchor.height && Math.abs(box.x - anchor.x) < 20);
+    for (const name of ["Up one folder", "Close file chooser", "Open topics", "Choose " + main]) {
+        await button(chooser, name).locator("svg.editor-icon").first().waitFor();
+    }
+    await button(chooser, "Images").click();
+    const detail = button(chooser, "Preview detail.PNG");
+    await detail.locator(".thumbnail img").evaluate(img => img.decode());
+    assert.equal(await chooser.locator(".image-tile").count(), 2);
+    assert.equal(await detail.locator("small").textContent(), "topics");
+    await filter.fill("*.png");
+    await button(chooser, "List view").click();
+    await chooser.locator(".image-tile").first().waitFor({state: "detached"});
+    assert.equal(await filter.inputValue(), "*.png");
+    await button(chooser, "Thumbnails").click();
+    await detail.locator(".thumbnail img").evaluate(img => img.decode());
+    await button(chooser, "Images").click();
+    await button(chooser, "Preview detail.PNG").waitFor();
+    assert.equal(await chooser.getByRole("listitem").count(), 2);
+    await chooser.getByText("2 matches", {exact: true}).waitFor();
+    await filter.fill("topics/DETAI?.pNg");
+    await button(chooser, "Preview overview.png").waitFor({state: "hidden"});
+    await filter.press("Enter");
+    await chooser.locator(".file-preview img").evaluate(img => img.decode());
+    assert.equal(await filter.isVisible(), false);
+    await button(chooser, "Back to files").click();
+    assert.equal(await filter.inputValue(), "topics/DETAI?.pNg");
+    await page.waitForFunction(() => document.activeElement.matches(".project-popup input[type=search]"));
+    await page.keyboard.press("Escape");
+    await chooser.waitFor({state: "hidden"});
+    assert(await trigger.evaluate(b => b === document.activeElement));
+}
+
+async function checkReferenceTools(page) {
+    const frame = canvas(page);
+    const link = frame.locator("a[data-edit-include]");
+    await link.hover();
+    for (const name of ["Open included file", "Edit include", "Remove reference"]) {
+        const action = button(frame, name);
+        await action.locator('svg.editor-icon[aria-hidden="true"] path').waitFor();
+        assert.equal(await action.innerText(), "");
+    }
+    await button(frame, "Edit include").click();
+    const form = page.getByRole("form", { name: "Edit include" });
+    await form.getByRole("link", {name: "Open included file"}).click();
+    await checkPage(page, "Night shift", true);
+    await canvas(page).getByText("Read the log.").click();
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+    await page.keyboard.insertText(" Pending.");
+    const scroll = await canvas(page).locator("body").evaluate(body => {
+        const view = body.ownerDocument.defaultView;
+        view.scrollTo(0, 500);
+        return view.scrollY;
+    });
+    assert(scroll > 0);
+    await page.getByRole("tab", {name:main}).click();
+    await page.keyboard.press("Escape");
+    await link.hover();
+    await button(frame, "Open included file").click();
+    await canvas(page).getByText("Read the log. Pending.").waitFor();
+    assert.equal(await canvas(page).locator("body").evaluate(body => body.ownerDocument.defaultView.scrollY), scroll);
+    assert.equal(await page.getByRole("tab").count(), 2);
+    page.once("dialog", dialog => dialog.dismiss());
+    await button(page, "Close night shift.adoc").click();
+    await canvas(page).getByText("Read the log. Pending.").waitFor();
+    await button(page, "Undo (ctrl+Z)").click();
+    await canvas(page).getByText("Read the log.", {exact:true}).waitFor();
+    await button(page, "Close night shift.adoc").click();
+    page.once("dialog", dialog => dialog.dismiss());
+    await link.press("Alt+Shift+Enter");
+    await link.hover();
+    page.once("dialog", dialog => dialog.accept());
+    await button(frame, "Remove reference").click();
+    await link.waitFor({state:"detached"});
+    const [download] = await Promise.all([
+        page.waitForEvent("download"), button(page,"Save .adoc").click()
+    ]);
+    const removed = await readFile(await download.path(),"utf8");
+    assert.equal(removed,original.replace("include::{topic-dir}/night shift.adoc[leveloffset=+1]\r\n\r\n",""));
+    await button(page, "Undo (ctrl+Z)").click();
+    await link.waitFor();
+    assert.equal(await readFile(join(root, second), "utf8"), topic);
 }
 
 async function saveEdit(page) {

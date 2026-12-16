@@ -18,11 +18,13 @@
 //! strict Content-Security-Policy has nothing to say about.
 
 mod app;
+mod workspace;
 mod authoring;
 mod authoring_panel;
 mod bibliography_edit;
 mod block_edit;
 mod block_properties;
+mod browser_folder;
 mod callout_edit;
 mod clear_formatting;
 mod clipboard;
@@ -72,6 +74,8 @@ mod preferences;
 pub mod pdf_preview;
 mod preview_variant;
 mod project;
+mod project_chooser;
+mod project_search;
 mod project_adapter;
 mod project_images;
 mod project_link_panel;
@@ -145,7 +149,7 @@ export interface MountOptions {
     /** Project resources for this editor instance, independent of publishing. Supply value too. */
     project?: EditorProject;
     /** Same-origin PDF renderer. The editor sends the current AsciiDoc as JSON. */
-    pdfPreview?: { endpoint: string; document?: string; theme?: string; templates?: DocumentTemplate[]; styles?: NamedStyle[]; running_fields?: string[] };
+    pdfPreview?: { endpoint: string; typstPreview?: boolean; document?: string; theme?: string; templates?: DocumentTemplate[]; styles?: NamedStyle[]; running_fields?: string[] };
     /**
      * Which of the toolbar's buttons to show. Without it, all of them.
      */
@@ -470,15 +474,23 @@ fn mount_editor(
     let document_line_ends = Rc::clone(&line_endings);
 
     let desktop = host.has_attribute("data-asciidoc-desktop");
+    let initial_filename = string_option(options, "initialFilename");
+    let new_document = bool_option(options, "newDocument").unwrap_or(false);
+    let bind_media = function_option(options, "bindMedia");
+    let preference_host = host.clone();
     let mounted = leptos::mount::mount_to(host.clone(), move || {
         if desktop {
-            preferences::install();
+            workspace::Tab::install(&preference_host);
+            preferences::install(preference_host);
         }
         let source = RwSignal::new(value.clone());
         *taken.borrow_mut() = Some(source);
 
         view! {
             <app::App
+                initial_filename=initial_filename
+                new_document=new_document
+                bind_media=bind_media
                 source=source
                 line_endings=Rc::clone(&document_line_ends)
                 autosave=autosave.clone()
@@ -576,6 +588,8 @@ fn pdf_preview_option(options: &JsValue) -> Result<Option<app::PdfPreview>, JsVa
     let templates =
         pdf_preview::parse_templates(&templates).map_err(|error| JsValue::from_str(&error))?;
     Ok(Some(app::PdfPreview {
+        typst_preview: endpoint == pdf_preview::ENDPOINT
+            && bool_option(&preview, "typstPreview").unwrap_or(false),
         local_proofs: false,
         proof_file: string_option(&preview, "projectDocument")
             .map(pdf_preview::ProofFile::ReadOnly),

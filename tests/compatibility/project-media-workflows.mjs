@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
@@ -35,12 +36,12 @@ try {
         "-c:a", "pcm_s16le", join(root, "other", "Reference tone.wav")]);
     await copyFile(join(root, "other", "Reference tone.wav"), join(root, "other", "Spare tone.wav"));
     const args = [
-        "tools/pdf-preview.py", "--project-root", root, "--document", owner, "--edit-project-files",
+        "--project-root", root, "--document", owner, "--edit-project-files",
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
     ];
     if (process.env.PDF_THEME_FILE) args.push("--theme", process.env.PDF_THEME_FILE);
-    server = spawn(process.env.PYTHON ?? "python3", args);
+    server = spawn(projectService, args);
     const url = await serverUrl(server);
     browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
     const page = await browser.newPage({viewport: {width: 1330, height: 900}});
@@ -175,7 +176,7 @@ function serverUrl(process) {
         let output = "";
         process.stdout.on("data", chunk => {
             output += chunk;
-            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/);
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
             if (url) resolve(new URL(url[0]));
         });
         process.stderr.on("data", chunk => { output += chunk; });

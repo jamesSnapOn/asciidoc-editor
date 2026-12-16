@@ -6,13 +6,13 @@ import { pathToFileURL } from "node:url";
 import { chooseCommand, downloadDraft, openCommandMenu, watchSource } from "./editor-workflow.mjs";
 
 const url = new URL(process.argv.slice(2).find(arg => arg.startsWith("--url="))?.slice(6)
-    ?? "http://127.0.0.1:8080/");
+    ?? "http://127.0.0.1:8081/");
 const projectUrl = process.argv.find(arg => arg.startsWith("--project-url="))?.slice(14);
 const modulePath = process.env.PLAYWRIGHT_MODULE;
 const { chromium } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : "playwright");
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome" });
 const button = (parent, name) => parent.getByRole("button", { name, exact: true });
-const canvas = page => page.frameLocator(".preview > iframe");
+const canvas = page => page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
 const paragraph = page => canvas(page).locator(".paragraph p").first();
 
 try {

@@ -52,7 +52,7 @@ Run the audit from the editor repository with the local Trunk server running, No
 ```bash
 npm install --prefix target/compatibility-tools playwright
 PLAYWRIGHT_MODULE="$PWD/target/compatibility-tools/node_modules/playwright/index.mjs" \
-  node tests/compatibility/run.mjs http://127.0.0.1:8080/
+  node tests/compatibility/run.mjs http://127.0.0.1:8081/
 ```
 
 The default run reports the baseline. With `--strict`, failures, unmeasured
@@ -67,6 +67,12 @@ of the [writer matrix](asciidoc-formatting-coverage.md). Run
 `node tests/compatibility/check-matrix.mjs --inventory` to detect missing rows
 or stale case names without starting a browser. It checks registration only.
 
+Build the Rust project service once with
+`cargo build --manifest-path service/Cargo.toml --locked -j 1`.
+The project checks launch the resulting binary with a temporary project
+for each workflow. Set `EDITOR_PROJECT_SERVICE` to its absolute path if
+you use a custom Cargo target directory.
+
 Run the browser checks sequentially on a static build. Set `EDITOR_DIST`
 to the directory the test publishers should serve and `ASCIIDOCTOR_PDF`
 to the publishing executable. The full check uses Chrome, Playwright,
@@ -74,17 +80,18 @@ Poppler, a Python interpreter with Pillow and pypdf in `PDF_GEOMETRY_PYTHON`,
 and the configured Ruby installations for Rouge, Mathematical, PlantUML and
 Graphviz. The full media test generates short local clips with ffmpeg.
 Select two working templates with `PDF_TABLE_TEMPLATE` and `PDF_SECOND_TEMPLATE`.
-The running content fixture expects fields from **Treadreader Emea Ramp**
-in the second template. The other project and profile suites use disposable
-files and their own catalogs. The diagnostic fixture uses `PDF_INVALID_TEMPLATE`
-and `PDF_INVALID_TEMPLATE_FILE` for an unusable catalog entry.
+Before starting the test service, copy `tests/compatibility/fixtures/running-fields-theme.yml`
+into the disposable project's `_themes` directory to test editable footer fields.
+In that same directory, create `invalid-theme.yml` containing `extends: [`
+to check how the editor reports a broken theme.
 Use a test service with its **own disposable writer template directory**.
 The template workflow saves real copies there. Project tests use temporary
 files and loopback publishers.
 
 ```sh
 export PDF_TABLE_TEMPLATE=Treadreader PDF_SECOND_TEMPLATE='Treadreader Emea Ramp'
-export PDF_INVALID_TEMPLATE='Treadreader Na Ramp' PDF_INVALID_TEMPLATE_FILE=treadreader-theme-na-ramp.yml
+export PDF_RUNNING_TEMPLATE_FILE=running-fields-theme.yml
+export PDF_INVALID_TEMPLATE=Invalid PDF_INVALID_TEMPLATE_FILE=invalid-theme.yml
 node tests/compatibility/run.mjs 'http://127.0.0.1:8082/?pdf-preview&writer-templates' --strict --report=target/editor.json
 VERIFY_MATH_PDF=1 node tests/compatibility/project-profiles.mjs --report=target/projects.json
 node tests/compatibility/publishing-profiles.mjs --report=target/profiles.json
@@ -164,7 +171,7 @@ The matrix counts each test once even if it is useful for several stories.
 | Diagram families | 2 | PlantUML sequences and Graphviz graphs, including nested record fields and named connections |
 
 After deploying the final deletion changes, Chrome passed 47 targeted
-standalone checks on port 8080 and 99 checks on port 8081. These included
+standalone checks and 99 project checks. These included
 the startup introduction with a hard break, generated contents, existing
 bullets, cancelling image edits, cutting full paragraphs and removing
 figures in table cells with and without incoming links. These reruns do
@@ -182,8 +189,7 @@ is covered separately by the project and PDF checks.
 The read-only Flush Frame comparison matched the direct publishing run
 on all 32 pages and 46 links, including text, page boxes and 72 DPI
 rendering. Treadreader and Treadreader Emea Ramp produced usable previews.
-The installed NA Ramp file has invalid YAML at line 28, column 14. Its
-diagnostic is tested separately from successful PDF generation.
+The diagnostic test uses a deliberately malformed theme in a disposable project.
 
 The results cover the named actions and configurations. Arbitrary extensions,
 active HTML, ambiguous references, and other combinations outside these

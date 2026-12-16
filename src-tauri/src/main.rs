@@ -2,15 +2,11 @@
 
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use std::{
-    io::{BufRead, BufReader},
     path::PathBuf,
-    process::{Child, Command, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc,
     },
-    time::Duration,
 };
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder,
@@ -103,18 +99,11 @@ fn choose_project() -> Option<Selection> {
     (approved == MessageDialogResult::Ok).then_some((root, file))
 }
 
-/// One private loopback origin per open project. Its windows share the service,
-/// including its file locks. The child's stdin closes when the host exits.
+/// Each project's windows share the service and its file locks.
+/// Closing the last window drops the service and releases its private port.
 struct Project {
-    child: Child,
+    _service: asciidoc_project::Service,
     origin: String,
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        drop(self.child.stdin.take());
-        let _ = self.child.wait();
-    }
 }
 
 fn launch(
@@ -122,67 +111,19 @@ fn launch(
     runtime: PathBuf,
     selected: Option<Selection>,
 ) -> Result<(Arc<Project>, Url), String> {
-    #[cfg(windows)]
-    let mut command = {
-        use std::os::windows::process::CommandExt;
-        let mut python = Command::new(runtime.join("python/python.exe"));
-        python.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        python
-    };
-    #[cfg(not(windows))]
-    let mut command = Command::new("python3");
-    command
-        .current_dir(&runtime)
-        .args(["-B", "-X", "utf8"])
-        .arg(runtime.join("tools/pdf-preview.py"))
-        .arg("--portable");
-    if let Some((root, file)) = selected {
-        command.arg(root).arg(file);
-    }
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| {
-            label(
-                "Could not start the project service. Extract the complete editor ZIP first.",
-                "Det gick inte att starta projekttjänsten. Packa upp hela zip-filen först.",
-            )
-        })?;
-    let output = child.stdout.take().unwrap();
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut lines = BufReader::new(output).lines().map_while(Result::ok);
-        if let Some(line) = lines.next() {
-            let _ = sender.send(line);
-        }
-        drop(sender);
-        for line in lines {
-            match line.as_str() {
-                "language sv" => update_language(&app, true),
-                "language en" => update_language(&app, false),
-                _ => {}
-            }
-        }
-    });
-    let start = receiver
-        .recv_timeout(Duration::from_secs(45))
-        .ok()
-        .and_then(|line| Url::parse(line.trim()).ok())
-        .filter(|url| {
-            url.scheme() == "http"
-                && url.host_str() == Some("127.0.0.1")
-                && url.port().is_some()
-                && url.path().starts_with("/_start/")
-        });
-    let Some(start) = start else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(label("The project could not start. Check the manual, the publishing runtime and the extracted project folder.", "Det gick inte att öppna projektet. Kontrollera manualen, publiceringsverktygen och den uppackade projektmappen.").into());
-    };
+    let config =
+        asciidoc_project::Config::desktop(&runtime, selected).map_err(|e| format!("{e:#}"))?;
+    let service = asciidoc_project::Service::start(config, move |sv| update_language(&app, sv))
+        .map_err(|e| format!("{e:#}"))?;
+    let start = Url::parse(service.url()).map_err(|e| e.to_string())?;
     let origin = start.origin().ascii_serialization();
-    Ok((Arc::new(Project { child, origin }), start))
+    Ok((
+        Arc::new(Project {
+            _service: service,
+            origin,
+        }),
+        start,
+    ))
 }
 
 fn open_window(app: &AppHandle, project: Arc<Project>, url: Url) -> tauri::Result<()> {
@@ -242,7 +183,7 @@ fn open_project(app: &AppHandle, startup: bool) -> Result<(), String> {
             "Could not locate the editor folder.",
             "Det gick inte att hitta programmappen.",
         ))?;
-    if !runtime.join("tools/pdf-preview.py").is_file() {
+    if !runtime.join("web/index.html").is_file() {
         return Err(label(
             "Extract the entire ZIP and keep the runtime folder next to AsciiDoc Editor.",
             "Packa upp hela zip-filen och behåll mappen runtime bredvid AsciiDoc Editor.",

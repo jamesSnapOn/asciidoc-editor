@@ -30,7 +30,8 @@ use crate::{
     document_settings, equation_edit,
     equation_panel::EquationPanel,
     find_text, highlight, include_edit,
-    include_panel::{IncludePanel, ProjectFileChooser, ProjectImageFolder},
+    include_panel::{IncludePanel, ProjectImageFolder},
+    project_chooser::ProjectFileChooser,
     inline_authoring, inline_image, line_ends, link_controls, link_edit, list_edit,
     media_panel::{MediaPropertiesPanel, SvgPropertiesFields},
     media_properties,
@@ -63,6 +64,7 @@ enum Step {
 #[derive(Clone)]
 pub(crate) struct PdfPreview {
     pub endpoint: String,
+    pub typst_preview: bool,
     pub document: Option<String>,
     pub local_proofs: bool,
     pub proof_file: Option<pdf_preview::ProofFile>,
@@ -434,6 +436,9 @@ pub(crate) enum Autosave {
 /// toolbar's buttons the page wants.
 #[component]
 pub fn App(
+    initial_filename: Option<String>,
+    new_document: bool,
+    bind_media: Option<js_sys::Function>,
     source: RwSignal<String>,
     line_endings: Rc<RefCell<line_ends::Layout>>,
     autosave: Option<Autosave>,
@@ -444,8 +449,10 @@ pub fn App(
     pdf_preview: Option<PdfPreview>,
     project: Option<project::Project>,
 ) -> impl IntoView {
+    let bind_media = StoredValue::new_local(bind_media);
     let line_endings = StoredValue::new_local(line_endings);
     let desktop = use_context::<crate::preferences::Preferences>().is_some();
+    let tab = StoredValue::new(use_context::<crate::workspace::Tab>());
     let file_text =
         move |text: String| line_endings.with_value(|layout| layout.borrow().restore(text));
     let mode = RwSignal::new(if rich { Mode::Rich } else { Mode::Source });
@@ -475,6 +482,7 @@ pub fn App(
         StoredValue::new_local(project.as_ref().map(|p| p.resources.clone()));
     provide_context(resources);
     let assets_root = StoredValue::new(project.as_ref().and_then(|p| p.assets_root.clone()));
+    provide_context(crate::project_chooser::ProjectMedia { root: assets_root, bind: bind_media });
     let has_catalog = project
         .as_ref()
         .is_some_and(|p| p.resources.catalog.is_some());
@@ -486,9 +494,15 @@ pub fn App(
         && can_navigate
         && toolbar.shows(Item::Open)
         && project.as_ref().is_some_and(|p| p.browse_documents);
+    let folder_picker = desktop && project.is_none() && toolbar.shows(Item::Open)
+        && crate::browser_folder::available();
     let project_name = StoredValue::new(project.as_ref().map(|p| p.name.clone()));
     let project_button = NodeRef::<html::Button>::new();
     let browsing_documents = RwSignal::new(false);
+    let project_anchor = NodeRef::<html::Div>::new();
+    if browse_documents {
+        crate::project_chooser::dismiss_outside(project_anchor, browsing_documents);
+    }
     let close_browser = move |()| {
         browsing_documents.set(false);
         if let Some(button) = project_button.get_untracked() {
@@ -531,7 +545,7 @@ pub fn App(
             .map(include_edit::compose::Composition::new),
     );
     let compose_on_open = project.as_ref().is_some_and(|p| p.compose_on_open);
-    let composed = RwSignal::new(project_composition
+    let composed = RwSignal::new(initial_filename.is_none() && project_composition
         && (compose_on_open || !writable_root || initial_project_anchor.get_value().is_some()));
     let included_edits = RwSignal::new(false);
     let included_targets = StoredValue::new(Vec::<include_edit::compose::OwnedLine>::new());
@@ -544,11 +558,13 @@ pub fn App(
     let included_changed = RwSignal::new(0_u64);
     let heading_refresh_pending = StoredValue::new(false);
     let preview_held = StoredValue::new(false);
+    let typst_available = pdf_preview.as_ref().is_some_and(|p| p.typst_preview);
+    let typst_draft = RwSignal::new(false);
     let pdf_profile = StoredValue::new(pdf_preview);
-    let local_filename = RwSignal::new(None::<String>);
+    let local_filename = RwSignal::new(initial_filename);
     let project_file_open =
         move || project_revision.with(Option::is_some) && local_filename.with(Option::is_none);
-    let saved_source = RwSignal::new(Some(source.get_untracked()));
+    let saved_source = RwSignal::new((!new_document).then(|| source.get_untracked()));
     let modified =
         move || saved_source.with(|saved| source.with(|current| saved.as_ref() != Some(current)));
     let pdf_pane = RwSignal::new(PdfPane::Closed);
@@ -579,6 +595,11 @@ pub fn App(
             pdf_profile.with_value(|profile| profile.as_ref().map(|p| p.endpoint.clone()))
         else {
             return;
+        };
+        let endpoint = if typst_available && typst_draft.get_untracked() {
+            "/api/typst-preview".to_string()
+        } else {
+            endpoint
         };
         let Some(generation) = close_pdf() else {
             return;
@@ -628,6 +649,10 @@ pub fn App(
     let dock_closed = RwSignal::new(!toolbar.shows(Item::Headings));
     let outline_active = RwSignal::new(toolbar.shows(Item::Headings));
     let filename = move || local_filename.get().unwrap_or_else(|| original_filename.get_value());
+    let choose_folder = move |target: &str| {
+        let name = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
+        crate::browser_folder::choose(&name, target);
+    };
     let link_destination = NodeRef::<html::Input>::new();
     let link_picker = NodeRef::<html::Select>::new();
     let local_link_targets = RwSignal::new(Vec::<crate::reference_targets::Destination>::new());
@@ -892,8 +917,11 @@ pub fn App(
                 && local_filename.with_untracked(Option::is_none)
             {
                 match result {
-                    Ok(revision) => {
-                        project_revision.set(Some(revision));
+                    Ok(next) => {
+                        if let Some(tab) = tab.get_value() {
+                            tab.saved(&file, &revision, &next, &published);
+                        }
+                        project_revision.set(Some(next));
                         saved_source.set(Some(text));
                         notice.set(None);
                     }
@@ -1198,7 +1226,7 @@ pub fn App(
                 active_styles.set(styles);
             }
             media_properties::set_canvas_media(
-                &content, &preview.html, preview.images, preview.playback, assets_root.get_value().as_deref(),
+                &content, &preview.html, preview.images, preview.playback, assets_root.get_value().as_deref(), bind_media.get_value(),
             );
 
             if rich {
@@ -1234,9 +1262,9 @@ pub fn App(
                     .with_untracked(Option::is_none)
                     .then(|| resources.get_value().zip(owner_path.get_value()))
                     .flatten();
-                link_controls::mark_include_links(&content, rich, |line| {
+                link_controls::mark_include_links(&content, rich, &preview.include_targets, |target| {
                     let (ports, owner) = project.as_ref()?;
-                    ports.url(owner, preview.include_targets.get(&line)?)
+                    ports.url(owner, target)
                 });
             }
             preview.verbatim.decorate_line_formatting(&content);
@@ -1285,7 +1313,7 @@ pub fn App(
             media_properties::settle_project_icon_files(&content);
             let _ = content.set_attribute("data-editor-rendered", "");
             // Give each project window its own document name once it has rendered.
-            if project_composition && let Some(document) = window().document() {
+            if project_composition && !workspace_available() && let Some(document) = window().document() {
                 let name = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
                 document.set_title(&format!("{name} — AsciiDoc Editor"));
             }
@@ -1322,6 +1350,40 @@ pub fn App(
             rerender(None);
         }
     });
+
+    if let Some(tab) = tab.get_value().filter(|_| writable_root) {
+        tab.listen(move |path, previous, revision, text| {
+            if local_filename.with_untracked(Option::is_some) { return; }
+            let root = owner_path.with_value(|owner| owner.as_deref() == Some(path));
+            if root {
+                if project_revision.get_untracked().as_deref() != Some(previous)
+                    || project_saving.get_untracked()
+                    || saved_source.with_untracked(|saved| source.with_untracked(|src| saved.as_ref() != Some(src)))
+                {
+                    return;
+                }
+                line_endings.with_value(|layout| layout.replace(line_ends::Layout::read(text)));
+                let next = line_ends::for_editor(text.to_owned());
+                project_revision.set(Some(revision.to_owned()));
+                saved_source.set(Some(next.clone()));
+                settled.set(next.clone());
+                source.set(next);
+                editing.set(None);
+            } else if !composition.with_value(|owner| owner.as_ref().is_some_and(|owner|
+                owner.refresh_saved(path, previous, revision, text))) {
+                return;
+            }
+            // Only snapshots belonging to the refreshed file are out of date.
+            for history in [past, future] {
+                history.update_value(|steps| steps.retain(|step| match step {
+                    Step::Document { .. } => !root,
+                    Step::Included(file) => file != path,
+                }));
+            }
+            depth.set((past.with_value(Vec::len), future.with_value(Vec::len)));
+            if root || composed.get_untracked() { rerender(None); }
+        });
+    }
 
     let commit_structure =
         move |previous: String, next: String, origin: Option<usize>, focus: Option<usize>| {
@@ -1766,6 +1828,9 @@ pub fn App(
         Ok(())
     };
 
+    let separate_tab = move || desktop && workspace_available() && (project_composition
+        || local_filename.with_untracked(Option::is_some)
+        || saved_source.with_untracked(|saved| source.with_untracked(|current| saved.as_ref() != Some(current))));
     let can_replace_document = move || {
         if included_saving.get_untracked() || project_saving.get_untracked() {
             notice.set(Some(
@@ -1936,10 +2001,14 @@ pub fn App(
             }
         };
 
-        if panel == DocumentPanel::New && !can_replace_document() { return; }
+        if panel == DocumentPanel::New && !separate_tab() && !can_replace_document() { return; }
         close_document_panel();
         match panel {
             DocumentPanel::New => {
+                if separate_tab() {
+                    open_file_tab(&draft_filename(&title), &edited, true);
+                    return;
+                }
                 mode.set(Mode::Rich);
                 replace_document(edited, draft_filename(&title), false);
                 if let Some(document) = preview_document(frame) {
@@ -5844,7 +5913,16 @@ pub fn App(
         if let Some(document) = preview_document(frame)
             && let Some(content) = document.get_element_by_id("content")
         {
-            attach_preview_clicks(&document, textarea, source, mode, notice);
+            attach_preview_clicks(&document, textarea, source, mode, notice, move |target| {
+                if folder_picker {
+                    choose_folder(target);
+                } else if browse_documents && local_filename.with_untracked(Option::is_some) {
+                    browsing_documents.set(true);
+                } else {
+                    return false;
+                }
+                true
+            });
             let described = document.clone();
             wysiwyg::listen(&document, "focusin", move |_: Event| {
                 active_description_entry.set(described.active_element().as_ref().and_then(
@@ -5936,6 +6014,32 @@ pub fn App(
             link_controls::attach(&document, move |action| match action {
                 link_controls::LocalAction::EditLink(index) => open_existing_links(Some(index)),
                 link_controls::LocalAction::EditInclude(line) => open_include(Some(line)),
+                link_controls::LocalAction::OpenInclude(line) => {
+                    let target = source.with_untracked(|src| include_edit::resolved_project_target(src, line));
+                    let url = resources.get_value().and_then(|r| r.url(&owner_path.get_value()?, target.as_deref()?));
+                    if local_filename.with_untracked(Option::is_none) && url.as_deref().is_some_and(open_document) {
+                        return;
+                    }
+                    if folder_picker {
+                        choose_folder(target.as_deref().unwrap_or_default());
+                    } else if browse_documents && local_filename.with_untracked(Option::is_some) {
+                        browsing_documents.set(true);
+                    } else {
+                        open_include(Some(line));
+                    }
+                }
+                link_controls::LocalAction::RemoveInclude(line) => {
+                    let original = source.get_untracked();
+                    match include_edit::remove(&original, line) {
+                        Ok((updated, focus)) => {
+                            let prompt = crate::i18n::action("Remove this reference from the document? The included file will stay in the project.");
+                            if window().confirm_with_message(prompt).unwrap_or(false) {
+                                commit_structure(original, updated, None, focus);
+                            }
+                        }
+                        Err(message) => notice.set(Some(message)),
+                    }
+                }
                 link_controls::LocalAction::EditDisclosure(line) => open_block_properties(line),
                 link_controls::LocalAction::EditBibliographyEntry(item) => {
                     if let Some(selection) = wysiwyg::list_item_selection(&item) {
@@ -6044,16 +6148,28 @@ pub fn App(
     view! {
         <Show when=move || !toolbar.is_empty(is_rich())>
         <div class="toolbar workspace-bar" class:pdf-hidden=pdf_open role="toolbar" aria-label=tr("Formatting") aria-keyshortcuts="Alt+F10"
+            data-tab-name=filename
+            data-tab-path=move || local_filename.with(Option::is_none).then(|| owner_path.get_value()).flatten()
+            data-tab-modified=move || (modified() || included_edits.get()).to_string()
+            data-tab-saving=move || (project_saving.get() || included_saving.get()).to_string()
             node_ref=bar on:click=move |event| command_menu::click(bar, event)
             on:keydown=move |event| command_menu::key(bar, event)
         >
             <div class="file-row">
                 {toolbar.shows(Item::Brand).then(|| view! {
-                    {(!browse_documents).then(|| view! {
+                    {(!browse_documents && !folder_picker).then(|| view! {
                         <span class="brand"><span class="brand-mark">{icon("brand")}</span>"AsciiDoc"</span>
                     })}
                 })}
+                {folder_picker.then(|| view! {
+                    <button class="button project-browser" type="button" aria-haspopup="dialog"
+                        title=tr("Open a folder with manuals, topics and images")
+                        on:click=move |_| choose_folder("")>
+                        {icon("folder")}<span>{tr("Open project")}</span>{icon("chevron")}
+                    </button>
+                })}
                 {browse_documents.then(|| view! {
+                    <div class="project-anchor" node_ref=project_anchor>
                     <button class="button project-browser" type="button" node_ref=project_button
                         title=tr("Open project document") aria-label=tr("Open project document")
                         aria-expanded=move || browsing_documents.get().to_string()
@@ -6063,6 +6179,34 @@ pub fn App(
                         }>
                         {icon("folder")}<span>{project_name.get_value()}</span>{icon("chevron")}
                     </button>
+                    <Show when=move || browsing_documents.get()>
+                        <section class="project-popup" aria-label=tr("Open project document")>
+                            <ProjectFileChooser owner=owner_path.get_value().unwrap_or_default() kind=project::ProjectFileKind::Open
+                                insert_image=Callback::new(move |target| {
+                                    close_browser(());
+                                    open_image_panel(false);
+                                    select_project_image(target);
+                                })
+                                choose=Callback::new(move |target: String| {
+                                    let url = resources.get_value().and_then(|r| r.url(&owner_path.get_value()?, &target));
+                                    if let Some(url) = url && open_document(&url) {
+                                        close_browser(());
+                                    } else {
+                                        notice.set(Some("Unable to open the selected project document.".into()));
+                                    }
+                                }) cancel=Callback::new(close_browser) />
+                            <Show when=move || local_filename.with(Option::is_some)>
+                                <p>{tr("Choose the manual in this project to load its topics and images. Your separate draft stays here.")}</p>
+                            </Show>
+                            {(desktop && crate::browser_folder::available()).then(|| view! {
+                                <button class="button switch-project" type="button" on:click=move |_| {
+                                    close_browser(());
+                                    choose_folder("");
+                                }>{icon("folder")}{tr("Open another project…")}</button>
+                            })}
+                        </section>
+                    </Show>
+                    </div>
                 })}
                 {toolbar.shows(Item::Brand).then(|| view! {
                     <span class="file-name" title=filename>{filename}</span>
@@ -6102,7 +6246,8 @@ pub fn App(
                         </button>
                     })}
                     <Show when=move || toolbar.shows(Item::Open)>
-                        <label class="button" title=tr("Open a document") tabindex="0" role="button" aria-label=tr("Open")
+                        <label class="button" title=tr("Open a single file") tabindex="0" role="button"
+                            aria-label=tr(if folder_picker || browse_documents { "Open file" } else { "Open" })
                             on:keydown=move |event: KeyboardEvent| {
                                 if matches!(event.key().as_str(), "Enter" | " ") {
                                     event.prevent_default();
@@ -6110,7 +6255,7 @@ pub fn App(
                                     label.click();
                                 }
                             }>
-                            {icon("folder")}<span>{tr("Open")}</span>
+                            {icon("document")}<span>{tr(if folder_picker || browse_documents { "Open file" } else { "Open" })}</span>
                             <input
                                 type="file"
                                 accept=".adoc,.asciidoc,.asc,.txt"
@@ -6122,7 +6267,12 @@ pub fn App(
                                         }
                                         close_document_panel();
                                         let name = file.name();
+                                        input.set_value("");
                                         storage::read_file(&file, move |text| {
+                                            if separate_tab() {
+                                                open_file_tab(&name, &text, false);
+                                                return;
+                                            }
                                             if !can_replace_document() { return; }
                                             let blank = text.trim().is_empty();
                                             replace_document(text, name.clone(), true);
@@ -6148,17 +6298,26 @@ pub fn App(
                             {icon("export")}
                         </button>
                     })}
-                    <Show when=move || project_composition && is_rich() && local_filename.with(Option::is_none)
+                    <Show when=move || is_rich() && (folder_picker || browse_documents
+                        || (project_composition && local_filename.with(Option::is_none)))
                         && source.with(|text| text.contains("include::"))>
-                        <button class="button" class:active=move || composed.get()
+                        <button class="button include-view" class:active=move || composed.get() && local_filename.with(Option::is_none)
                             on:click=move |_| {
+                                if folder_picker {
+                                    choose_folder("");
+                                    return;
+                                }
+                                if local_filename.with_untracked(Option::is_some) {
+                                    browsing_documents.set(true);
+                                    return;
+                                }
                                 if !composed.get_untracked() && let Some(workspace) = composition.get_value() {
                                     workspace.retry_missing();
                                 }
                                 composed.update(|enabled| *enabled = !*enabled);
                                 rerender(None);
                             }>
-                            {move || crate::i18n::text(if composed.get() { "Show included references" } else { "Show included content" })}
+                            {move || crate::i18n::text(if composed.get() && local_filename.with(Option::is_none) { "Show included references" } else { "Show included content" })}
                         </button>
                     </Show>
                     <Show when=move || included_edits.get() || included_saving.get()>
@@ -6173,7 +6332,12 @@ pub fn App(
                                     let result = writer.save(&path, &revision, &text).await;
                                     if included_saving.try_get_untracked() != Some(true) { return }
                                     match result {
-                                        Ok(revision) => workspace.saved(&path, revision, text),
+                                        Ok(next) => {
+                                            if let Some(tab) = tab.get_value() {
+                                                tab.saved(&path, &revision, &next, &text);
+                                            }
+                                            workspace.saved(&path, next, text);
+                                        }
                                         Err(error) => {
                                             notice.set(Some(format!("{path}. {error}")));
                                             included_saving.set(false);
@@ -6219,11 +6383,22 @@ pub fn App(
                             {icon("save")}{tr("Save .adoc")}
                         </button>
                     })}
+                    {(typst_available && toolbar.shows(Item::PdfPreview)).then(|| view! {
+                        <button class="button" title=tr("Preview with Typst. Layout and page breaks may differ from publication.")
+                            on:click=move |_| {
+                                close_link_panel();
+                                close_document_panel();
+                                image_panel.set(false);
+                                typst_draft.set(true);
+                                render_pdf();
+                            }>{tr("Typst draft")}</button>
+                    })}
                     {toolbar.shows(Item::PdfPreview).then(|| view! {
                         <button class="button preview-action" on:click=move |_| {
                             close_link_panel();
                             close_document_panel();
                             image_panel.set(false);
+                            typst_draft.set(false);
                             render_pdf();
                         }>
                             {icon("preview")}{tr("PDF preview")}
@@ -7490,21 +7665,6 @@ pub fn App(
         </Show>
 
         <div class="panes" class:rich=move || mode.get() == Mode::Rich class:pdf-hidden=pdf_open>
-            <Show when=move || browsing_documents.get()>
-                <section class="panel authoring-panel" aria-label=tr("Open project document")>
-                    <p class="document-panel-note">{tr("Open a document in a new tab. Your current draft stays here.")}</p>
-                    <ProjectFileChooser owner=owner_path.get_value().unwrap_or_default() kind=project::ProjectFileKind::Open
-                        choose=Callback::new(move |target: String| {
-                            let url = resources.get_value().and_then(|r| r.url(&owner_path.get_value()?, &target));
-                            if let Some(url) = url && let Some(window) = web_sys::window()
-                                && window.open_with_url_and_target_and_features(&url, "_blank", "noopener").is_ok() {
-                                close_browser(());
-                            } else {
-                                notice.set(Some("Unable to open the selected project document.".into()));
-                            }
-                        }) cancel=Callback::new(close_browser) />
-                </section>
-            </Show>
             {move || passthrough_panel.get().map(|block| view! {
                 <crate::passthrough_block::PlainPassthroughPanel block
                     apply=Callback::new(apply_plain_passthrough)
@@ -7944,6 +8104,20 @@ pub fn App(
             <section class="pdf-pane" aria-label=tr("PDF preview")>
                 <div class="toolbar" role="toolbar" aria-label=tr("PDF preview controls")>
                     <button class="button" on:click=move |_| { let _ = close_pdf(); }>{tr("Back to editor")}</button>
+                    {typst_available.then(|| view! {
+                        <select class="button" aria-label=tr("PDF renderer")
+                            disabled=move || pdf_pane.with(|pane| matches!(pane, PdfPane::Rendering))
+                            on:change=move |ev| {
+                                typst_draft.set(event_target_value(&ev) == "typst");
+                                render_pdf();
+                            }>
+                            <option value="asciidoctor" selected=move || !typst_draft.get()>"Asciidoctor PDF"</option>
+                            <option value="typst" selected=move || typst_draft.get()>{tr("Typst draft")}</option>
+                        </select>
+                    })}
+                    <Show when=move || typst_draft.get()>
+                        <strong>{tr("Draft only. Check pagination in Asciidoctor PDF.")}</strong>
+                    </Show>
                     {move || pdf_profile.with_value(|profile| profile.as_ref().map(|profile| {
                         let name = local_filename.get().or_else(|| profile.document.clone());
                         let theme = profile.theme.clone().or_else(|| pdf_source.with(|draft| {
@@ -8605,6 +8779,13 @@ pub fn App(
                     {(!writable_root).then(|| tr(" · Local draft"))}
                 </span>
             </Show>
+            <Show when=move || (folder_picker || browse_documents) && (!project_composition || local_filename.with(Option::is_some))>
+                <span class="draft-status">
+                    {move || crate::i18n::text(if source.with(|text| text.contains("include::")) {
+                        "Single file · Open the project to load topics and images"
+                    } else { "Single file" })}
+                </span>
+            </Show>
             <span class="draft-status">{move || crate::i18n::text(if modified() { "Unsaved changes" } else { "No unsaved changes" })}</span>
             {move || draft_status.get().map(|message| view! { <span class="draft-status">{ui(message)}</span> })}
             {move || {
@@ -8893,6 +9074,7 @@ fn attach_preview_clicks(
     source: RwSignal<String>,
     mode: RwSignal<Mode>,
     notice: RwSignal<Option<String>>,
+    connect: impl Fn(&str) -> bool + 'static,
 ) {
     let on_click = Closure::<dyn FnMut(MouseEvent)>::new(move |ev: MouseEvent| {
         if ev.default_prevented() || ev.button() > 1 {
@@ -8901,14 +9083,11 @@ fn attach_preview_clicks(
         let Some(target) = preview_event_element(ev.as_ref()) else {
             return;
         };
-        if target
-            .closest("a[data-include-unavailable]")
-            .ok()
-            .flatten()
-            .is_some()
-        {
+        if let Ok(Some(link)) = target.closest("a[data-include-unavailable]") {
             ev.prevent_default();
-            notice.set(Some("This file can’t be opened here. Check the include path or open the document in its project.".into()));
+            if !connect(&link.get_attribute("data-include-unavailable").unwrap_or_default()) {
+                notice.set(Some("This file can’t be opened here. Check the include path or open the document in its project.".into()));
+            }
             return;
         }
         if follow_project_reference(&target, &ev).is_some()
@@ -9011,11 +9190,28 @@ fn attach_toc_title(
     });
 }
 
+fn workspace_available() -> bool {
+    crate::function_option(&window().into(), "adeOpenDocument").is_some()
+}
+
+fn open_document(url: &str) -> bool {
+    if let Some(open) = crate::function_option(&window().into(), "adeOpenDocument") {
+        return open.call1(&wasm_bindgen::JsValue::NULL, &url.into()).is_ok();
+    }
+    window().open_with_url_and_target_and_features(url, "_blank", "noopener").is_ok()
+}
+
+fn open_file_tab(name: &str, text: &str, new_document: bool) {
+    if let Some(open) = crate::function_option(&window().into(), "adeOpenFile") {
+        let _ = open.call3(&wasm_bindgen::JsValue::NULL, &name.into(), &text.into(), &new_document.into());
+    }
+}
+
 fn follow_project_reference(target: &Element, event: &MouseEvent) -> Option<()> {
     let link = target.closest(&format!("a[{}]", link_controls::PROJECT_REFERENCE)).ok()??;
     let url = link.get_attribute(link_controls::PROJECT_REFERENCE)?;
     event.prevent_default();
-    let _ = window().open_with_url_and_target_and_features(&url, "_blank", "noopener");
+    open_document(&url);
     Some(())
 }
 

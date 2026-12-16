@@ -2,6 +2,23 @@
 
 use leptos::prelude::*;
 
+/// The initial folder dialog is created by the browser's directory adapter.
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = setDocumentIcon)]
+pub fn set_document_icon(container: &web_sys::Element) {
+    set_icon(container, "document");
+}
+
+/// Preview controls live in the document iframe, outside the toolbar view.
+pub(crate) fn set_icon(button: &web_sys::Element, name: &'static str) {
+    use leptos::tachys::view::{Mountable, Render};
+
+    if button.get_attribute("data-icon").as_deref() != Some(name) {
+        button.set_text_content(None);
+        icon(name).build().mount(button, None);
+        let _ = button.set_attribute("data-icon", name);
+    }
+}
+
 pub(crate) fn icon(name: &'static str) -> impl IntoView {
     let path = match name {
         "globe" => "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-5.5 5.5-5.5 14.5 0 20 5.5-5.5 5.5-14.5 0-20Z",
@@ -9,6 +26,8 @@ pub(crate) fn icon(name: &'static str) -> impl IntoView {
         "file-plus" => "M5 21V3h10l4 4v14H5ZM14 3v5h5M9 14h6m-3-3v6",
         "folder" => "M3 19V5h6l2 2h9v3M3 19l2-9h17l-2 9H3Z",
         "save" => "M4 20V4h12l4 4v12H4ZM8 4v6h7V4M8 20v-6h8v6",
+        "open" => "M10 5H4v15h15v-6M13 4h7v7M20 4 9 15",
+        "resize" => "M5 5l14 14m-10 0h10V9",
         "export" => "M12 15V3m-5 5 5-5 5 5M4 13v7h16v-7",
         "preview" => {
             "M10 21H4V3h10l5 5v2M14 3v5h5M19 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0Zm-1.3 3.2L21 22"
@@ -24,6 +43,7 @@ pub(crate) fn icon(name: &'static str) -> impl IntoView {
         "unlink" => {
             "M14 5a4 4 0 0 1 6 6l-3 3M10 19a4 4 0 0 1-6-6l3-3M4 4l16 16M10 3v2M3 10h2m14 4h2m-7 5v2"
         }
+        "grid" => "M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
         "list" => "M4 5h.5M4 12h.5M4 19h.5M9 5h12M9 12h12M9 19h12",
         "steps" => "M3 5l2-1v6M3 15a2 2 0 1 1 3 2l-3 3h4M11 7h10m-10 10h10",
         "note" => "M3 5h18v13H10l-5 4v-4H3ZM12 8.5v.1M12 12v3",

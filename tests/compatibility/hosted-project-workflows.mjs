@@ -1,4 +1,4 @@
-// node tests/compatibility/hosted-project-workflows.mjs --url=http://127.0.0.1:8080/
+// node tests/compatibility/hosted-project-workflows.mjs --url=http://127.0.0.1:8081/
 // Only the Trunk build is required. The host supplies both projects in memory.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { watchSource } from "./editor-workflow.mjs";
 
 const url = new URL(process.argv.find(arg => arg.startsWith("--url="))?.slice(6)
-    ?? "http://127.0.0.1:8080/");
+    ?? "http://127.0.0.1:8081/");
 const modulePath = process.env.PLAYWRIGHT_MODULE;
 const { chromium } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : "playwright");
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome" });

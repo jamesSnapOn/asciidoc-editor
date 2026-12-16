@@ -526,6 +526,7 @@ Choose text within one editable heading, paragraph, list item, or cell.	Välj te
 Choose the Book document type to use this heading style.	Välj bokdokumenttypen för att använda denna rubriksstil.
 Choose the ID of an existing named footnote.	Välj ID för en befintlig namngiven fotnot.
 Choose the destination paragraph again.	Välj målstycket igen.
+Choose the manual in this project to load its topics and images. Your separate draft stays here.	Välj manualen i projektet för att läsa in avsnitt och bilder. Ditt separata utkast finns kvar här.
 Choose the section to move again.	Välj avsnittet du vill flytta igen.
 Choose the sole opening block before the first chapter of a book part.	Välj det enda öppningsblocket innan det första kapitlet i en bokdel.
 Choose the sole opening paragraph before the first chapter of a book part.	Välj den enda öppningspunkten före det första kapitlet i en bokdel.
@@ -1581,12 +1582,17 @@ Open Review comments first.	Öppna Granskningskommentarer först.
 Open Sans	Open Sans
 Open a document	Öppna dokument
 Open a document in a new tab. Your current draft stays here.	Öppna ett dokument i en ny flik. Ditt utkast finns kvar här.
+Open a folder with manuals, topics and images	Öppna en mapp med manualer, avsnitt och bilder
+Open a single file	Öppna en enskild fil
+Open another project…	Öppna ett annat projekt…
 Open block	Öppet block
 Open circle	Ofylld cirkel
+Open file	Öppna fil
 Open image link in a new tab	Öppna bildlänken i en ny flik
 Open included file	Öppna inkluderad fil
 Open link in	Öppna länk i
 Open linked document	Öppna länkat dokument
+Open project	Öppna projekt
 Open project document	Öppna projektdokument
 Open the placed contents properties again.	Öppna de placerade innehållsegenskaperna igen.
 Open this document with a local publishing profile to check its legacy title.	Öppna dokumentet med en lokal publiceringsprofil för att kontrollera titeln i det äldre formatet.
@@ -2005,6 +2011,8 @@ Side panel	Sidopanel
 Sidebar	Sidoruta
 Sides	Sidor
 Sine	Sinus
+Single file	Enskild fil
+Single file · Open the project to load topics and images	Enskild fil · Öppna projektet för att läsa in avsnitt och bilder
 Single line	En rad
 Single-line attribute condition	Attributvillkor på en rad
 Size (optional, for example 2x)	Storlek (valfritt, till exempel 2x)
@@ -2840,3 +2848,22 @@ of	av
 {} warning(s)	Varningar ({})
 {} width	Bredd för {}
 “Done” and “To do” will replace the checkboxes.	”Done” och ”To do” ersätter kryssrutorna.
+Remove reference	Ta bort referens
+Remove this reference from the document? The included file will stay in the project.	Vill du ta bort referensen från dokumentet? Den inkluderade filen finns kvar i projektet.
+Back to files	Tillbaka till filer
+Filter folders	Filtrera mappar
+Filter files or search subfolders with *.adoc	Filtrera filer eller sök i undermappar med *.adoc
+Filter files or search subfolders with *.png	Filtrera filer eller sök i undermappar med *.png
+Preview {}	Förhandsvisa {}
+1 match	1 träff
+{} matches	{} träffar
+Filter files or use * to search subfolders	Filtrera filer eller sök i undermappar med *
+Show images in this folder and its subfolders	Visa bilder i den här mappen och dess undermappar
+Filter images	Filtrera bilder
+Image view	Bildvisning
+List view	Listvy
+No images match.	Inga bilder matchar sökningen.
+Typst draft	Typst-utkast
+PDF renderer	PDF-motor
+Draft only. Check pagination in Asciidoctor PDF.	Endast utkast. Kontrollera sidbrytningarna i Asciidoctor PDF.
+Preview with Typst. Layout and page breaks may differ from publication.	Förhandsvisa med Typst. Layout och sidbrytningar kan skilja sig från den publicerade versionen.

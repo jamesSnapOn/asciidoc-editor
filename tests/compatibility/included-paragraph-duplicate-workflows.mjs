@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -32,8 +33,8 @@ try {
     await mkdir(pathFor("topics"));
     await writeFile(pathFor(rootFile), root);
     await writeFile(pathFor(ownerFile), owner);
-    server = spawn(process.env.PYTHON ?? "python3", [
-        "tools/pdf-preview.py", "--project-root", project, "--document", rootFile,
+    server = spawn(projectService, [
+        "--project-root", project, "--document", rootFile,
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
     ]);
@@ -148,7 +149,7 @@ function serverUrl(process) {
         let output = "";
         process.stdout.on("data", chunk => {
             output += chunk;
-            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/);
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
             if (url) resolve(new URL(url[0]));
         });
         process.stderr.on("data", chunk => { output += chunk; });

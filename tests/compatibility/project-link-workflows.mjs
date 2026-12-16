@@ -1,3 +1,4 @@
+import { projectService } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
@@ -57,7 +58,7 @@ const linked = [
     "include::{parts}/settings.adoc[tag=published]",
     "",
 ].join("\r\n");
-const canvas = page => page.frameLocator(".preview > iframe");
+const canvas = page => page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
 let server;
 let browser;
 try {
@@ -77,8 +78,8 @@ try {
     await writeFile(join(root, "topics", "dial.svg"),
         '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="#194b75"/></svg>');
     await writeFile(join(root, "topics", "Excerpt.txt"), "A listing excerpt.\n");
-    server = spawn(process.env.PYTHON ?? "python3", [
-        "tools/pdf-preview.py", "--project-root", root, "--document", owner,
+    server = spawn(projectService, [
+        "--project-root", root, "--document", owner,
         "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
         "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
     ]);
@@ -148,16 +149,13 @@ try {
     await headings.selectOption({label: "Ranges by model"});
     assert.equal(await address.inputValue(), `${target}#pressure-ranges`);
     assert.equal(await headings.locator('option[value="hidden-limits"]').count(), 0);
-    const [assembled] = await Promise.all([
-        page.context().waitForEvent("page"),
-        page.getByRole("link", {name: "Open linked document", exact: true}).click(),
-    ]);
-    const nested = canvas(assembled).locator("h3#pressure-ranges");
+    const assembled = new URL(await page.getByRole("link", {name: "Open linked document", exact: true}).evaluate(a => a.dataset.editProjectReference || a.href), page.url());
+    await page.getByRole("link", {name: "Open linked document", exact: true}).click();
+    const nested = canvas(page).locator("h3#pressure-ranges");
     await nested.waitFor();
-    assert.equal(new URL(assembled.url()).hash, "#pressure-ranges");
-    assert.equal(await assembled.locator("textarea.source").isVisible(), false);
-    await assembled.close();
-    await page.bringToFront();
+    assert.equal(assembled.hash, "#pressure-ranges");
+    assert.equal(await page.locator("textarea.source:visible").count(), 0);
+    await page.locator(".document-tabs [aria-selected=true] + .close-tab").click();
     await headings.selectOption({label: "Check the valve"});
     assert.equal(await address.inputValue(), `${target}#valve`);
     await page.getByRole("button", {name: "Insert link", exact: true}).click();
@@ -170,21 +168,18 @@ try {
     await headings.waitFor();
     assert.equal(await headings.inputValue(), "valve");
     await headings.selectOption({label: "Maintenance"});
-    const [opened] = await Promise.all([
-        page.context().waitForEvent("page"),
-        page.getByRole("link", {name: "Open linked document", exact: true}).click(),
-    ]);
-    const destination = canvas(opened).getByRole("heading", {name: "Maintenance", exact: true});
+    const opened = new URL(await page.getByRole("link", {name: "Open linked document", exact: true}).evaluate(a => a.dataset.editProjectReference || a.href), page.url());
+    await page.getByRole("link", {name: "Open linked document", exact: true}).click();
+    const destination = canvas(page).getByRole("heading", {name: "Maintenance", exact: true});
     await destination.waitFor();
-    assert.equal(new URL(opened.url()).hash, "#_maintenance");
+    assert.equal(opened.hash, "#_maintenance");
     assert(await destination.evaluate(element => {
         const view = element.ownerDocument.defaultView;
         const top = element.getBoundingClientRect().top;
         return view.scrollY > 0 && top >= 0 && top < view.innerHeight;
     }), "opening the linked document scrolls to the chosen heading");
-    assert.equal(await opened.locator("textarea.source").isVisible(), false);
-    await opened.close();
-    await page.bringToFront();
+    assert.equal(await page.locator("textarea.source:visible").count(), 0);
+    await page.locator(".document-tabs [aria-selected=true] + .close-tab").click();
     await page.keyboard.press("Escape");
     await browse.waitFor({state: "hidden"});
     await verifyFiles(inserted);
@@ -217,17 +212,14 @@ try {
     assert.equal(await headings.inputValue(), "_maintenance");
     assert.equal(await link.getAttribute("href"), "../topics/Pump%2070%25%20guide.v2.html#_maintenance");
     await page.keyboard.press("Escape");
-    const [linkedPage] = await Promise.all([
-        page.context().waitForEvent("page"),
-        link.click(),
-    ]);
-    const openedHeading = canvas(linkedPage).getByRole("heading", {name: "Maintenance", exact: true});
+    const linkedPage = new URL(await link.evaluate(a => a.dataset.editProjectReference || a.href), page.url());
+    await link.click();
+    const openedHeading = canvas(page).getByRole("heading", {name: "Maintenance", exact: true});
     await openedHeading.waitFor();
-    assert.equal(new URL(linkedPage.url()).searchParams.get("include"), "../topics/Pump 70% guide.v2.asc");
-    assert.equal(new URL(linkedPage.url()).hash, "#_maintenance");
-    assert.equal(await linkedPage.locator("textarea.source").isVisible(), false);
-    await linkedPage.close();
-    await page.bringToFront();
+    assert.equal(linkedPage.searchParams.get("include"), "../topics/Pump 70% guide.v2.asc");
+    assert.equal(linkedPage.hash, "#_maintenance");
+    assert.equal(await page.locator("textarea.source:visible").count(), 0);
+    await page.locator(".document-tabs [aria-selected=true] + .close-tab").click();
     await verifyFiles(legacyLink);
 
     const [published] = await Promise.all([
@@ -271,15 +263,12 @@ print(json.dumps(urls))`], {input: await published.body(), encoding: "utf8"});
     await verifyFiles(legacyLink);
     await link.press("Alt+Enter");
     await headings.selectOption("gauge-position");
-    const [openedFigure] = await Promise.all([
-        page.context().waitForEvent("page"),
-        page.getByRole("link", {name: "Open linked document", exact: true}).click(),
-    ]);
-    await canvas(openedFigure).locator(".imageblock#gauge-position").waitFor();
-    assert.equal(new URL(openedFigure.url()).hash, "#gauge-position");
-    assert.equal(await openedFigure.locator("textarea.source").isVisible(), false);
-    await openedFigure.close();
-    await page.bringToFront();
+    const openedFigure = new URL(await page.getByRole("link", {name: "Open linked document", exact: true}).evaluate(a => a.dataset.editProjectReference || a.href), page.url());
+    await page.getByRole("link", {name: "Open linked document", exact: true}).click();
+    await canvas(page).locator(".imageblock#gauge-position").waitFor();
+    assert.equal(openedFigure.hash, "#gauge-position");
+    assert.equal(await page.locator("textarea.source:visible").count(), 0);
+    await page.locator(".document-tabs [aria-selected=true] + .close-tab").click();
     await page.getByRole("button", {name: "Save link", exact: true}).click();
     const figureLink = legacyLink.replace("#_maintenance,", "#gauge-position,");
     await save(figureLink);
@@ -348,7 +337,7 @@ function serverUrl(process) {
         let output = "";
         process.stdout.on("data", chunk => {
             output += chunk;
-            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?pdf-preview/);
+            const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
             if (url) resolve(new URL(url[0]));
         });
         process.stderr.on("data", chunk => { output += chunk; });
