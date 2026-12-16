@@ -1,0 +1,3 @@
+This paragraph came from the included topic.
+
+image::graphics/broken.svg[Included flow,48,36,opts=interactive,fallback=alternate-preview.png]

@@ -1,0 +1,57 @@
+--- a/src/blocks/block.rs
++++ b/src/blocks/block.rs
+@@ -153,6 +153,19 @@
+     NoMatch,
+ }
+
++/// Check the first line only. Parsing the value during lookahead could
++/// evaluate a counter twice. Attribute::parse validates the full entry.
++pub(super) fn starts_document_attribute(line: Span<'_>) -> bool {
++    let Some((name, value)) = line
++        .data()
++        .strip_prefix(':')
++        .and_then(|s| s.split_once(':'))
++    else {
++        return false;
++    };
++    !name.is_empty() && (value.is_empty() || value.starts_with([' ', '\t']))
++}
++
+ impl<'src> Block<'src> {
+     /// Parse a block of any type and return a `Block` that describes it.
+     ///
+@@ -339,8 +352,7 @@
+
+         // Look for document attributes first since these don't support block
+         // metadata.
+-        if first_line.starts_with(':')
+-            && (first_line.ends_with(':') || first_line.contains(": "))
++        if starts_document_attribute(first_line)
+             && let Some(attr) = Attribute::parse(source, parser)
+         {
+             let mut warnings: Vec<Warning<'src>> = vec![];
+--- a/src/blocks/simple.rs
++++ b/src/blocks/simple.rs
+@@ -446,9 +446,9 @@
+         }
+
+         // A leading line comment sitting directly above a line that begins a
+-        // new block — block metadata (a `.Title`, or a `[...]`
+-        // attribute list or `[[...]]` anchor) or a block delimiter (a
+-        // delimited block or a table), media, TOC or an admonition — must not absorb that line as
++        // new block — a document attribute, block metadata (a `.Title`,
++        // `[...]` attribute list or `[[...]]` anchor), a block or table
++        // delimiter, media, TOC or an admonition — must not absorb that line as
+         // paragraph content. Terminate the comment-only block here so
+         // the following line gets a fresh dispatch and can attach as
+         // metadata to (or open) the block it decorates. Without this,
+@@ -465,7 +465,8 @@
+             && skipped_comment_line
+             && filtered_lines.is_empty()
+             && style == SimpleBlockStyle::Paragraph
+-            && (block_title_text(line).is_some()
++            && (super::block::starts_document_attribute(line)
++                || block_title_text(line).is_some()
+                 || MediaBlock::starts_macro(line.data())
+                 || line.starts_with("toc::")
+                 || super::admonition::starts_with_admonition_label(line)

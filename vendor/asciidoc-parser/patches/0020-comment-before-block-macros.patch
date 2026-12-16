@@ -1,0 +1,57 @@
+--- a/src/blocks/media.rs
++++ b/src/blocks/media.rs
+@@ -62,6 +62,10 @@
+ }
+ 
+ impl<'src> MediaBlock<'src> {
++    pub(crate) fn starts_macro(line: &str) -> bool {
++        line.starts_with("image::") || line.starts_with("video::") || line.starts_with("audio::")
++    }
++
+     /// Returns a document-order iterator over this block's direct child blocks.
+     ///
+     /// A media block (image, audio, or video) never has child blocks, so this
+--- a/src/blocks/block.rs
++++ b/src/blocks/block.rs
+@@ -582,10 +582,7 @@
+             // Try to discern the block type by scanning the first line.
+             let line = metadata.block_start.take_normalized_line();
+ 
+-            if line.item.starts_with("image::")
+-                || line.item.starts_with("video::")
+-                || line.item.starts_with("audio::")
+-            {
++            if MediaBlock::starts_macro(line.item.data()) {
+                 let mut media_block_maw = MediaBlock::parse(&metadata, parser);
+ 
+                 if let Some(mut media_block) = media_block_maw.item {
+--- a/src/blocks/simple.rs
++++ b/src/blocks/simple.rs
+@@ -3,7 +3,7 @@
+     attributes::Attrlist,
+     blocks::{
+         ChildBlocks, CompoundDelimitedBlock, ContentModel, IsBlock, ListItemMarker,
+-        RawDelimitedBlock, TableBlock,
++        MediaBlock, RawDelimitedBlock, TableBlock,
+         caption::assign_block_caption,
+         metadata::{BlockMetadata, block_title_text},
+     },
+@@ -419,7 +419,7 @@
+         // A leading line comment sitting directly above a line that begins a
+         // new block — block metadata (a `.Title`, or a `[...]`
+         // attribute list or `[[...]]` anchor) or a block delimiter (a
+-        // delimited block or a table) — must not absorb that line as
++        // delimited block or a table), media, TOC or an admonition — must not absorb that line as
+         // paragraph content. Terminate the comment-only block here so
+         // the following line gets a fresh dispatch and can attach as
+         // metadata to (or open) the block it decorates. Without this,
+@@ -437,6 +437,9 @@
+             && filtered_lines.is_empty()
+             && style == SimpleBlockStyle::Paragraph
+             && (block_title_text(line).is_some()
++                || MediaBlock::starts_macro(line.data())
++                || line.starts_with("toc::")
++                || super::admonition::starts_with_admonition_label(line)
+                 || (line.starts_with('[') && line.ends_with(']'))
+                 || RawDelimitedBlock::is_valid_delimiter(&line)
+                 || CompoundDelimitedBlock::is_valid_delimiter(&line)

@@ -1,0 +1,413 @@
+--- a/src/blocks/table.rs
++++ b/src/blocks/table.rs
+@@ -1,4 +1,4 @@
+-use std::{borrow::Cow, collections::VecDeque, rc::Rc, sync::Arc};
++use std::{borrow::Cow, collections::VecDeque, ops::Range, rc::Rc, sync::Arc};
+ 
+ use self_cell::self_cell;
+ 
+@@ -11,6 +11,7 @@
+     },
+     content::{Content, SubstitutionGroup},
+     document::{Footnote, InterpretedValue, TocConfig, TocMode},
++    inlines::InlineNode,
+     parser::{
+         AttributeValue, InlineRenderer, ModificationContext, ReferenceResolver, ReferenceWarnings,
+         ResolvedAttributes, SourceLine, built_in_attr, built_in_attrs_iter,
+@@ -1372,13 +1373,63 @@
+ /// by [`parse_csv_fields`] or [`parse_dsv_fields`].
+ ///
+ /// `content` is the field's value span with surrounding whitespace already
+-/// stripped. `replacement` holds the value after quote or escape processing
+-/// when it differs from `content` (a CSV value with a doubled-quote escape, or
+-/// a DSV value with a backslash-escaped separator); it is `None` when the span
+-/// is the verbatim value.
++/// stripped. `replacement` holds the value after quote or escape processing,
++/// preserving exact spans for the unchanged parts when possible.
+ struct DataField<'src> {
+     content: Span<'src>,
+-    replacement: Option<String>,
++    replacement: Option<FilteredField<'src>>,
++}
++
++enum FilteredField<'src> {
++    Unmapped(String),
++    Mapped(Vec<InlineNode<'src>>),
++}
++
++impl<'src> FilteredField<'src> {
++    fn with_edits(
++        source: Span<'src>,
++        rendered: String,
++        edits: impl Iterator<Item = (Range<usize>, CowStr<'src>)>,
++    ) -> Self {
++        // The reconstructed pieces must reproduce the existing decoded text
++        // exactly. If a reader transformation was not represented by these
++        // edits, keep the decoded value with the original coarse span.
++        let mut seed = Vec::new();
++        let mut offset = 0;
++        let mut remaining = rendered.as_str();
++        for (range, value) in edits {
++            let unchanged = source.slice(offset..range.start);
++            let Some(rest) = remaining
++                .strip_prefix(unchanged.data())
++                .and_then(|rest| rest.strip_prefix(value.as_ref()))
++            else {
++                return Self::Unmapped(rendered);
++            };
++            if !unchanged.is_empty() {
++                seed.push(InlineNode::Text {
++                    value: unchanged.data().into(),
++                    location: unchanged,
++                });
++            }
++            offset = range.end;
++            seed.push(InlineNode::Text {
++                value,
++                location: source.slice(range),
++            });
++            remaining = rest;
++        }
++        let end = source.slice_from(offset..);
++        if end.data() != remaining {
++            return Self::Unmapped(rendered);
++        }
++        if !end.is_empty() {
++            seed.push(InlineNode::Text {
++                value: end.data().into(),
++                location: end,
++            });
++        }
++        Self::Mapped(seed)
++    }
+ }
+ 
+ /// Parse a CSV/TSV region into its [fields](DataField), returning them in
+@@ -1533,8 +1584,18 @@
+         trimmed
+     };
+ 
+-    let value = squeeze_quotes(content.data());
+-    let replacement = (value != content.data()).then_some(value);
++    let raw = content.data();
++    let value = squeeze_quotes(raw);
++    let replacement = (value != raw).then(|| {
++        let mut offset = 0;
++        let edits = std::iter::from_fn(|| {
++            let start = offset + raw.get(offset..)?.find("\"\"")?;
++            let tail = raw.get(start..)?;
++            offset = start + tail.len() - tail.trim_start_matches('"').len();
++            Some((start..offset, CowStr::from("\"")))
++        });
++        FilteredField::with_edits(content, value, edits)
++    });
+ 
+     DataField {
+         content,
+@@ -1705,14 +1766,28 @@
+     let trimmed = trim_surrounding_whitespace(region.slice(start..end));
+     let value = trimmed.data();
+     let replacement = value.contains(escaped).then(|| {
+-        if !value.contains('\n') {
+-            return value.replace(escaped, separator);
+-        }
+-        value
+-            .split('\n')
+-            .map(|line| trim_data_line_end(line).replace(escaped, separator))
+-            .collect::<Vec<_>>()
+-            .join("\n")
++        let rendered = if value.contains('\n') {
++            value
++                .split('\n')
++                .map(|line| trim_data_line_end(line).replace(escaped, separator))
++                .collect::<Vec<_>>()
++                .join("\n")
++        } else {
++            value.replace(escaped, separator)
++        };
++        let edits = value.match_indices(escaped).map(|(start, token)| {
++            let end = start + token.len();
++            // When an escaped separator continues the field onto the next
++            // line, the reader strips padding but keeps the line break.
++            let end_with_padding = value
++                .get(end..)
++                .and_then(|tail| tail.split_once('\n'))
++                .filter(|(padding, _)| trim_data_line_end(padding).is_empty())
++                .map_or(end, |(padding, _)| end + padding.len());
++            let separator = token.strip_prefix('\\').unwrap_or(token);
++            (start..end_with_padding, CowStr::from(separator))
++        });
++        FilteredField::with_edits(trimmed, rendered, edits)
+     });
+ 
+     DataField {
+@@ -1734,7 +1809,7 @@
+ /// normal group otherwise.
+ fn process_content<'src>(
+     trimmed: Span<'src>,
+-    replacement: Option<String>,
++    replacement: Option<FilteredField<'src>>,
+     style: ColumnStyle,
+     parser: &mut Parser,
+     warnings: &mut Vec<Warning<'src>>,
+@@ -2036,17 +2111,22 @@
+         parser.sectnumlevels = saved_sectnumlevels;
+         TableCellContent::AsciiDoc(cell)
+     } else {
+-        let mut content = match replacement {
+-            Some(replacement) => Content::from_filtered(trimmed, replacement),
+-            None => Content::from(trimmed),
+-        };
+-
+         let substitutions = if style == ColumnStyle::Literal {
+             SubstitutionGroup::Verbatim
+         } else {
+             SubstitutionGroup::Normal
+         };
+-        substitutions.apply(&mut content, parser, None);
++        let mut content = Content::from(trimmed);
++        match replacement {
++            Some(FilteredField::Mapped(seed)) => {
++                substitutions.apply_to_mapped_text(&mut content, parser, seed);
++            }
++            Some(FilteredField::Unmapped(replacement)) => {
++                content = Content::from_filtered(trimmed, replacement);
++                substitutions.apply(&mut content, parser, None);
++            }
++            None => substitutions.apply(&mut content, parser, None),
++        }
+ 
+         TableCellContent::Simple(content)
+     }
+@@ -2283,7 +2363,9 @@
+         // its content verbatim (see [`process_content`]).
+         let escaped = format!("\\{separator}");
+         let replacement = if style != ColumnStyle::AsciiDoc && trimmed.data().contains(&escaped) {
+-            Some(trimmed.data().replace(&escaped, separator))
++            Some(FilteredField::Unmapped(
++                trimmed.data().replace(&escaped, separator),
++            ))
+         } else {
+             None
+         };
+@@ -3403,6 +3485,62 @@
+     };
+ 
+     #[test]
++    fn decoded_data_fields_keep_the_authored_spans_of_passthroughs() {
++        use crate::{
++            blocks::{Block, FindBlocks, TableCellContent},
++            inlines::InlineNode,
++        };
++
++        for (attributes, field, token) in [
++            (
++                "format=dsv",
++                "A:Check \\:+++<br>+++next+++<br>+++last",
++                "+++<br>+++",
++            ),
++            (
++                "format=dsv,separator=::",
++                "A::Check \\::pass:[<br>]next",
++                "pass:[<br>]",
++            ),
++            (
++                "format=csv",
++                "A,\"Check \"\"fitting\"\"+++<br>+++next\"",
++                "+++<br>+++",
++            ),
++            (
++                "format=tsv",
++                "A\t\"Check \"\"fitting\"\"pass:[<br>]next\"",
++                "pass:[<br>]",
++            ),
++        ] {
++            let input = format!("[{attributes},cols=2*]\n|===\n{field}\n|===");
++            let document = crate::Parser::default().parse(&input);
++            let cell = document.descendant_blocks().find_map(|block| {
++                let Block::Table(table) = block else {
++                    return None;
++                };
++                match table.body_rows().first()?.cells().get(1)?.content() {
++                    TableCellContent::Simple(cell) => Some(cell),
++                    TableCellContent::AsciiDoc(_) => None,
++                }
++            });
++            let breaks: Vec<_> = cell
++                .into_iter()
++                .flat_map(|cell| cell.inlines())
++                .filter_map(|node| match node {
++                    InlineNode::Raw {
++                        value, location, ..
++                    } if value.as_ref() == "<br>" => {
++                        Some((location.byte_offset(), location.data()))
++                    }
++                    _ => None,
++                })
++                .collect();
++            assert_eq!(breaks, input.match_indices(token).collect::<Vec<_>>());
++        }
++    }
++
++    #[test]
+     fn tsv_ignores_trailing_tabs_without_shifting_raw_field_offsets() {
+         let raw = "A\t\t  \nB\nC\tD";
+         let (fields, width) =
+@@ -3446,8 +3584,10 @@
+         assert_eq!(width, 3);
+         let raw: Vec<_> = fields.iter().map(|field| field.content.data()).collect();
+         assert_eq!(raw, ["A", "B\\::  \n  C", "D", "E", "F", "G"]);
+-        let continued = fields.get(1).and_then(|field| field.replacement.as_deref());
+-        assert_eq!(continued, Some("B::\n  C"));
++        assert_eq!(
++            fields.get(1).and_then(filtered_value).as_deref(),
++            Some("B::\n  C")
++        );
+     }
+ 
+     #[test]
+@@ -3455,9 +3595,23 @@
+         let (fields, width) = super::parse_dsv_fields(Span::new("A|B\\|\n"), "|", |_| true);
+         assert_eq!(width, 2);
+         assert_eq!(
+-            fields.last().and_then(|field| field.replacement.as_deref()),
++            fields.last().and_then(filtered_value).as_deref(),
+             Some("B|")
+         );
++    }
++
++    fn filtered_value(field: &super::DataField<'_>) -> Option<String> {
++        match field.replacement.as_ref()? {
++            super::FilteredField::Unmapped(value) => Some(value.clone()),
++            super::FilteredField::Mapped(seed) => Some(
++                seed.iter()
++                    .filter_map(|node| match node {
++                        super::InlineNode::Text { value, .. } => Some(value.as_ref()),
++                        _ => None,
++                    })
++                    .collect(),
++            ),
++        }
+     }
+ 
+     #[test]
+--- a/src/content/substitution_group.rs
++++ b/src/content/substitution_group.rs
+@@ -260,7 +260,18 @@
+         parser: &Parser,
+         attrlist: Option<&Attrlist<'src>>,
+     ) {
+-        self.apply_inner(content, parser, attrlist, None);
++        self.apply_inner(content, parser, attrlist, None, None);
++    }
++
++    /// Runs the same substitutions and one-time registrations on a decoded
++    /// field, retaining the source locations of unchanged text pieces.
++    pub(crate) fn apply_to_mapped_text<'src>(
++        &self,
++        content: &mut Content<'src>,
++        parser: &Parser,
++        seed: Vec<InlineNode<'src>>,
++    ) {
++        self.apply_inner(content, parser, None, None, Some(seed));
+     }
+ 
+     /// [`apply`](Self::apply) for a description-list **term**, which is the one
+@@ -283,7 +294,7 @@
+         parser: &Parser,
+         warnings: &mut Vec<Warning<'src>>,
+     ) {
+-        self.apply_inner(content, parser, None, Some(warnings));
++        self.apply_inner(content, parser, None, Some(warnings), None);
+     }
+ 
+     fn apply_inner<'src>(
+@@ -292,20 +303,10 @@
+         parser: &Parser,
+         attrlist: Option<&Attrlist<'src>>,
+         term_warnings: Option<&mut Vec<Warning<'src>>>,
++        seed: Option<Vec<InlineNode<'src>>>,
+     ) {
+-        // The pre-substitution value the build is seeded from.
+-        //
+-        // Unconditional: every parse builds the tree, and nothing re-enters
+-        // this seam during a build — a passthrough carrying its own
+-        // substitution list was the only caller that ever did, and
+-        // `passthrough_text` builds and folds its body's own tree directly
+-        // through `build_for_group`. The seam is single-pass: nothing else
+-        // computes a rendered string here. Every differential corpus reads
+-        // its golden from the frozen recordings in `parser/snapshots/`
+-        // instead (see `inline_builder::snapshot` and that directory's
+-        // README for why).
+-        let value = content.rendered.clone();
+-
++        // A normal value or a mapped seed goes through one build and the
++        // same diagnostic, rendering and registration pass.
+         {
+             // Where this build's own diagnostics start — see
+             // `Parser::drain_builder_diagnostics_since` for why a mark rather
+@@ -326,13 +327,22 @@
+             // owned-source substitution in the crate uses.
+             let warnings_before_build = parser.substitution_warnings_len();
+ 
+-            let tree = crate::content::inline_builder::build_for_group(
+-                self,
+-                value,
+-                content.original(),
+-                parser,
+-                attrlist,
+-            );
++            let tree = match seed {
++                Some(seed) => crate::content::inline_builder::build_for_seed(
++                    self,
++                    seed,
++                    content.original(),
++                    parser,
++                    attrlist,
++                ),
++                None => crate::content::inline_builder::build_for_group(
++                    self,
++                    content.rendered.clone(),
++                    content.original(),
++                    parser,
++                    attrlist,
++                ),
++            };
+ 
+             // Everything this build recorded into the substitution-warning
+             // buffer is incidental (see `warnings_before_build`), and all of it
+--- a/src/content/inline_builder/mod.rs
++++ b/src/content/inline_builder/mod.rs
+@@ -638,13 +638,28 @@
+     parser: &Parser,
+     attrlist: Option<&Attrlist<'src>>,
+ ) -> Vec<InlineNode<'src>> {
+-    let steps = group.steps();
+-
+     if value.is_empty() {
+         return vec![];
+     }
+-
+-    let mut nodes = vec![InlineNode::Text { value, location }];
++    build_for_seed(
++        group,
++        vec![InlineNode::Text { value, location }],
++        location,
++        parser,
++        attrlist,
++    )
++}
++
++/// Runs the inline substitutions on text pieces with their own source spans.
++/// A field uses this when decoding replaces only a few of its source bytes.
++pub(crate) fn build_for_seed<'src>(
++    group: &SubstitutionGroup,
++    mut nodes: Vec<InlineNode<'src>>,
++    location: Span<'src>,
++    parser: &Parser,
++    attrlist: Option<&Attrlist<'src>>,
++) -> Vec<InlineNode<'src>> {
++    let steps = group.steps();
+ 
+     // The fused per-step gate: while the tree is still a single `Text` node,
+     // one shared scan of its bytes (see [`trigger_scan`]) answers every

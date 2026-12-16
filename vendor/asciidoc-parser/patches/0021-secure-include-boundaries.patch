@@ -1,0 +1,52 @@
+--- a/src/blocks/simple.rs
++++ b/src/blocks/simple.rs
+@@ -9,6 +9,7 @@
+     },
+     content::{Content, SubstitutionGroup},
+     inlines::InlineNode,
++    parser::{Fidelity, Transform},
+     span::MatchedItem,
+     strings::CowStr,
+ };
+@@ -281,6 +282,18 @@
+     }
+ }
+ 
++// A secure-mode include becomes a generated link before block parsing.
++// An authored link with role=include must retain normal paragraph behavior.
++fn is_include_placeholder(parser: &Parser, line: usize) -> bool {
++    parser
++        .owned_cell_source_maps
++        .last()
++        .or(parser.source_map.as_ref())
++        .is_some_and(|map| {
++            map.origin_at(line, 1).fidelity == Fidelity::Synthetic(Transform::SecureLinkRewrite)
++        })
++}
++
+ /// Parse the content-bearing lines for this block.
+ ///
+ /// If `force_paragraph_style` is true, indented content is treated as a
+@@ -414,6 +427,22 @@
+             && is_section_header(line.data(), parser.level_offset())
+         {
+             break;
++        }
++
++        // Keep generated references anchored to their own lines. Filtering
++        // out a leading comment otherwise shifts the inline reference onto
++        // the comment. A following page break needs its own block dispatch.
++        if !stop_for_list_items && !comment_style && style == SimpleBlockStyle::Paragraph {
++            if skipped_comment_line && is_include_placeholder(parser, line.line()) {
++                break;
++            }
++            if !filtered_lines.is_empty()
++                && (line.data().trim_end() == "<<<"
++                    || (line.starts_with("//") && !line.starts_with("///")))
++                && (source.line()..line.line()).all(|n| is_include_placeholder(parser, n))
++            {
++                break;
++            }
+         }
+ 
+         // A leading line comment sitting directly above a line that begins a

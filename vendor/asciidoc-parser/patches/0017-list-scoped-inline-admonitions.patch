@@ -1,0 +1,98 @@
+--- a/src/blocks/admonition.rs
++++ b/src/blocks/admonition.rs
+@@ -3,7 +3,7 @@
+     attributes::Attrlist,
+     blocks::{
+         AdmonitionVariant, Block, ChildBlocks, CompoundDelimitedBlock, ContentModel, IsBlock,
+-        RawDelimitedBlock, SimpleBlock, TableBlock, metadata::BlockMetadata,
++        ListItemMarker, RawDelimitedBlock, SimpleBlock, TableBlock, metadata::BlockMetadata,
+     },
+     content::Content,
+     document::InterpretedValue,
+@@ -77,6 +77,8 @@
+     pub(crate) fn parse(
+         metadata: &BlockMetadata<'src>,
+         parser: &mut Parser,
++        parent_list_markers: Option<&[ListItemMarker<'src>]>,
++        is_continuation: bool,
+     ) -> Option<MatchAndWarnings<'src, Option<MatchedItem<'src, Self>>>> {
+         // Masquerade form: the block style names an admonition type.
+         if let Some(style) = metadata.attrlist.as_ref().and_then(|a| a.block_style())
+@@ -101,6 +103,8 @@
+                 parser,
+                 variant,
+                 content_start,
++                parent_list_markers,
++                is_continuation,
+             ));
+         }
+ 
+@@ -183,6 +187,8 @@
+         parser: &mut Parser,
+         variant: AdmonitionVariant,
+         content_start: Span<'src>,
++        parent_list_markers: Option<&[ListItemMarker<'src>]>,
++        is_continuation: bool,
+     ) -> MatchAndWarnings<'src, Option<MatchedItem<'src, Self>>> {
+         // Build a metadata that begins after the stripped label so that the
+         // paragraph content is parsed without it. The admonition retains the
+@@ -197,7 +203,15 @@
+             block_start: content_start,
+         };
+ 
+-        if let Some(inner) = SimpleBlock::parse(&inner_metadata, parser) {
++        // A compact admonition attached to a list item ends at the next peer
++        // or ancestor item, even if the source omits an intervening blank line.
++        let inner = match parent_list_markers {
++            Some(markers) => {
++                SimpleBlock::parse_for_list_item(&inner_metadata, parser, is_continuation, markers)
++            }
++            None => SimpleBlock::parse(&inner_metadata, parser),
++        };
++        if let Some(inner) = inner {
+             return Self::finish(
+                 metadata,
+                 parser,
+@@ -470,6 +484,30 @@
+             // it exists to fail that test loudly, so it is uncovered while the
+             // tests pass.
+             other => panic!("expected an admonition block, got {other:?}"),
++        }
++    }
++
++    #[test]
++    fn compact_inline_admonition_preserves_list_ownership() {
++        for source in [
++            "* Parent.\n** Nested.\n+\nNOTE: Attached detail.\nContinued text.\n** Next nested item.\n* Next parent item.",
++            ". Parent.\r\n.. Nested.\r\n+\r\nTIP: Attached detail.\r\nContinued text.\r\n.. Next nested item.\r\n. Next parent item.",
++        ] {
++            let root = parse_one(source);
++            let outer = root.child_blocks().collect::<Vec<_>>();
++            assert_eq!(outer.len(), 2);
++            assert!(outer[1].span().data().contains("Next parent item."));
++
++            let nested = outer[0].child_blocks().nth(1).unwrap();
++            let inner = nested.child_blocks().collect::<Vec<_>>();
++            assert_eq!(inner.len(), 2);
++            assert!(inner[1].span().data().contains("Next nested item."));
++
++            let note = as_admonition(inner[0].child_blocks().nth(1).unwrap());
++            assert_eq!(
++                note.content.as_ref().unwrap().rendered_html(),
++                "Attached detail.\nContinued text."
++            );
+         }
+     }
+ 
+--- a/src/blocks/block.rs
++++ b/src/blocks/block.rs
+@@ -443,7 +443,8 @@
+         let mut simple_block_mi = None;
+ 
+         if !is_literal {
+-            if let Some(mut adm_maw) = AdmonitionBlock::parse(&metadata, parser)
++            if let Some(mut adm_maw) =
++                AdmonitionBlock::parse(&metadata, parser, parent_list_markers, is_continuation)
+                 && let Some(adm) = adm_maw.item
+             {
+                 if !adm_maw.warnings.is_empty() {

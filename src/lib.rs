@@ -18,25 +18,90 @@
 //! strict Content-Security-Policy has nothing to say about.
 
 mod app;
+mod workspace;
+mod authoring;
+mod authoring_panel;
+mod bibliography_edit;
+mod block_edit;
+mod block_properties;
+mod browser_folder;
+mod callout_edit;
+mod clear_formatting;
+mod clipboard;
+mod command_menu;
+mod comment_edit;
+mod conditional_edit;
+mod container_styles;
+mod diagram_arrow;
+mod diagram_edit;
+mod diagram_node;
+mod diagram_panel;
+mod document_author_panel;
+mod document_settings;
+mod editor_icon;
+mod equation_builder;
+mod equation_edit;
+mod equation_panel;
+mod find_text;
+mod font_icons;
 mod highlight;
+mod http;
+mod i18n;
+mod include_edit;
+mod include_panel;
 mod inline;
+mod inline_authoring;
+mod inline_icon;
+mod inline_icon_panel;
+mod inline_image;
+mod inline_image_panel;
+mod legacy_title;
 mod line_ends;
+mod link_controls;
+mod link_edit;
 mod list;
+mod list_edit;
+mod list_projection;
+pub mod local_project;
+mod media_panel;
+mod media_properties;
+mod named_styles;
+mod page_break_style;
+mod paragraph_style;
+mod paragraph_style_panel;
+mod passthrough_block;
+mod preferences;
+pub mod pdf_preview;
+mod preview_variant;
+mod project;
+mod project_chooser;
+mod project_search;
+mod project_adapter;
+mod project_images;
+mod project_link_panel;
+mod prose;
+mod publishing_layout;
+mod reference_targets;
 mod render;
+mod section_edit;
+mod section_styles;
 mod source;
 mod storage;
 mod style;
 mod sync;
 mod table;
+mod table_edit;
+mod table_import;
+mod table_structure;
+mod tag_edit;
 mod theme;
+mod toc;
 mod toolbar;
+mod verbatim_edit;
+mod writer_template;
 mod wysiwyg;
 
-use std::{
-    any::Any,
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{any::Any, cell::RefCell, rc::Rc};
 
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, prelude::*};
@@ -47,7 +112,11 @@ pub const SAMPLE: &str = include_str!("../assets/sample.adoc");
 
 /// The editor's own styling, put on the page once however many editors it
 /// holds.
-const STYLE: &str = include_str!("../assets/app.css");
+const STYLE: &str = concat!(
+    include_str!("../assets/app.css"),
+    include_str!("../assets/workspace.css"),
+    include_str!("../assets/inspector.css"),
+);
 const STYLE_ID: &str = "asciidoc-editor-style";
 
 /// What the styling hangs off, put on the element the editor is given.
@@ -77,6 +146,10 @@ export interface MountOptions {
      * such as `/files/`. Defaults to the page's own address.
      */
     baseUrl?: string;
+    /** Project resources for this editor instance, independent of publishing. Supply value too. */
+    project?: EditorProject;
+    /** Same-origin PDF renderer. The editor sends the current AsciiDoc as JSON. */
+    pdfPreview?: { endpoint: string; typstPreview?: boolean; document?: string; theme?: string; templates?: DocumentTemplate[]; styles?: NamedStyle[]; running_fields?: string[] };
     /**
      * Which of the toolbar's buttons to show. Without it, all of them.
      */
@@ -89,8 +162,53 @@ export interface MountOptions {
     theme?: Theme;
 }
 
+export type ProjectFileKind = "document" | "source" | "image" | "artwork" | "audio" | "video";
+export interface ProjectEntry {
+    name: string;
+    /** Canonical path from the project root. */
+    path: string;
+    /** Authorable path relative to owner. Omit for folders. */
+    target?: string;
+}
+
+export interface EditorProject {
+    name?: string;
+    /** Canonical path of the opening document. */
+    document: string;
+    /** Opaque concurrency token for value. Omit for a read-only opening document. */
+    revision?: string;
+    initialAnchor?: string;
+    /** Start with included topics expanded even when project files are writable. */
+    composeOnOpen?: boolean;
+    /** Same-origin project asset directory for file icons and publishing diagnostics. */
+    assetsRoot?: string;
+    read(owner: string, target: string): Promise<{document: string; source: string; revision?: string}>;
+    list?(owner: string, folder: string, kind: ProjectFileKind): Promise<ProjectEntry[]>;
+    /** Same-origin editor URL. Omit if the host handles navigation. */
+    url?(owner: string, target: string): string | undefined;
+    /** Return the revision of the persisted snapshot. Reject on conflict. */
+    save?(document: string, revision: string, source: string): Promise<string>;
+}
+
 /** Light or dark defaults for the editor's own colours. */
 export type Theme = "dark" | "light" | "auto";
+
+/** Local document defaults and the configured preview theme. */
+export interface DocumentTemplate {
+    id: string;
+    label: string;
+    doctype?: string;
+    theme?: string;
+    themesdir?: string;
+    styles?: NamedStyle[];
+    running_fields?: string[];
+    diagnostic?: string;
+}
+
+export interface NamedStyle {
+    role: string;
+    formatting: Record<string, string>;
+}
 
 /**
  * A button on the toolbar, by its stable id. Shortcuts (ctrl+B and so on)
@@ -103,6 +221,7 @@ export type ToolbarItem =
     | "italic"
     | "link"
     | "code"
+    | "textStyles"
     | "bulletList"
     | "numberedList"
     | "admonition"
@@ -114,16 +233,25 @@ export type ToolbarItem =
     | "redo"
     | "table"
     | "rule"
+    | "pageBreak"
     | "image"
+    | "insertBlock"
+    | "inlineElement"
+    | "newDocument"
+    | "documentSettings"
+    | "documentAttributes"
+    | "findReplace"
     | "open"
     | "saveAdoc"
-    | "exportHtml";
+    | "exportHtml"
+    | "pdfPreview";
 
 /**
- * A run of buttons, named as a whole: `format` (bold, italic, link, code),
+ * A run of buttons, named as a whole: `format` (bold, italic, link, code, textStyles),
  * `lists` (bulletList, admonition, numberedList), `blocks` (body, quote,
  * codeBlock, headings), `history` (undo, redo), `insert` (table, rule,
- * image), `file` (open, saveAdoc, exportHtml).
+ * pageBreak, image, insertBlock, inlineElement), `file` (newDocument, documentSettings,
+ * documentAttributes, findReplace, open, saveAdoc, exportHtml, pdfPreview).
  */
 export type ToolbarGroup = "format" | "lists" | "blocks" | "history" | "insert" | "file";
 
@@ -172,9 +300,8 @@ extern "C" {
 #[wasm_bindgen]
 pub struct Editor {
     source: RwSignal<String>,
-    /// Whether the document came with CRLF line ends. The editor works on LF
-    /// and hands them back.
-    crlf: Rc<Cell<bool>>,
+    /// The authored line endings, restored on export from the LF buffer.
+    line_endings: Rc<RefCell<line_ends::Layout>>,
     /// Kept so that unmounting can happen on demand rather than never.
     mounted: Option<Box<dyn Any>>,
     /// Kept so that destroying gives the element back as it was found.
@@ -188,25 +315,27 @@ const THEME_ATTRIBUTE: &str = "data-ade-theme";
 impl Editor {
     /// The document, as AsciiDoc.
     pub fn value(&self) -> String {
-        line_ends::restore(self.source.get_untracked(), self.crlf.get())
+        self.line_endings
+            .borrow()
+            .restore(self.source.get_untracked())
     }
 
     /// Replaces the document.
     #[wasm_bindgen(js_name = setValue)]
     pub fn set_value(&self, source: String) {
-        self.crlf.set(line_ends::is_crlf(&source));
-        self.source.set(line_ends::to_lf(source));
+        self.line_endings.replace(line_ends::Layout::read(&source));
+        self.source.set(line_ends::for_editor(source));
     }
 
     /// Calls `callback` with the document whenever it changes.
     #[wasm_bindgen(js_name = onChange)]
     pub fn on_change(&self, callback: ChangeCallback) {
         let source = self.source;
-        let crlf = Rc::clone(&self.crlf);
+        let line_endings = Rc::clone(&self.line_endings);
         let callback: js_sys::Function = callback.unchecked_into();
 
         Effect::new(move |_| {
-            let document = line_ends::restore(source.get(), crlf.get());
+            let document = line_endings.borrow().restore(source.get());
             let _ = callback.call1(&JsValue::NULL, &JsValue::from_str(&document));
         });
     }
@@ -230,29 +359,106 @@ impl Editor {
 /// the buttons to show or hide, and `theme` for light or dark defaults.
 #[wasm_bindgen]
 pub fn mount(target: &MountTarget, options: Option<MountOptions>) -> Result<Editor, JsValue> {
+    let options = options.map(JsValue::from).unwrap_or(JsValue::UNDEFINED);
+    let autosave = string_option(&options, "autosave");
+    let value =
+        raw_string(&options, "value").or_else(|| autosave.as_deref().and_then(storage::load));
+    mount_editor(
+        target,
+        &options,
+        value,
+        autosave.map(app::Autosave::LocalStorage),
+        None,
+    )
+}
+
+/// Mounts the standalone editor after its browser draft has been opened.
+pub async fn mount_desktop(target: &MountTarget, options: MountOptions) -> Result<Editor, JsValue> {
+    mount_desktop_project(target, options.into(), None).await
+}
+
+async fn mount_desktop_project(
+    target: &MountTarget,
+    options: JsValue,
+    project: Option<project::Project>,
+) -> Result<Editor, JsValue> {
+    let (draft, autosave) = match string_option(&options, "autosave") {
+        Some(key) => match storage::load_draft(&key).await {
+            Ok(draft) => (draft, Some(app::Autosave::Desktop(key))),
+            Err(_) => (storage::load(&key), Some(app::Autosave::Unavailable)),
+        },
+        None => (None, None),
+    };
+    let draft = match (draft, string_option(&options, "legacyAutosave")) {
+        (None, Some(key)) => storage::load_draft(&key)
+            .await
+            .unwrap_or_else(|_| storage::load(&key)),
+        (draft, _) => draft,
+    };
+    let value = draft.or_else(|| raw_string(&options, "value"));
+    mount_editor(target, &options, value, autosave, project)
+}
+
+fn mount_editor(
+    target: &MountTarget,
+    options: &JsValue,
+    value: Option<String>,
+    autosave: Option<app::Autosave>,
+    project: Option<project::Project>,
+) -> Result<Editor, JsValue> {
     console_error_panic_hook::set_once();
 
     let host = resolve(target.as_ref())?;
-    let options = options.map(JsValue::from).unwrap_or(JsValue::UNDEFINED);
-
-    let autosave = string_option(&options, "autosave");
-    let value = string_option(&options, "value")
-        .or_else(|| autosave.as_deref().and_then(storage::load))
-        .unwrap_or_else(|| SAMPLE.to_string());
-    let rich = bool_option(&options, "richText").unwrap_or(true);
-    let on_file = function_option(&options, "onFile");
-    let base = string_option(&options, "baseUrl")
+    let value = value.unwrap_or_else(|| SAMPLE.to_string());
+    let rich = bool_option(options, "richText").unwrap_or(true);
+    let on_file = function_option(options, "onFile");
+    let base = string_option(options, "baseUrl")
         .map(|base| absolute(&host, &base))
         .transpose()?;
-    let toolbar = toolbar_option(&options)?;
-    let theme = theme::Theme::parse(string_option(&options, "theme").as_deref())
+    let hosted = project_adapter::project(options)?;
+    let local = hosted.is_none();
+    let mut project = match hosted.or(project) {
+        Some(project) => Some(project),
+        None => local_project::legacy_session(options)?,
+    };
+    if let Some(binding) = project.as_mut()
+        && let Some(root) = &binding.assets_root
+    {
+        let url = web_sys::Url::new(&absolute(&host, root)?)?;
+        let location = web_sys::window()
+            .ok_or("Missing browser window")?
+            .location();
+        if url.origin() != location.origin()?
+            || !matches!(url.protocol().as_str(), "http:" | "https:")
+            || !url.pathname().ends_with('/')
+            || !url.search().is_empty()
+            || !url.hash().is_empty()
+        {
+            return Err("project.assetsRoot must be a same-origin directory ending in /".into());
+        }
+        binding.assets_root = Some(url.pathname());
+    }
+    let mut pdf_preview = pdf_preview_option(options)?;
+    if let Some(profile) = &mut pdf_preview {
+        profile.local_proofs = local && project.is_some();
+        if profile.local_proofs
+            && let Some(binding) = project.as_ref()
+            && binding.revision.is_some()
+        {
+            profile.proof_file = Some(pdf_preview::ProofFile::Editable(binding.document.clone()));
+        } else if !profile.local_proofs {
+            profile.proof_file = None;
+        }
+    }
+    let mut toolbar = toolbar_option(options)?;
+    if pdf_preview.is_none() {
+        toolbar = toolbar.without(toolbar::Item::PdfPreview);
+    }
+    let theme = theme::Theme::parse(string_option(options, "theme").as_deref())
         .map_err(|error| JsValue::from_str(&error))?;
 
-    // Every edit splices lines back together with LF. A document written with
-    // CRLF would come back with every line changed, so it is edited as LF and
-    // handed back the way it came.
-    let crlf = Rc::new(Cell::new(line_ends::is_crlf(&value)));
-    let value = line_ends::to_lf(value);
+    let line_endings = Rc::new(RefCell::new(line_ends::Layout::read(&value)));
+    let value = line_ends::for_editor(value);
 
     add_style(&host)?;
     // Added rather than assigned: the page may well have dressed the element
@@ -265,19 +471,35 @@ pub fn mount(target: &MountTarget, options: Option<MountOptions>) -> Result<Edit
     // returns, so it is there to take afterwards.
     let carried: Rc<RefCell<Option<RwSignal<String>>>> = Rc::new(RefCell::new(None));
     let taken = Rc::clone(&carried);
+    let document_line_ends = Rc::clone(&line_endings);
 
+    let desktop = host.has_attribute("data-asciidoc-desktop");
+    let initial_filename = string_option(options, "initialFilename");
+    let new_document = bool_option(options, "newDocument").unwrap_or(false);
+    let bind_media = function_option(options, "bindMedia");
+    let preference_host = host.clone();
     let mounted = leptos::mount::mount_to(host.clone(), move || {
+        if desktop {
+            workspace::Tab::install(&preference_host);
+            preferences::install(preference_host);
+        }
         let source = RwSignal::new(value.clone());
         *taken.borrow_mut() = Some(source);
 
         view! {
             <app::App
+                initial_filename=initial_filename
+                new_document=new_document
+                bind_media=bind_media
                 source=source
+                line_endings=Rc::clone(&document_line_ends)
                 autosave=autosave.clone()
                 rich=rich
                 on_file=on_file.clone()
                 base=base.clone()
                 toolbar=toolbar
+                project=project.clone()
+                pdf_preview=pdf_preview.clone()
             />
         }
     });
@@ -289,7 +511,7 @@ pub fn mount(target: &MountTarget, options: Option<MountOptions>) -> Result<Edit
 
     Ok(Editor {
         source,
-        crlf,
+        line_endings,
         mounted: Some(Box::new(mounted)),
         host,
     })
@@ -339,16 +561,48 @@ fn absolute(host: &HtmlElement, base: &str) -> Result<String, JsValue> {
 }
 
 fn string_option(options: &JsValue, name: &str) -> Option<String> {
+    raw_string(options, name).filter(|value| !value.is_empty())
+}
+
+fn raw_string(options: &JsValue, name: &str) -> Option<String> {
     js_sys::Reflect::get(options, &JsValue::from_str(name))
         .ok()?
         .as_string()
-        .filter(|value| !value.is_empty())
 }
 
 fn bool_option(options: &JsValue, name: &str) -> Option<bool> {
     js_sys::Reflect::get(options, &JsValue::from_str(name))
         .ok()?
         .as_bool()
+}
+
+fn pdf_preview_option(options: &JsValue) -> Result<Option<app::PdfPreview>, JsValue> {
+    let preview = js_sys::Reflect::get(options, &JsValue::from_str("pdfPreview"))
+        .unwrap_or(JsValue::UNDEFINED);
+    if preview.is_undefined() || preview.is_null() {
+        return Ok(None);
+    }
+    let endpoint = string_option(&preview, "endpoint")
+        .ok_or_else(|| JsValue::from_str("pdfPreview requires a renderer endpoint"))?;
+    let templates = js_sys::Reflect::get(&preview, &"templates".into())?;
+    let templates =
+        pdf_preview::parse_templates(&templates).map_err(|error| JsValue::from_str(&error))?;
+    Ok(Some(app::PdfPreview {
+        typst_preview: endpoint == pdf_preview::ENDPOINT
+            && bool_option(&preview, "typstPreview").unwrap_or(false),
+        local_proofs: false,
+        proof_file: string_option(&preview, "projectDocument")
+            .map(pdf_preview::ProofFile::ReadOnly),
+        endpoint,
+        document: string_option(&preview, "document"),
+        theme: string_option(&preview, "theme"),
+        templates,
+        fixed_styles: pdf_preview::parse_styles(&preview),
+        fixed_running_fields: pdf_preview::parse_running_fields(&preview),
+        diagram_preview: bool_option(&preview, "diagramPreview").unwrap_or(false),
+        graphviz_preview: bool_option(&preview, "graphvizPreview").unwrap_or(false),
+        mathematical_preview: bool_option(&preview, "mathematicalPreview").unwrap_or(false),
+    }))
 }
 
 /// The `toolbar` option: `{ show?: string[], hide?: string[] }`.

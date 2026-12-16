@@ -46,12 +46,17 @@ name = "asciidoc-editor"
 version = "0.2.0"
 dependencies = [
  "asciidoc-html5",
+ "asciidoc-parser",
  "console_error_panic_hook",
  "getrandom 0.3.4",
+ "glob",
+ "html-escape",
  "js-sys",
  "leptos",
  "regex",
  "send_wrapper",
+ "serde",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -69,8 +74,6 @@ dependencies = [
 [[package]]
 name = "asciidoc-parser"
 version = "0.31.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a91192d93348262fb15911c1b163409b468b51e6a3ea4d7cdb90c3e4522fe54"
 dependencies = [
  "ahash",
  "bytecount",
@@ -529,6 +532,12 @@ dependencies = [
  "r-efi 6.0.0",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "glob"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "gloo-net"

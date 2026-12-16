@@ -172,6 +172,7 @@
  * override, its sheet being adopted after the page's.
  */
 :where(.asciidoc-editor) {
+  position: relative;
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -186,7 +187,6 @@
  * than over the page.
  */
 .asciidoc-editor {
-  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -264,7 +264,7 @@
 .asciidoc-editor .button input[type="file"] { display: none; }
 
 /*
- * The link and image panels hang over the top of the panes, below the
+ * The link and document settings panels hang over the top of the panes, below the
  * toolbars, rather than sitting in the column, so opening one does not push
  * the document down. Inside the panes, they sit below the toolbars however
  * many rows those wrap into.
@@ -276,6 +276,11 @@
   left: 0;
   right: 0;
   display: flex;
+  /* Long forms scroll inside the editor. Focusing a field at the end of
+     a form must never scroll the whole workspace under its toolbar. */
+  max-block-size: min(60vh, 85%);
+  overflow: auto;
+  overscroll-behavior: contain;
   align-items: flex-end;
   gap: 0.6rem;
   padding: 0.6rem 0.75rem;
@@ -310,6 +315,203 @@
 }
 .asciidoc-editor .panel input[type="text"]:focus { outline: none; border-color: var(--_ade-accent); }
 .asciidoc-editor .panel input[type="file"] { display: none; }
+
+.asciidoc-editor .comment-panel {
+  flex-wrap: wrap;
+  max-height: 60vh;
+  overflow: auto;
+}
+.asciidoc-editor .comment-choices {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: 8rem;
+  overflow: auto;
+}
+.asciidoc-editor .comment-choices:empty { display: none; }
+.asciidoc-editor .comment-panel textarea {
+  color: var(--_ade-fg);
+  background: var(--_ade-bg);
+  border: 1px solid var(--_ade-border);
+  border-radius: 0.35rem;
+  padding: 0.4rem;
+  font: inherit;
+}
+
+.asciidoc-editor .image-panel {
+  position: static;
+  flex: none;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--_ade-border);
+  box-shadow: none;
+}
+.asciidoc-editor .image-panel .image-field { flex: 1 1 10rem; }
+.asciidoc-editor .image-panel input[type="text"] { min-width: 0; width: 100%; }
+.asciidoc-editor .project-image-chooser .authoring-actions { flex-wrap: wrap; }
+.asciidoc-editor :is(.image-position, .image-file) { align-self: center; }
+.asciidoc-editor .image-position { color: var(--_ade-fg-dim); }
+.asciidoc-editor .image-file { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.asciidoc-editor .image-thumbnail { width: 2rem; height: 2rem; object-fit: contain; }
+.asciidoc-editor .image-filename { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asciidoc-editor .image-error { flex-basis: 100%; color: var(--_ade-warn); }
+.asciidoc-editor .image-layout-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block-start: 0.5rem;
+}
+.asciidoc-editor .image-layout[open] { flex-basis: 100%; }
+.asciidoc-editor .image-layout-fields label { flex: 1 1 8rem; }
+.asciidoc-editor .image-layout-fields select {
+  color: var(--_ade-fg);
+  background: var(--_ade-input-bg);
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  padding: 0.3rem 0.5rem;
+  font: inherit;
+}
+.asciidoc-editor .document-layout[open] { flex-basis: 100%; }
+.asciidoc-editor .document-layout-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding-block-start: 0.5rem;
+}
+.asciidoc-editor .document-layout-fields :is(input[type="number"], select) {
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  color: var(--_ade-fg);
+  background: var(--_ade-input-bg);
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  font: inherit;
+}
+.asciidoc-editor .document-layout-fields fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  min-inline-size: 0;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+}
+.asciidoc-editor .document-layout-fields fieldset input[type="number"] {
+  inline-size: 5rem;
+}
+.asciidoc-editor .block-actions summary {
+  cursor: pointer;
+  padding: 0.3rem 0.5rem;
+}
+.asciidoc-editor .block-actions .button {
+  margin-inline: 0.12rem;
+}
+
+.asciidoc-editor .text-style-menu { position: relative; }
+.asciidoc-editor .text-style-actions {
+  position: absolute;
+  inset: auto auto auto 0;
+  z-index: 15;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.4rem;
+  background: var(--_ade-bg-raised);
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+}
+.asciidoc-editor .outline-actions {
+  max-block-size: min(60vh, 30rem);
+  min-inline-size: 15rem;
+  max-inline-size: min(28rem, calc(100vw - 2rem));
+  overflow: auto;
+}
+.asciidoc-editor .outline-actions .button {
+  text-align: start;
+  white-space: normal;
+}
+.asciidoc-editor .authoring-panel {
+  position: static;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  border-top: 1px solid var(--_ade-border);
+  box-shadow: none;
+}
+.asciidoc-editor .authoring-position { align-self: center; color: var(--_ade-fg-dim); }
+.asciidoc-editor .authoring-panel :is(input, select, textarea) {
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  color: var(--_ade-fg);
+  background: var(--_ade-input-bg);
+  font: inherit;
+}
+.asciidoc-editor .authoring-body { flex: 1 1 16rem; }
+.asciidoc-editor .authoring-body textarea { resize: vertical; }
+.asciidoc-editor .authoring-actions { display: flex; gap: 0.5rem; }
+.asciidoc-editor .diagram-panel {
+  max-block-size: 65vh;
+  overflow: auto;
+}
+.asciidoc-editor .diagram-panel .authoring-actions {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-block-end: 0.5rem;
+}
+.asciidoc-editor .diagram-panel :is(fieldset, details, label, input[type="text"], select) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.asciidoc-editor .diagram-panel .record-fields {
+  order: 1;
+  flex-basis: 100%;
+  margin-inline: 0;
+}
+.asciidoc-editor .record-fields .authoring-actions label {
+  flex: 1 1 100%;
+}
+.asciidoc-editor .authoring-error { flex-basis: 100%; color: var(--_ade-warn); }
+
+.asciidoc-editor :is(.link-panel, .document-panel) { flex-wrap: wrap; }
+.asciidoc-editor :is(.link-panel, .document-panel) label { min-width: 0; max-width: 100%; }
+.asciidoc-editor :is(.link-panel, .document-panel) input[type="text"] { min-width: 0; }
+.asciidoc-editor :is(.link-picker, .document-template, .project-link-fields) select {
+  width: min(20rem, 100%);
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-input-bg);
+  color: var(--_ade-fg);
+  font: inherit;
+}
+.asciidoc-editor :is(.link-picker, .document-template, .project-link-fields) select:focus-visible { outline: 2px solid var(--_ade-accent); }
+.asciidoc-editor .project-link-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.asciidoc-editor .project-link-fields .authoring-actions { flex-wrap: wrap; }
+.asciidoc-editor .document-panel-note { flex-basis: 100%; margin: 0; color: var(--_ade-fg-dim); }
+.asciidoc-editor .document-panel-note[role="alert"] { color: var(--_ade-warn); }
+.asciidoc-editor .document-panel .document-checkbox { flex-direction: row; align-items: center; align-self: center; }
+.asciidoc-editor .document-author-fields {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--_ade-border);
+}
+.asciidoc-editor .document-author-fields legend { padding-inline-end: 0.5rem; color: var(--_ade-fg-dim); }
+.asciidoc-editor .document-author-fields > button { justify-self: start; }
+.asciidoc-editor .document-author-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; }
+.asciidoc-editor .document-author-row label { flex: 0 1 16rem; }
+.asciidoc-editor .document-author-actions { display: flex; gap: 0.25rem; }
+.asciidoc-editor .draft-status { margin-inline-end: 1rem; }
 
 /* ---- panes ---- */
 
@@ -367,6 +569,16 @@
 
 .asciidoc-editor .preview { min-width: 0; background: var(--_ade-preview-bg); }
 .asciidoc-editor .preview iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+.asciidoc-editor .pdf-hidden { display: none; }
+.asciidoc-editor .pdf-pane { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.asciidoc-editor .pdf-profile { min-width: 0; overflow-wrap: anywhere; color: var(--_ade-fg-dim); }
+.asciidoc-editor .pdf-document { flex: 1; width: 100%; min-height: 0; border: 0; }
+.asciidoc-editor .pdf-message { margin: 0; padding: 1.25rem; overflow: auto; }
+.asciidoc-editor .pdf-error { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--_ade-warn); }
+.asciidoc-editor .pdf-diagnostics { padding: .5rem .85rem; color: var(--_ade-warn); }
+.asciidoc-editor .pdf-diagnostics summary { cursor: pointer; }
+.asciidoc-editor .pdf-diagnostics pre { max-height: 8rem; overflow: auto; margin: .5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- editor: transparent textarea over a highlighted <pre> ---- */
 
@@ -443,3 +655,45 @@
   text-overflow: ellipsis;
 }
 .asciidoc-editor .status .warn { color: var(--_ade-warn); }
+
+.asciidoc-editor .template-copy {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  padding: .8rem 1rem;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+}
+.asciidoc-editor .template-copy > :is(label, p, details) { grid-column: 1 / -1; }
+.asciidoc-editor .template-copy summary { cursor: pointer; }
+.asciidoc-editor .template-copy .document-layout-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+}
+.asciidoc-editor .template-copy .document-layout-fields label { min-width: 0; }
+
+.asciidoc-editor form:has(.equation-builder) .equation-notation { display: none; }
+.asciidoc-editor .equation-builder {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(17rem, 2fr);
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  overflow: hidden;
+}
+.asciidoc-editor .equation-sample {
+  display: grid;
+  place-items: center;
+  font-size: 1.65rem;
+  padding: .8rem;
+  background: white;
+  color: #24292f;
+  overflow: auto;
+}
+.asciidoc-editor .equation-fields { overflow: auto; max-height: 31vh; padding: .65rem; }
+.asciidoc-editor .equation-row { display: flex; align-items: flex-end; gap: .6rem; }
+.asciidoc-editor .equation-row label { flex: 1 1 8rem; }
+.asciidoc-editor .equation-row input { flex: 1 1 10rem; }
+.asciidoc-editor .equation-row + .equation-row { margin-top: .5rem; }

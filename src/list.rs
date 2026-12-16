@@ -1,9 +1,9 @@
 //! Turning a rendered list back into AsciiDoc.
 //!
-//! A list is edited as a single block rather than item by item: the rendered
-//! `ul`/`ol` is what becomes editable, so the browser's own list behaviour —
-//! Enter starting an item, Backspace merging one — works untouched, and the
-//! whole list is written back over the source lines it came from.
+//! A list is edited as a single block rather than item by item. The rendered
+//! `ul`/`ol` is the editing host, and the whole list is written back over its
+//! original source range. Structural commands keep each item's nested content
+//! with that item before the host is serialized.
 //!
 //! This matters because the renderer marks the *list* with a source line, not
 //! its items; an individual item has no line of its own to write back to.
@@ -46,11 +46,18 @@ pub fn to_asciidoc(list: &List, marker: char) -> String {
 fn write(list: &List, marker: char, depth: usize, lines: &mut Vec<String>) {
     // Only unordered lists carry a style worth preserving; ordered items are
     // always written with `.`, whatever numbering the source used.
-    let marker = if list.ordered { '.' } else { marker };
+    let marker = if list.ordered {
+        '.'
+    } else if depth > 1 {
+        // A repeated dash is an open block delimiter. Nested bullets use
+        // asterisks even if their outer list was authored with dashes.
+        '*'
+    } else {
+        marker
+    };
 
     for item in &list.items {
-        let text = inline::to_asciidoc(&item.content);
-        let text = text.trim();
+        let text = inline::block_text(&item.content);
 
         // An item with neither text nor children is one the user has started
         // but not filled in; it has nothing to write.
@@ -195,6 +202,33 @@ fn take_task_marker(content: &mut [Inline]) -> Option<bool> {
     Some(done)
 }
 
+/// A task marker by itself does not count as text at a split position.
+pub fn has_label(node: &Node) -> bool {
+    let mut content = inline::from_node(node);
+    take_task_marker(&mut content);
+    !inline::block_text(&content).is_empty()
+}
+
+/// Keeps the gap at the start of a moved text run while the writer types at
+/// that boundary. The inline serializer writes this as an ordinary space.
+pub fn keep_leading_space(node: &Node) {
+    if let Some(first) = first_text(node)
+        && let Some(text) = first.node_value()
+        && let Some(rest) = text.strip_prefix(' ')
+    {
+        first.set_node_value(Some(&format!("\u{a0}{rest}")));
+    }
+}
+
+fn first_text(node: &Node) -> Option<Node> {
+    if node.node_type() == Node::TEXT_NODE && node.node_value().is_some_and(|text| !text.is_empty())
+    {
+        Some(node.clone())
+    } else {
+        children(node).find_map(|child| first_text(&child))
+    }
+}
+
 /// Reads a node as a nested list, seeing through the wrapper the renderer puts
 /// around one (`<div class="ulist"><ul>…`).
 fn as_list(node: &Node) -> Option<List> {
@@ -287,6 +321,7 @@ mod tests {
         };
 
         assert_eq!(to_asciidoc(&nested, '*'), "* outer\n** inner\n* after");
+        assert_eq!(to_asciidoc(&nested, '-'), "- outer\n** inner\n- after");
     }
 
     #[test]

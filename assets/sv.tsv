@@ -1,0 +1,2869 @@
+ (document attribute)	 (dokumentattribut)
+ shows 	 visar 
+ · Local draft	 · Lokalt utkast
+(document attribute)	(dokumentattribut)
+1 (default)	1 (standard)
+A (publishing default)	A (standard vid publicering)
+A PDF template is missing {}.	En PDF-mall saknar {}.
+A book abstract needs to be placed as a chapter.	Sammanfattningen i en bok måste placeras som ett kapitel.
+A book part needs a chapter directly under it.	Varje bokdel behöver ett kapitel direkt under sig.
+A comma separates the attribution and citation in this quote.	Ett kommatecken skiljer upphovspersonen från källan i citatet.
+A comment lies between these blocks. Its position has been preserved.	En kommentar ligger mellan dessa block. Dess position har bevarats.
+A depth of 0–5 applies to this branch. A depth below this heading’s level hides the branch.	Välj ett djup mellan 0 och 5 för den här grenen. Om djupet är mindre än rubriknivån döljs grenen.
+A group must sit outside its own descendants.	En grupp kan inte ligga i en av sina egna undergrupper.
+A heading inside these sections uses an automatically generated link target. Give it a bookmark before moving the section.	En rubrik i dessa avsnitt använder ett automatiskt genererat länkmål. Ge det ett bokmärke innan du flyttar sektionen.
+A heading’s source crosses the section boundary.	En rubriks källa korsar sektionsgränsen.
+A link could not be moved. The anchor was preserved.	En länk kunde inte flyttas. Ankaret bevarades.
+A link elsewhere in this document points to “{}”.	En länk någon annanstans i detta dokument pekar på "{}".
+A link elsewhere in this document points to “{}”. Update that link before changing its anchor.	En länk på annat håll i detta dokument pekar på "{}". Uppdatera den länken innan du ändrar ankaret.
+A link elsewhere in this document points to “{}”. Update that link before deleting this section.	En länk på annat håll i detta dokument pekar på "{}". Uppdatera den länken innan du tar bort det här avsnittet.
+A link elsewhere in this document points to “{}”. Update that link before editing this item.	En länk någon annanstans i detta dokument pekar på "{}". Uppdatera den länken innan du redigerar det här objektet.
+A link elsewhere in this document points to “{}”. Update the link before removing this entry.	En länk på annat håll i detta dokument pekar på "{}". Uppdatera länken innan du tar bort den här posten.
+A link elsewhere in this manual points to “{}”. Update the link before deleting this section.	En länk någon annanstans i den här handboken pekar på "{}". Uppdatera länken innan du tar bort den här sektionen.
+A link in a protected table cell could not be redirected safely.	En länk i en skyddad tabellcell kan inte omdirigeras säkert.
+A link in the copied {} could not be redirected safely.	En länk i den kopierade {} kan inte omdirigeras säkert.
+A link in the copied {} could not be verified.	En länk i den kopierade {} kan inte verifieras.
+A link in this content could not be redirected safely.	En länk i detta innehåll kan inte omdirigeras på ett säkert sätt.
+A link still points to the table of contents.	En länk pekar fortfarande på innehållsförteckningen.
+A link to “{}” could not be updated. The anchor was preserved.	En länk till "{}" kunde inte uppdateras. Ankaret bevarades.
+A linked image needs a description for its link. Clear the link or turn off Decorative image.	En länkad bild behöver en beskrivning för sin länk. Rensa länken eller stäng av dekorativ bild.
+A linked range opens its first occurrence. Print and prepress use page ranges without links.	Ett länkat intervall leder till den första förekomsten. Vid utskrift och tryck visas sidintervall utan länkar.
+A named footnote could not be separated from the selected block.	En namngiven fotnot kunde inte separeras från det valda blocket.
+A new destination in the copied {} could not be verified.	En ny destination i den kopierade {} kan inte verifieras.
+A page-break attribute has ambiguous quotation marks.	En sida-break attribut har tvetydiga citatmärken.
+A quoted field has no closing quote by line {}.	Ett citerat fält har inget avslutande citat enligt linje {}.
+A reference could not be redirected safely.	En referens kan inte omdirigeras säkert.
+A section cannot be moved into itself or one of its subsections.	En sektion kan inte flyttas in i sig själv eller en av dess underavsnitt.
+A selected block contains content that affects the rest of the document.	Ett valt block innehåller innehåll som påverkar resten av dokumentet.
+A separate directive lies between the selected blocks.	Ett separat direktiv ligger mellan de valda blocken.
+A separate directive or comment lies between these blocks.	Ett separat direktiv eller en kommentar ligger mellan dessa block.
+A single-line condition needs one standalone line of text.	Ett enstaka villkor behöver en fristående textrad.
+A source request length is required.	En källbegäran längd krävs.
+A table caption needs to fit on one line.	Tabelltexten måste rymmas på en rad.
+A table caption prefix needs to fit on one line.	En table caption prefix måste passa på en linje.
+A template catalog cannot be combined with a fixed PDF theme or theme directory.	En mallkatalog kan inte kombineras med en fast PDF-tema eller temakatalog.
+A template catalog cannot be combined with a fixed {} attribute.	En mallkatalog kan inte kombineras med en fast {}-attribut.
+Above	Ovanför
+Absolute value	Absolutbelopp
+Abstract	Sammanfattning
+Accept-Ranges	Accept-Ranges
+Acknowledgments	Tackord
+Action	Åtgärd
+Actor	Aktör
+Add a block title	Lägg till blockrubrik
+Add a column beside this one	Lägg till en kolumn bredvid den här
+Add a definition before adding an alternate term.	Lägg till en definition innan du lägger till en alternativ term.
+Add a first chapter with the new book part.	Lägg till ett första kapitel med den nya bokdelen.
+Add a row below this one	Lägg till en rad nedanför
+Add after default steps	Lägg till efter standardstegen
+Add alternate term	Lägg till alternativ term
+Add another style	Lägg till en stil till
+Add arrow	Lägg till pil
+Add at least one message.	Lägg till minst ett meddelande.
+Add at least one node.	Lägg till minst en nod.
+Add at least two participants.	Lägg till minst två deltagare.
+Add author	Lägg till författare
+Add before default steps	Lägg till före standardstegen
+Add callout	Lägg till kodförklaring
+Add column	Lägg till kolumn
+Add field	Lägg till fält
+Add field for node {}	Lägg till ett fält för nod {}
+Add first:	Lägg till först
+Add first: 	Lägg till först 
+Add group	Lägg till grupp
+Add last:	Lägg till sist
+Add last: 	Lägg till sist 
+Add message	Lägg till meddelande
+Add node	Lägg till nod
+Add participant	Lägg till deltagare
+Add processing step	Lägg till bearbetningssteg
+Add reuse tag	Lägg till tagg för återanvändning
+Add row	Lägg till rad
+Add section	Lägg till avsnitt
+Add selection	Lägg till markering
+Add tag rule	Lägg till taggregel
+Add text to the heading before removing its only image.	Lägg till text i rubriken innan du tar bort den enda bilden.
+Add text to the line that matches this comment’s closing marker.	Lägg till text i raden som matchar denna kommentars stängningsmarkör.
+Add this heading separately to preserve the part and its chapters.	Lägg till denna rubrik separat för att bevara delen och dess kapitel.
+Add title	Lägg till rubrik
+Add title page	Lägg till titelsida
+Adding this block would break a link to “{}”.	Om du lägger till blocket bryts en länk till ”{}”.
+Adding {}…	Lägger till {}…
+Addition	Addition
+Additional video IDs	Ytterligare video-ID:n
+Admonition	Informationsruta
+Admonition captions	Rubriker för informationsrutor
+Admonition type	Typ av informationsruta
+Advance sequence without displaying a value	Avancera sekvens utan att visa ett värde
+Advance to	Fortsätt till
+Advanced heading offset	Avancerad justering av rubriknivå
+Advanced indentation	Avancerat indrag
+Advanced line filter	Avancerat radfilter
+Advanced tag filter	Avancerat taggfilter
+After contents	Efter innehållsförteckningen
+After the bulleted list	Efter punktlistan
+After the containing block	Efter det omslutande blocket
+After the description list	Efter definitionslistan
+After the document header	Efter dokumenthuvudet
+After the heading	Efter rubriken
+After the image	Efter bilden
+After the introduction	Efter inledningen
+After the media block	Efter medieblocket
+After the number	Efter numret
+After the numbered list	Efter den numrerade listan
+After the paragraph	Efter stycket
+After the paragraph in this file	Efter stycket i den här filen
+After the paragraph inside the block	Efter stycket i blocket
+After the quote	Efter citatet
+After the table	Efter tabellen
+After this list item’s text	Efter texten i den här listposten
+After this paragraph in {}	Efter det här stycket i {}
+Align PDF image to page edges	Justera bilden mot sidkanterna i PDF
+Alignment	Justering
+All attributes are set	Alla attribut är angivna
+All edges	Alla kanter
+All rows	Alla rader
+All sides	Alla sidor
+All tagged regions	Alla taggade områden
+Allow a missing file	Tillåt att filen saknas
+Allow fullscreen	Tillåt helskärm
+Also mark this line	Markera även den här raden
+Alt	Alt
+Alt+Enter	Alt+Retur
+Alt+F10	Alt+F10
+Alt+Shift+Enter	Alt+Skift+Retur
+Alternative text	Alternativtext
+Always advance to the next column in PDF	Fortsätt alltid i nästa spalt i PDF
+Always start a new page in PDF	Börja alltid på en ny sida i PDF
+Ampersand (&)	Et-tecken (&)
+An anchor in the selected cells has no independently mapped spelling.	Ett ankare i de valda cellerna har ingen självständigt kartlagd stavning.
+An arrow uses this field. Redirect the arrow before removing the field.	En pil pekar på fältet. Flytta pilen innan du tar bort fältet.
+An arrowhead can have up to four shapes. Put a visible shape after an interior gap.	En pilhuvud kan ha upp till fyra former. Lägg en synlig form efter en inre klyfta.
+An existing attribute value has an ambiguous quotation mark.	Ett existerande attributvärde har ett tvetydigt citatmärke.
+An open block cannot contain another open block.	Ett öppet block kan inte innehålla ett annat öppet block.
+An open block here would share a delimiter with a surrounding or nested block.	Ett öppet block här skulle dela en avgränsare med ett omgivande eller kapslade block.
+An unsupported media option was requested.	Ett ostödt mediealternativ begärdes.
+Anchor	Ankare
+Anchor ID	Ankar-ID
+Angle	Vinkel
+Another setting or block still generates the table of contents.	En annan inställning eller block genererar fortfarande innehållsförteckningen.
+Any attribute is set	Minst ett attribut är angivet
+Any author and citation will remain as an editable final paragraph.	Författare och källhänvisning finns kvar i ett redigerbart stycke sist i texten.
+Apostrophe (')	Apostrof (')
+Appearance for node {}	Utseende för nod {}
+Appendix	Bilaga
+Appendix label	Benämning för bilaga
+Applied style	Vald stil
+Applies to captions above the table.	Gäller tabelltexter ovanför tabellen.
+Apply	Verkställ
+Apply attribute	Använd attribut
+Apply bibliography entry	Spara källpost
+Apply block properties	Använd blockegenskaper
+Apply break settings	Använd brytningsinställningar
+Apply cell properties	Använd cellegenskaper
+Apply changes	Verkställ ändringar
+Apply condition	Använd villkor
+Apply container style	Använd behållarstil
+Apply contents settings	Använd inställningar för innehållsförteckning
+Apply diagram changes	Verkställ diagramändringar
+Apply equation changes	Verkställ ekvationsändringar
+Apply icon	Använd ikon
+Apply image changes	Verkställ bildändringar
+Apply include changes	Verkställ ändringar av inkluderingen
+Apply inline changes	Verkställ ändringar i löptext
+Apply layout	Använd layout
+Apply link changes	Verkställ länkändringar
+Apply list properties	Använd listegenskaper
+Apply media properties	Använd medieegenskaper
+Apply named style	Använd namngiven stil
+Apply paragraph properties	Använd styckeegenskaper
+Apply preview settings	Använd förhandsinställningar
+Apply publishing layout	Använd publiceringslayout
+Apply section style	Använd avsnittsstil
+Apply settings	Verkställ inställningar
+Apply shared text	Använd delad text
+Apply table properties	Använd tabellegenskaper
+Apply tag changes	Verkställ taggändringar
+Apply term	Använd term
+Arrow ends for arrow {}	Ändpunkter för pil {}
+Arrow label	Piltext
+Arrow labels must fit on one line.	Piltexter måste rymmas på en rad.
+Arrow {}	Pil {}
+ArrowDown	ArrowDown
+ArrowLeft	ArrowLeft
+ArrowRight	ArrowRight
+ArrowUp	ArrowUp
+Arrowhead scale for arrow {}	Pilspetsens storlek för pil {}
+Arrows	Pilar
+Article	Artikel
+AsciiDoc	AsciiDoc
+AsciiDoc could not preserve this text as a revision label.	AsciiDoc kunde inte bevara denna text som en revisionsmärkning.
+AsciiMath	AsciiMath
+Asciidoctor PDF did not produce a valid PDF.	Asciidoctor PDF producerade inte en giltig PDF.
+Asciidoctor PDF executable not found. Set --asciidoctor-pdf or use --no-pdf.	Asciidoctor PDF executable not found. Set -asciidoctor-pdf eller användning -no-pdf.
+Asciidoctor PDF failed (exit {}).	Asciidoctor PDF misslyckades (exit {}).
+Asciidoctor PDF theme name or path	Namn på eller sökväg till Asciidoctor PDF-tema
+Asciidoctor PDF timed out.	Tidsgränsen för Asciidoctor PDF överskreds.
+Assign a node or child group to each group.	Tilldela en nod eller barngrupp till varje grupp.
+Asterisk (*)	Asterisk (*)
+At the contents block	Vid innehållsförteckningen
+At the end of the document	Sist i dokumentet
+At the end of the selected table cell	Sist i den markerade tabellcellen
+Attribute name	Attributnamn
+Attribute references	Attributreferenser
+Attributes	Attribut
+Attributes before paragraph	Attribut före stycket
+Attributes before paragraph…	Attribut före stycket…
+Attribution	Källangivelse
+Audio	Ljud
+Audio URL or path	Webbadress eller sökväg till ljudfil
+Audio and video use different AsciiDoc macros.	Ljud och video använder olika AsciiDoc-makron.
+Audio properties	Ljudegenskaper
+Author	Författare
+Author {}	Författare {}
+Authored attribute	Angivet attribut
+Authors	Författare
+Automatic	Automatiskt
+Automatic section address	Automatisk avsnittsadress
+Automatic when linked	Automatiskt vid länkning
+Autoplay	Automatisk uppspelning
+Back cover	Baksida
+Back cover PDF page	PDF-sida för baksida
+Back cover file	Fil för baksida
+Back to editor	Tillbaka till redigeraren
+Backspace	Backsteg
+Backtick (`)	Grav accent (`)
+Base	Bas
+Basque	Baskiska
+Before	Före
+Begin numbering at	Börja numreringen vid
+Below	Nedanför
+Between this list attachment and the next	Mellan det här innehållet i listan och nästa
+Bibliography	Källförteckning
+Bibliography entry	Post i källförteckningen
+Black	Svart
+Blank hides the prefix	Lämna tomt för att dölja prefixet
+Blank omits the prefix	Lämna tomt för att utelämna prefixet
+Blank page	Tom sida
+Blank table	Tom tabell
+Block attribute condition	Attributvillkor för block
+Block comment	Blockkommentar
+Block properties	Blockegenskaper
+Block title	Blockrubrik
+Block type	Blocktyp
+Body	Brödtext
+Body rows	Datarader
+Body text	Brödtext
+Bold	Fetstil
+Bold (ctrl+B)	Fetstil (Ctrl+B)
+Bold terms	Termer i fetstil
+Book	Bok
+Book part	Bokdel
+Book part label	Benämning för bokdel
+Bookmark depth	Bokmärkesnivåer
+Bookmark sidebar	Bokmärkespanel
+Bookmarks	Bokmärken
+Both ends	Båda ändarna
+Bottom	Nederkant
+Bottom center	Nedtill i mitten
+Bottom left	Nedtill till vänster
+Bottom right	Nedtill till höger
+Bottom to top	Nedifrån och upp
+Boundary	Gräns
+Broken bar (¦)	Brutet lodstreck (¦)
+Browse project folders…	Bläddra i projektmappar…
+Browser default	Webbläsarens standardvärde
+Build a replacement	Skapa en ersättning
+Build visually	Bygg visuellt
+Bulleted list	Punktlista
+Bulleted terms	Punktlista med termer
+Button label	Knapptext
+Button name	Knappnamn
+Byte range does not overlap the file.	Byte range överlappar inte filen.
+Cache-Control	Cache-Control
+Callout	Kodförklaring
+Callouts	Kodförklaringar
+Cancel	Avbryt
+Cancel selection	Avmarkera
+Canvas depth	Djup i redigeraren
+Caption	Bildtext
+Caption numbering	Numrering av bildtexter
+Caption prefix	Prefix för bildtext
+Caption sequence	Nummerföljd
+Caret (^)	Cirkumflex (^)
+Catalan	Katalanska
+Caution	Försiktighet
+Cell merging requires a pipe-separated table.	Du kan bara slå ihop celler i en tabell där lodräta streck avgränsar cellerna.
+Cell properties	Cellegenskaper
+Cell style	Cellstil
+Cells	Celler
+Center	Centrera
+Center (document attribute)	Centrera (dokumentattribut)
+Center left	Mitten till vänster
+Center right	Mitten till höger
+Centimeters (cm)	Centimeter (cm)
+Change	Ändra
+Change action	Ändra åtgärd
+Change action for {}	Ändra handling för {}
+Change this image	Ändra bilden
+ChangeCallback	ChangeCallback
+Changes take effect from this paragraph onward.	Ändringarna gäller från och med det här stycket.
+Changing the condition would affect content outside its own branch.	Ändra villkoret skulle påverka innehållet utanför sin egen gren.
+Changing the condition would affect content outside its own line.	Ändra villkoret skulle påverka innehållet utanför sin egen linje.
+Changing the list level would also change other content or formatting.	Ändra listnivån skulle också ändra annat innehåll eller formatering.
+Changing this entry would affect where a document attribute takes effect.	Ändra denna post skulle påverka var en dokumentattribut träder i kraft.
+Changing this list would also change other text or formatting.	Ändra denna lista skulle också ändra annan text eller formatering.
+Changing this style would alter the author or citation.	Ändra denna stil skulle ändra författaren eller citationen.
+Changing this task would affect surrounding list content.	Ändra denna uppgift skulle påverka omgivande listinnehåll.
+Changing this term would alter its definition, surrounding content, or anchor.	Ändra denna term skulle ändra dess definition, omgivande innehåll eller ankare.
+Chapter	Kapitel
+Chapter label	Benämning för kapitel
+Chapter title	Kapitelrubrik
+Character	Tecken
+Check the icon tooltip and link window name.	Kontrollera ikonen tooltip och länka fönsternamnet.
+Check the image address and the width in pixels.	Kontrollera bildadressen och bredden i pixlar.
+Check the link address, tooltip, and window name.	Kontrollera länkadressen, verktygsspetsen och fönsternamnet.
+Check the project settings.	Kontrollera projektinställningarna.
+Checking underlined headings with the publishing profile…	Kontrollerar understrukna rubriker med publiceringsprofilen…
+Checklist	Checklista
+Chinese and Japanese line breaks	Radbrytningar för kinesiska och japanska
+Choose AsciiMath or LaTeX notation.	Välj AsciiMath eller LaTeX.
+Choose Image or PDF for the cover first.	Välj först Bild eller PDF för omslaget.
+Choose True or False for each literal value.	Välj sant eller falskt för varje bokstavligt värde.
+Choose a .{} file from the current icon folder.	Välj en .{}-fil från den aktuella ikonmappen.
+Choose a PDF bookmark depth from 0 to 5 or clear the setting.	Välj ett PDF-bokmärke djup från 0 till 5 eller rensa inställningen.
+Choose a PDF file for the cover.	Välj en PDF-fil för omslaget.
+Choose a PDF page that matches the paper size.	Välj en PDF-sida som passar pappersstorleken.
+Choose a PDF pagination option from the list.	Välj ett PDF-pagineringsalternativ från listan.
+Choose a PDF width that works in text. Page-width units apply only to figures.	Välj en PDF-bredd som fungerar i text. Sidbreddsenheter gäller endast för siffror.
+Choose a PNG, JPEG, or SVG	Välj en PNG-, JPEG- eller SVG-fil
+Choose a PNG, JPEG, or SVG image for both the editor and PDF preview.	Välj en PNG-, JPEG- eller SVG-bild som kan visas både i redigeraren och i PDF-filen.
+Choose a bibliography item first.	Välj först en post i litteraturlistan.
+Choose a block condition for a group of blocks.	Välj ett blocktillstånd för en grupp block.
+Choose a block first.	Välj först ett block.
+Choose a body row that shares a physical data record.	Välj en kroppsrad som delar en fysisk datapost.
+Choose a body row to duplicate.	Välj en datarad att kopiera.
+Choose a bulleted or numbered list as the destination.	Välj en skottad eller numrerad lista som destination.
+Choose a cell style.	Välj en cellstil.
+Choose a cell that spans more than one row or column.	Välj en cell som sträcker sig över mer än en rad eller kolumn.
+Choose a character	Välj ett tecken
+Choose a code line for each missing marker.	Välj en kodlinje för varje saknad markör.
+Choose a color for the node in the color picker.	Välj en färg för noden i färgplockaren.
+Choose a column connected to another column by a span.	Välj en kolumn ansluten till en annan kolumn med ett spann.
+Choose a column operation.	Välj vad du vill göra med kolumnen.
+Choose a comment first.	Välj först en kommentar.
+Choose a complete paragraph in the body of this included file.	Välj ett komplett stycke i den inbegripna filens kropp.
+Choose a condition first.	Välj först ett villkor.
+Choose a connection name for each field linked to an arrow.	Välj ett anslutningsnamn för varje fält kopplat till en pil.
+Choose a connection name such as Intake or Review_2. Start with a letter and use only letters, numbers or underscores.	Välj ett anslutningsnamn som Intake eller Review_2. Börja med ett brev och använd endast bokstäver, siffror eller understreck.
+Choose a container first.	Välj först en behållare.
+Choose a container style.	Välj en stil för behållaren.
+Choose a contents depth between zero and five.	Välj ett innehållsdjup mellan noll och fem.
+Choose a description list first.	Välj först en beskrivningslista.
+Choose a description term first.	Välj först en term i beskrivningslistan.
+Choose a destination	Välj ett mål
+Choose a destination that will remain in the document.	Välj en destination som kommer att finnas kvar i dokumentet.
+Choose a diagram kind supported by the visual editor.	Välj en diagramtyp som du kan redigera visuellt.
+Choose a figure beside an editable paragraph.	Välj en siffra bredvid en redigerbar punkt.
+Choose a footnote first.	Välj först en fotnot.
+Choose a footnote reference first.	Välj först en fotnotsreferens.
+Choose a heading first.	Välj först en rubrik.
+Choose a heading that will remain in the document.	Välj en rubrik som kommer att finnas kvar i dokumentet.
+Choose a height if the original template leaves no space for this area.	Ange höjden om det saknas plats i originalmallen.
+Choose a horizontal alignment.	Välj horisontell justering.
+Choose a hyphenation dictionary for the document language “{}”.	Välj en hyfenationsordbok för dokumentspråket "{}".
+Choose a known column format.	Välj ett känt kolumnformat.
+Choose a link	Välj en länk
+Choose a link destination that will remain in the document.	Välj en länk destination som kommer att finnas kvar i dokumentet.
+Choose a list item or definition for the image.	Välj ett listobjekt eller definition för bilden.
+Choose a list item or definition for the new block.	Välj ett listobjekt eller definition för det nya blocket.
+Choose a local project file to find its tags.	Välj en lokal projektfil för att hitta sina taggar.
+Choose a matching portrait and landscape file.	Välj ett matchande porträtt och landskapsfil.
+Choose a named icon such as check or exclamation-circle.	Välj en namngiven ikon som check eller utropscirkel.
+Choose a new inline element to change its type.	Välj ett nytt element i löptexten för att byta typ.
+Choose a page break first.	Välj först en sidbrytning.
+Choose a paragraph first.	Välj först ett stycke.
+Choose a paragraph that displays this special character.	Välj ett stycke som visar denna speciella karaktär.
+Choose a paragraph that preserves the literal text.	Välj ett stycke som bevarar den bokstavliga texten.
+Choose a paragraph that shares an adjacent paragraph in every occurrence.	Välj en punkt som delar ett intilliggande stycke i varje händelse.
+Choose a place for the diagram first.	Välj först var du vill infoga diagrammet.
+Choose a place for the equation first.	Välj först var du vill infoga ekvationen.
+Choose a plain passthrough block first.	Välj först ett block med obearbetat innehåll.
+Choose a plain passthrough first.	Välj först obearbetad text.
+Choose a position for the inline image first.	Välj en position för inlinebilden först.
+Choose a position where the linked asset can appear in the current preview.	Välj en position där den länkade tillgången kan visas i den aktuella förhandsgranskningen.
+Choose a position within an editable paragraph.	Välj en position inom ett redigerbart stycke.
+Choose a position within one editable heading, paragraph, list item, or cell.	Välj en position inom en redigerbar rubrik, punkt, listobjekt eller cell.
+Choose a project image from a local document image folder.	Välj en projektbild från en lokal dokumentbildmapp.
+Choose a proportional fit for SVG artwork.	Välj en proportionell passform för SVG-konstverk.
+Choose a region	Välj ett område
+Choose a row boundary between the table header and footer.	Välj en radgräns mellan tabellhuvudet och tabellfoten.
+Choose a row in a vertically joined body group.	Välj en rad i en vertikalt ansluten kroppsgrupp.
+Choose a row shading style from the list.	Välj en radskuggning i listan.
+Choose a section	Välj ett avsnitt
+Choose a section heading in this document.	Välj ett avsnitt i det här dokumentet.
+Choose a section level between 1 and 5.	Välj en rubriknivå mellan 1 och 5.
+Choose a section style.	Välj en avsnittsstil.
+Choose a section to move it to.	Välj vilket avsnitt du vill flytta till.
+Choose a section to move.	Välj ett avsnitt att flytta.
+Choose a shared footnote first.	Välj först en delad fotnot.
+Choose a single field separator other than a line break, quote, or backslash.	Välj ett enda fält separator annat än en radbrytning, citat eller backslash.
+Choose a single figure title before moving the image into text.	Välj en enda figurtitel innan du flyttar bilden till text.
+Choose a single paragraph to condition one line.	Välj ett enda stycke för att villkora en rad.
+Choose a special character.	Välj ett specialtecken.
+Choose a supported font icon set.	Välj en ikonuppsättning som stöds.
+Choose a supported icon file type.	Välj en filtyp som stöds för ikoner.
+Choose a supported icon size.	Välj en ikonstorlek som stöds.
+Choose a supported legacy heading check.	Välj en kontroll som stöds för äldre rubriker.
+Choose a supported template setting.	Välj en mallinställning som stöds.
+Choose a supported text processing step.	Välj ett textbehandlingssteg som stöds.
+Choose a table cell first.	Välj först en tabellcell.
+Choose a table of contents that has a unique position in this document.	Välj en innehållsförteckning som har en unik position i detta dokument.
+Choose a table of contents with a unique position in this document.	Välj en innehållsförteckning med en unik position i detta dokument.
+Choose a table position from the list.	Välj en tabellplacering i listan.
+Choose a target	Välj ett mål
+Choose a template	Välj en mall
+Choose a template copy folder inside the project.	Välj en mall kopia mapp inuti projektet.
+Choose a template, its name and layout.	Välj en mall och ange namn och layout.
+Choose a unique attribute used by a content condition.	Välj ett unikt attribut som används av ett innehållstillstånd.
+Choose a unique footnote ID, or insert a reference to the existing footnote.	Välj ett unikt fotnot-ID eller infoga en referens till den befintliga fotnoten.
+Choose a unique section address.	Välj en unik adress för avsnittet.
+Choose a value	Välj ett värde
+Choose a vertical alignment.	Välj vertikal justering.
+Choose a window target for the image link.	Välj ett fönstermål för bildlänken.
+Choose a writable paragraph position to paste this icon.	Placera markören i ett redigerbart stycke för att klistra in ikonen.
+Choose a writable paragraph position to paste this image.	Placera markören i ett redigerbart stycke för att klistra in bilden.
+Choose an AsciiDoc cell to insert a block.	Välj en AsciiDoc-cell för att infoga ett block.
+Choose an adjacent block at the same level as the condition.	Välj ett intilliggande block på samma nivå som tillståndet.
+Choose an anchor ID that is unique in this document.	Välj ett ankar-ID som är unikt i detta dokument.
+Choose an anchor first.	Välj först ett ankare.
+Choose an attributed quote first.	Välj först ett citat med källangivelse.
+Choose an audio or video block first.	Välj först ett ljud- eller videoblock.
+Choose an available marker style for this list.	Välj en tillgänglig markörstil för denna lista.
+Choose an available publishing template.	Välj en tillgänglig publiceringsmall.
+Choose an editable body paragraph in the included file.	Välj en redigerbar kroppspunkt i den medföljande filen.
+Choose an existing bibliography entry.	Välj en befintlig post i litteraturlistan.
+Choose an existing block near the include.	Välj ett befintligt block nära inkluderar.
+Choose an existing block near the new equation.	Välj ett befintligt block nära den nya ekvationen.
+Choose an existing group for each grouped node.	Välj en befintlig grupp för varje gruppnod.
+Choose an existing include first.	Välj först en befintlig filreferens.
+Choose an existing link destination that will remain in the document.	Välj en befintlig länk destination som kommer att finnas kvar i dokumentet.
+Choose an existing node at both ends of each arrow.	Välj en befintlig nod i båda ändarna av varje pil.
+Choose an existing participant at both ends of each message.	Välj en befintlig deltagare i båda ändarna av varje meddelande.
+Choose an explanation in Code callouts to add a block there.	Välj en förklaring under Kodförklaringar för att lägga till ett block där.
+Choose an explicit artwork path before changing placement for an attribute-based path.	Välj en explicit konstväg innan du ändrar placering för en attributbaserad väg.
+Choose an explicitly anchored included section.	Välj ett uttryckligen förankrat inkluderat avsnitt.
+Choose an icon file with letters, numbers, hyphens, or underscores in its name.	Välj en ikonfil med bokstäver, siffror, hyphens eller understryker i sitt namn.
+Choose an icon folder in the project.	Välj en ikonmapp i projektet.
+Choose an icon in the document first.	Välj först en ikon i dokumentet.
+Choose an image file.	Välj en bildfil.
+Choose an image in an editable paragraph, heading, or table cell.	Välj en bild i en redigerbar punkt, rubrik eller tabellcell.
+Choose an image or enter a path supported by the artwork setting.	Välj en bild eller ange en väg som stöds av konstverksinställningen.
+Choose an image to upload	Välj en bild att ladda upp
+Choose an include first.	Välj först en inkluderad fil.
+Choose an index entry first.	Välj först en post i registret.
+Choose an inline image first.	Välj först en bild i löptexten.
+Choose an inside border style from the list.	Välj en inre gränsstil från listan.
+Choose an item in a bulleted or numbered list.	Välj ett objekt i en skottad eller numrerad lista.
+Choose an ordinary paragraph in the current document.	Välj en vanlig punkt i det aktuella dokumentet.
+Choose an outside border style from the list.	Välj en extern gräns stil från listan.
+Choose an unmerged cell that identifies the column to delete.	Välj en fascinerad cell som identifierar kolumnen för att ta bort.
+Choose another text handling option for this position.	Välj ett annat texthanteringsalternativ för denna position.
+Choose at least one change to the original template.	Välj minst en förändring till den ursprungliga mallen.
+Choose at least one setting to customize.	Välj minst en inställning att anpassa.
+Choose automatic fit, fit to the text line, or no height scaling.	Välj automatisk passform, passa till textlinjen eller ingen höjdskalning.
+Choose back cover file…	Välj fil för baksida…
+Choose back cover from project…	Välj baksida från projektet…
+Choose blocks on the same side of the manual page break.	Välj block på samma sida av manuell sida paus.
+Choose cells that cover the same columns.	Markera celler som täcker samma kolumner.
+Choose cells with compatible text formatting.	Välj celler med kompatibel textformatering.
+Choose complete text cells to copy this table range.	Markera hela textceller när du kopierar ett område i tabellen.
+Choose complete text cells to cut this table range.	Välj kompletta textceller för att skära detta tabellområde.
+Choose connected body rows that share a data record.	Välj anslutna kroppsrader som delar en datapost.
+Choose content to tag first.	Markera innehållet som ska taggas först.
+Choose data file…	Välj datafil…
+Choose different colors for header row text and background so the headings are visible.	Välj olika färger för rubrik rad text och bakgrund så rubrikerna är synliga.
+Choose files whose paths differ only by portrait and landscape.	Välj filer vars sökvägar endast skiljer sig åt genom orden portrait och landscape.
+Choose front cover file…	Välj fil för framsida…
+Choose front cover from project…	Välj framsida från projektet…
+Choose how to handle the literal text.	Välj hur den oformaterade texten ska hanteras.
+Choose icon folder from project…	Välj ikonmapp i projektet…
+Choose image…	Välj bild…
+Choose left or right for text wrapping.	Välj vänster eller höger för textbrytning.
+Choose left, center, or right alignment.	Välj vänsterjustering, centrering eller högerjustering.
+Choose neighboring blocks at the same level.	Välj grannblock på samma nivå.
+Choose one block to insert in the selected cell.	Välj ett block för att infoga i den valda cellen.
+Choose one folder from a project document.	Välj en mapp från ett projektdokument.
+Choose one included file from a project document.	Välj en inkluderad fil från ett projektdokument.
+Choose one of the PDF line-breaking options.	Välj ett av PDF-line-breaking alternativ.
+Choose one of the PDF opening views.	Välj startvy för PDF.
+Choose one of the PDF output modes.	Välj utdataformat för PDF.
+Choose one of the PDF text alignments.	Välj textjustering för PDF.
+Choose one of the PDF versions supported by the publisher.	Välj en av de PDF-versioner som stöds av utgivaren.
+Choose one of the applied styles.	Välj en av de använda stilarna.
+Choose one of the available media settings.	Välj en av de tillgängliga medieinställningarna.
+Choose one of the cross-reference label styles.	Välj en av korsreferensen etikett stilar.
+Choose one of the folio placement options.	Välj en av folio placering alternativ.
+Choose one of the screen PDF index reference styles.	Välj en av skärmen PDF index referensstilar.
+Choose one of the template’s named styles.	Välj en av mallens namngivna stilar.
+Choose one or more distinct node styles from the appearance form.	Välj en eller flera distinkta nod stilar från utseende form.
+Choose one standalone body block for this position.	Välj ett fristående kroppsblock för denna position.
+Choose only one project document for this preview.	Välj bara ett projektdokument för denna förhandsgranskning.
+Choose position in text	Välj position i texten
+Choose poster image…	Välj förhandsbild…
+Choose project audio…	Välj ljud i projektet…
+Choose project document	Välj projektdokument
+Choose project file	Välj projektfil
+Choose project icon file…	Välj ikonfil i projektet…
+Choose project image…	Välj projektbild…
+Choose project poster…	Välj förhandsbild i projektet…
+Choose project video…	Välj video i projektet…
+Choose sections that are adjacent in every occurrence and have distinct link targets.	Välj sektioner som ligger intill i varje händelse och har distinkta länkmål.
+Choose text or a list that can be edited in this table cell.	Välj text eller en lista som kan redigeras i denna tabellcell.
+Choose text or a paragraph first.	Markera text eller välj ett stycke först.
+Choose text or a position in the document first.	Välj text eller position i dokumentet först.
+Choose text within one editable heading, paragraph, list item, or cell.	Välj text inom en redigerbar rubrik, punkt, listobjekt eller cell.
+Choose the Book document type to use this heading style.	Välj bokdokumenttypen för att använda denna rubriksstil.
+Choose the ID of an existing named footnote.	Välj ID för en befintlig namngiven fotnot.
+Choose the destination paragraph again.	Välj målstycket igen.
+Choose the manual in this project to load its topics and images. Your separate draft stays here.	Välj manualen i projektet för att läsa in avsnitt och bilder. Ditt separata utkast finns kvar här.
+Choose the section to move again.	Välj avsnittet du vill flytta igen.
+Choose the sole opening block before the first chapter of a book part.	Välj det enda öppningsblocket innan det första kapitlet i en bokdel.
+Choose the sole opening paragraph before the first chapter of a book part.	Välj den enda öppningspunkten före det första kapitlet i en bokdel.
+Choose this folder	Välj den här mappen
+Choose to keep the caption as a paragraph before moving this image.	Välj att hålla bildtexten som en punkt innan du flyttar den här bilden.
+Choose two neighboring body paragraphs in the included file.	Välj två angränsande organ punkter i den medföljande filen.
+Choose which page numbers determine the template’s left and right sides.	Välj vilka sidnummer som avgör vad som är vänster och höger sida i mallen.
+Choose {}	Välj {}
+Choose {} from project…	Välj {} från projektet...
+Choose “Keep text as typed” for text ending in a backslash.	Välj "Håll text som skriven" för text som slutar i ett bakslag.
+Citation	Källhänvisning
+Citation ID	Referens-ID
+Citation target	Mål för källhänvisning
+Clear formatting	Rensa formatering
+Clear selected cells	Töm markerade celler
+Clear the container's title, link target, and other metadata before removing its wrapper.	Rensa behållarens titel, länkmål och andra metadata innan du tar bort dess wrapper.
+Clear the figure's alignment, float, or thumbnail layout before moving it into text.	Rensa siffrans anpassning, flotta eller miniatyrlayout innan du flyttar den till text.
+Clearing the selected cells	Tömning av markerade celler
+Clickable checkboxes	Klickbara kryssrutor
+Close	Stäng
+Close file chooser	Stäng filväljaren
+Closing double quote (”)	Avslutande citattecken (”)
+Closing single quote (’)	Avslutande enkelt citattecken (’)
+Closing square bracket (])	Avslutande hakparentes (])
+Code	Kod
+Code block	Kodblock
+Code callouts	Kodförklaringar
+Code formatting	Kodformatering
+Code language	Programmeringsspråk
+Code line for callout {}	Kodrad för förklaring {}
+Code or text	Kod eller text
+CodeRay	CodeRay
+Collapsible block	Hopfällbart block
+Collapsible in HTML	Hopfällbar i HTML
+Collections	Samlingar
+Colophon	Kolofon
+Column default	Kolumnens standardvärde
+Column gap	Spaltmellanrum
+Column layout	Kolumnlayout
+Column width must be a positive number.	Kolumnbredden måste vara ett positivt tal.
+Column {}	Kolumn {}
+Columns	Kolumner
+Combine fields into name	Slå ihop fälten till ett namn
+Combine fields into node {} name	Slå ihop fälten med namnet på nod {}
+Comma separated (CSV)	Kommaseparerad (CSV)
+Command name	Kommandonamn
+Comment style	Kommentarstil
+Comment text	Kommentarstext
+Compare values	Jämför värden
+Comparison	Jämförelse
+Complete final row	Fyll i sista raden
+Complete the missing markers or explanations. Existing pairs stay in place.	Fyll i markörer eller förklaringar som saknas. Befintliga par behålls.
+Completed at this level — {} of {}. Nested lists keep their checkboxes.	Klara på den här nivån — {} av {}. Underlistor behåller sina kryssrutor.
+Completing the row would move the existing table footer.	Om du fyller i raden flyttas tabellfoten.
+Composition	Sammansättning
+Compressed	Komprimerad
+Concealed index entry	Dold registerpost
+Condition matches	Villkoret är uppfyllt
+Condition on selected blocks…	Villkor för markerade block…
+Condition type	Typ av villkor
+Conditions	Villkor
+Conflicting options in this table	Motstridiga inställningar i tabellen
+Connection name for {} of node {}	Anslutningsnamn för {} i nod {}
+Container properties	Behållaregenskaper
+Container style	Behållarstil
+Container type	Behållartyp
+Content condition	Innehållsvillkor
+Content conditions	Innehållsvillkor
+Content conditions…	Innehållsvillkor…
+Content indentation	Indrag av innehåll
+Content-Length	Content-Length
+Content-Range	Content-Range
+Content-Security-Policy	Content-Security-Policy
+Content-Type	Content-Type
+Contents	Innehåll
+Contents depth	Nivåer i innehållsförteckningen
+Contents placement	Placering av innehållsförteckningen
+Contents title	Rubrik för innehållsförteckningen
+Contents, numbering, and page layout	Innehåll, numrering och sidlayout
+Continue current orientation	Behåll aktuell sidorientering
+Continue numbering	Fortsätt numreringen
+Continue.	Fortsätt.
+Control	Kontroll
+Convert checklist	Konvertera checklista
+Convert headings	Konvertera rubriker
+Convert the underlined title or headings to edit them. The publishing check confirmed the same PDF.	Konvertera de understrukna rubrikerna för att redigera dem. Kontrollen visade att PDF-filen blir likadan.
+Convert title	Konvertera titel
+Convert title and headings	Konvertera titel och rubriker
+Convert to bullets	Gör om till punktlista
+Convert to editable table	Konvertera till redigerbar tabell
+Convert to steps	Gör om till steg
+Converting this title would change a reference label or destination.	Omvandling av denna titel skulle ändra en referensetikett eller destination.
+Converting this title would change its link label.	Omvandling av denna titel skulle ändra dess länk etikett.
+Cookie	Cookie
+Copies the remaining styles from their shared setting.	Kopierar övriga stilar från den gemensamma inställningen.
+Cosine	Cosinus
+Could not autosave this draft. Use Save .adoc to keep a copy.	Kan inte autosave detta utkast. Använd Spara .adoc för att hålla en kopia.
+Could not find the browser window.	Det gick inte att hitta webbläsarfönstret.
+Could not find the editor page.	Det gick inte att hitta redigeraren.
+Could not identify all the original lines of the selected content.	Kunde inte identifiera alla ursprungliga rader av det valda innehållet.
+Could not identify destinations in this document.	Kunde inte identifiera destinationer i detta dokument.
+Could not load this publishing template. {}	Det gick inte att läsa in mallen. {}
+Could not locate the SVG.	Det gick inte att hitta SVG-filen.
+Could not open the autosaved draft. Use Save .adoc to keep this copy.	Kunde inte öppna det automatiska utkastet. Använd Spara .adoc för att hålla denna kopia.
+Could not open the editor. {}	Det gick inte att öppna redigeraren. {}
+Could not open the generated PDF in this browser.	Kunde inte öppna den genererade PDF-filen i den här webbläsaren.
+Could not open the image preview.	Det gick inte att förhandsvisa bilden.
+Could not place the Include within the selected block.	Kunde inte placera inkluderingen i det valda blocket.
+Could not prepare the project service request.	Kunde inte förbereda projekttjänstförfrågan.
+Could not reach the local service.	Det gick inte att nå den lokala tjänsten.
+Could not read the data file.	Det gick inte att läsa datafilen.
+Could not read the diagram preview result.	Kan inte läsa diagramförhandsgranskningsresultatet.
+Could not read the equation preview result.	Kunde inte läsa ekvationsförhandsgranskningsresultatet.
+Could not read the generated PDF.	Det gick inte att läsa den skapade PDF-filen.
+Could not read the generated PDF. {}	Kunde inte läsa den genererade PDF. {}
+Could not read the included project file.	Det gick inte att läsa den inkluderade projektfilen.
+Could not read the new template.	Det gick inte att läsa den nya mallen.
+Could not read the project document.	Det gick inte att läsa projektdokumentet.
+Could not read the project folder.	Det gick inte att läsa projektmappen.
+Could not read the project save result.	Det gick inte att läsa resultatet av sparandet.
+Could not read the selected cover PDF.	Det gick inte att läsa omslagets PDF-fil.
+Could not read the selected file.	Det gick inte att läsa den valda filen.
+Could not read the selected project document.	Kunde inte läsa det valda projektdokumentet.
+Could not read the table's attribute list.	Kunde inte läsa tabellens attributlista.
+Could not read the tags in this file.	Det gick inte att läsa taggarna i filen.
+Could not read {}. Choose the file again.	Kunde inte läsa {}. Välj filen igen.
+Could not start the download. Try Save .adoc again.	Kan inte starta nedladdningen. Prova att spara .adoc igen.
+Could not start the equation renderer. {}	Kan inte starta ekvationsåtergivningen. {}
+Count down	Räkna nedåt
+Counter	Räknare
+Cover the page	Täck sidan
+Create document	Skapa dokument
+Cross-Origin-Resource-Policy	Cross-Origin-Resource-Policy
+Cross-reference	Korsreferens
+Cross-reference labels	Benämningar för korsreferenser
+Cross-reference to another AsciiDoc document	Korsreferens till ett annat AsciiDoc-dokument
+Current destination	Aktuellt mål
+Current file type	Aktuell filtyp
+Current file type ({})	Aktuell filtyp ({})
+Current font icon set	Aktuell uppsättning teckensnittsikoner
+Current font icon set ({})	Aktuellt ikonteckensnitt ({})
+Current frame	Aktuell ram
+Current settings	Aktuella inställningar
+Current style	Aktuell stil
+Current tab	Aktuell flik
+Custom caption prefix	Eget prefix för bildtext
+Custom label	Egen benämning
+Custom paper size	Egen pappersstorlek
+Custom revision label	Egen revisionsbeteckning
+Custom separator (DSV)	Egen avgränsare (DSV)
+Customize caption prefix	Anpassa prefix för bildtext
+Customize template…	Anpassa mall…
+Cut is unavailable for this selection. You can still copy it.	Skär är otillgänglig för detta val. Du kan fortfarande kopiera det.
+Czech	Tjeckiska
+Danish	Danska
+Dark	Mörkt
+Dark red	Mörkröd
+Dashed	Streckad
+Dashed reply	Streckat svar
+Dashed reply for message {}	Streckat svar på meddelande {}
+Database	Databas
+Decorative image	Dekorativ bild
+Dedication	Tillägnan
+Default	Standard
+Default code language	Förvalt programmeringsspråk
+Default font icon set	Förvald uppsättning teckensnittsikoner
+Default font icon set (explicitly unset)	Förvald ikonuppsättning (avstängd)
+Default image folder	Förvald bildmapp
+Definition	Definition
+Definition column width (%)	Definitionskolumnens bredd (%)
+Degree sign (°)	Gradtecken (°)
+DejaVu Sans	DejaVu Sans
+DejaVu Sans Mono	DejaVu Sans Mono
+DejaVu Serif	DejaVu Serif
+Delete	Ta bort
+Delete alternate term	Ta bort alternativ term
+Delete anchor	Ta bort ankare
+Delete block	Ta bort block
+Delete bulleted list	Ta bort punktlista
+Delete code block	Ta bort kodblock
+Delete column	Ta bort kolumn
+Delete comment	Ta bort kommentar
+Delete conditional content	Ta bort villkorat innehåll
+Delete container	Ta bort behållare
+Delete description entry	Ta bort definitionspost
+Delete entry	Ta bort post
+Delete footnote	Ta bort fotnot
+Delete footnote and references	Ta bort fotnot och hänvisningar
+Delete heading	Ta bort rubrik
+Delete image	Ta bort bild
+Delete inline image	Ta bort bild i löptext
+Delete item	Ta bort listpost
+Delete list item	Ta bort listpost
+Delete numbered list	Ta bort numrerad lista
+Delete page break	Ta bort sidbrytning
+Delete paragraph	Ta bort stycke
+Delete quote	Ta bort citat
+Delete row	Ta bort rad
+Delete section	Ta bort avsnitt
+Delete selected row only	Ta bara bort markerad rad
+Delete table	Ta bort tabell
+Delete the whole table	Ta bort hela tabellen
+Delete thematic break	Ta bort avskiljare
+Delete this column	Ta bort den här kolumnen
+Delete this footnote reference	Ta bort den här fotnotshänvisningen
+Delete this image	Ta bort bilden
+Delete this row	Ta bort den här raden
+Delete {}	Ta bort {}
+Delete {} rows	Ta bort {} rader
+Delete ‘{}’ and all its contents?	Vill du ta bort ”{}” och allt innehåll i avsnittet?
+Deleting	Tar bort
+Deleting table rows	Tar bort tabellrader
+Deleting the column	Tar bort kolumnen
+Deleting the footnote would break a link to “{}”.	Att ta bort fotnoten skulle bryta en länk till "{}".
+Deleting the selected row	Tar bort markerad rad
+Deleting the selected table cells	Tar bort markerade tabellceller
+Deleting this block would break a link to “{}”. Update the link first.	Radera detta block skulle bryta en länk till "{}". Uppdatera länken först.
+Deleting this condition would change surrounding content.	Att ta bort detta tillstånd skulle förändra omgivande innehåll.
+Deleting this image would break the link to “{}”.	Att ta bort denna bild skulle bryta länken till "{}".
+Deleting this image would change the structure of its surrounding content.	Att ta bort denna bild skulle förändra strukturen i dess omgivande innehåll.
+Deleting this item would change where a document attribute takes effect.	Ta bort detta objekt skulle ändras där en dokumentattribut träder i kraft.
+Deleting this paragraph would break a link to “{}”. Update the link first.	Radera denna punkt skulle bryta en länk till "{}". Uppdatera länken först.
+Deleting this section could renumber the automatic link target “{}” elsewhere in the manual.	Att ta bort det här avsnittet kan ge upp det automatiska länkmålet "{}" på andra ställen i handboken.
+Deleting this section would change another section’s structure or link target.	Att ta bort detta avsnitt skulle ändra ett annat avsnitts struktur- eller länkmål.
+Denominator	Nämnare
+Denominator type	Typ av nämnare
+Description	Beskrivning
+Description (optional)	Beskrivning (valfritt)
+Description list	Definitionslista
+Description list layout	Layout för definitionslista
+Description term	Term i definitionslista
+Destination	Mål
+Destination field for arrow {}	Målfält för pil {}
+Destination in project document	Mål i projektdokumentet
+Destination in this document	Mål i det här dokumentet
+Destination only	Endast mål
+Destination shape {} for arrow {}	Slutform {} för pil {}
+Destination {}	Mål {}
+Diagram	Diagram
+Diagram preview is disabled for this publishing profile.	Diagram förhandsgranskning är inaktiverad för denna publiceringsprofil.
+Directed diagram	Riktat diagram
+Directed diagram preview requires Graphviz in the publishing profile.	Direkt diagramförhandsgranskning kräver Graphviz i publiceringsprofilen.
+Discard template changes	Ignorera malländringar
+Discourage search engines from following	Be sökmotorer att inte följa länken
+Discrete heading	Fristående rubrik
+Discrete headings do not appear in PDF bookmarks.	Diskreta rubriker visas inte i PDF-bokmärken.
+Display as	Visa som
+Display included content as	Visa inkluderat innehåll som
+Display label	Visningstext
+Document	Dokument
+Document attribute	Dokumentattribut
+Document attribute reference	Referens till dokumentattribut
+Document attributes	Dokumentattribut
+Document bookmark label	Bokmärkesnamn för dokumentet
+Document canvas	Redigeringsyta
+Document content	Dokumentinnehåll
+Document default	Dokumentets standardvärde
+Document details	Dokumentuppgifter
+Document field	Dokumentfält
+Document field 	Dokumentfält 
+Document fields expand in the output.	Dokumentfälten ersätts med sina värden vid publicering.
+Document folder	Dokumentmapp
+Document icons	Dokumentikoner
+Document language	Dokumentspråk
+Document outline	Disposition
+Document setting	Dokumentinställning
+Document settings	Dokumentinställningar
+Document title	Dokumenttitel
+Done —	Klar –
+Dotted	Prickad
+Double colon (::)	Dubbla kolon (::)
+Double plus (++)	Dubbla plustecken (++)
+Double semicolon (;;)	Dubbla semikolon (;;)
+Draft changed. Refresh to see the current pages.	Utkastet har ändrats. Uppdatera för att se de aktuella sidorna.
+Drag to resize. Press Enter for image dimensions.	Dra för att ändra storlek. Tryck på Retur för att ange mått.
+Droid Sans Mono	Droid Sans Mono
+Drop the image on an editable paragraph, heading or list in this document.	Släpp bilden på en redigerbar punkt, rubrik eller lista i detta dokument.
+Duplicate block	Duplicera block
+Duplicate column	Duplicera kolumn
+Duplicate container	Duplicera behållare
+Duplicate paragraph	Duplicera stycke
+Duplicate row	Duplicera rad
+Duplicate spanned columns	Duplicera sammanfogade kolumner
+Duplicate spanned rows	Duplicera sammanfogade rader
+Duplicate template id: {}	Duplicera mall id: {}
+Duplicate the connected columns together to preserve the span.	Duplicera de anslutna kolumnerna tillsammans för att bevara spannet.
+Duplicate {} rows	Duplicera {} rader
+Dutch	Nederländska
+Each author name and contact must fit on one line.	Varje författares namn och kontakt måste passa på en rad.
+Each inline field must fit on one line.	Varje fält i löptexten måste rymmas på en rad.
+Each revision field needs to fit on one line.	Varje revideringsfält måste passa på en linje.
+Edit	Redigera
+Edit bibliography entry	Redigera post i källförteckningen
+Edit collapsible block	Redigera hopfällbart block
+Edit description list layout	Redigera definitionslistans layout
+Edit description term	Redigera term i definitionslista
+Edit directed diagram	Redigera riktat diagram
+Edit document details	Redigera dokumentuppgifter
+Edit equation	Redigera ekvation
+Edit icon	Redigera ikon
+Edit image	Redigera bild
+Edit include	Redigera inkludering
+Edit included file	Redigera inkluderad fil
+Edit inline element	Redigera element i löptext
+Edit link	Redigera länk
+Edit media	Redigera media
+Edit one paragraph at a time inside this cell.	Redigera en punkt i taget inuti denna cell.
+Edit plain passthrough	Redigera text utan bearbetning
+Edit reuse tag	Redigera tagg för återanvändning
+Edit section	Redigera avsnitt
+Edit sequence diagram	Redigera sekvensdiagram
+Edit shared footnote	Redigera delad fotnot
+Edit shared footnote text	Redigera delad fotnotstext
+Edit table	Redigera tabell
+Edit this formatted phrase directly in the document.	Redigera den formaterade frasen direkt i dokumentet.
+Edit {}	Redigera {}
+Editing mode	Redigeringsläge
+Editing project files is disabled for this project.	Redigera projektfiler är inaktiverade för detta projekt.
+Editing this block would change where a document attribute takes effect.	Redigera detta block skulle ändras där en dokumentattribut träder i kraft.
+Editor Font Awesome Brands	Editor Font Awesome Brands
+Editor Font Awesome Regular	Editor Font Awesome Regular
+Editor Font Awesome Solid	Editor Font Awesome Solid
+Editor Foundation Icons	Editor Foundation Icons
+Editor PaymentFont	Editor PaymentFont
+Element type	Elementtyp
+Email or website	E-postadress eller webbplats
+Email or website {}	E-postadress eller webbplats {}
+Embedded background PDF	Inbäddad PDF-bakgrund
+Embedded cover PDF	Inbäddad PDF för omslag
+Embedded cover image	Inbäddad omslagsbild
+Embedded image	Inbäddad bild
+Embedded poster image	Inbäddad förhandsbild
+Emphasis	Betoning
+Empty block comment	Tom blockkommentar
+Enable	Aktivera
+Encoding	Teckenkodning
+End	Slut
+End (seconds)	Slut (sekunder)
+English (United Kingdom)	Engelska (Storbritannien)
+English (United States)	Engelska (USA)
+Enter	Retur
+Enter 0 to start with nested bookmarks collapsed.	Ange 0 om underordnade bokmärken ska vara hopfällda från början.
+Enter a callout explanation.	Ange en kodförklaring.
+Enter a caption before numbering this figure.	Ange en bildtext innan du numrerar denna siffra.
+Enter a citation ID for this display label.	Ange ett citations-ID för den här displayen etiketten.
+Enter a column width from 0 to 100, or leave it empty for automatic sizing.	Ange en kolumnbredd från 0 till 100, eller lämna den tom för automatisk storlek.
+Enter a comment before saving.	Skriv en kommentar innan du sparar.
+Enter a comparison value on one line.	Ange ett jämförelsevärde på en rad.
+Enter a custom revision label on one line.	Ange en anpassad revision etikett på en linje.
+Enter a display label on one line without a closing triple bracket.	Ange en display etikett på en rad utan en stängning trippel fäste.
+Enter a document attribute name.	Ange namnet på ett dokumentattribut.
+Enter a document title to publish more than one author.	Ange en dokumenttitel för att publicera mer än en författare.
+Enter a file path or URL for the include.	Ange en sökväg eller webbadress till filen som ska inkluderas.
+Enter a heading offset between -5 and +5.	Ange en förskjutning av rubriknivån mellan −5 och +5.
+Enter a heading on a single line.	Skriv rubriken på en rad.
+Enter a language name such as rust, bash, or json.	Ange ett språknamn som rost, bash eller json.
+Enter a line of footnote text.	Skriv fotnotstexten på en rad.
+Enter a line of text in each record field or remove the empty field.	Ange en rad text i varje rekordfält eller ta bort det tomma fältet.
+Enter a mathematical expression.	Ange ett matematiskt uttryck.
+Enter a message using letters, numbers, spaces, or ordinary punctuation.	Ange ett meddelande med bokstäver, siffror, utrymmen eller vanlig skiljetecken.
+Enter a name for each author with an email or website.	Ange ett namn för varje författare med ett e-postmeddelande eller en webbplats.
+Enter a name for the new template.	Ge den nya mallen ett namn.
+Enter a name on one line for each node.	Ange ett namn på en rad för varje nod.
+Enter a nonnegative decimal for the arrowhead scale.	Ange en icke-negativ decimal för pilhuvudskalan.
+Enter a nonnegative indentation width.	Ange ett indrag som är noll eller större.
+Enter a nonnegative logo offset using the selected units.	Ange en icke-negativ logotyp kompensation med de valda enheterna.
+Enter a nonnegative outline width in points.	Ange en icke-negativ skissbredd i punkter.
+Enter a nonnegative whole number, or clear the field for the template default.	Ange ett icke-negativt heltal, eller rensa fältet för mallen standard.
+Enter a number for each literal value.	Ange ett tal för varje konstant.
+Enter a number or a variable. Use the type menu to nest an operation.	Skriv ett tal eller en variabel. Använd typmenyn för att lägga en operation inuti en annan.
+Enter a page address or a relative path for the image link.	Ange en sida adress eller en relativ väg för bildlänken.
+Enter a participant name using letters, numbers, spaces, or ordinary punctuation.	Ange ett deltagare namn med bokstäver, siffror, utrymmen eller vanlig skiljetecken.
+Enter a path to the cover image or PDF.	Ange sökvägen till omslagsbilden eller PDF-filen.
+Enter a positive PDF width such as 48pt, 12mm, or 50iw.	Ange en positiv PDF-bredd som 48pt, 12mm eller 50iw.
+Enter a positive PDF width such as 60%, 120mm, or 4in.	Ange en positiv PDF-bredd som 60%, 120 mm eller 4in.
+Enter a positive PDF width using a unit available for this artwork.	Ange en positiv PDF-bredd med en enhet som är tillgänglig för detta konstverk.
+Enter a positive number of columns and rows.	Ange ett positivt antal kolumner och rader.
+Enter a positive page number for the background PDF.	Ange ett positivt sidnummer för bakgrunden PDF.
+Enter a positive page number for the cover PDF.	Ange ett positivt sidnummer för cover PDF.
+Enter a positive percentage for the intrinsic image scale.	Ange en positiv andel för den inneboende bildskalan.
+Enter a positive percentage for the intrinsic print scale.	Ange en positiv andel för den inneboende tryckskalan.
+Enter a positive scaled width such as 25% or 30pt.	Ange en positiv skalad bredd som 25% eller 30pt.
+Enter a positive scaled width such as 60% or 120mm.	Ange en positiv skalad bredd som 60% eller 120mm.
+Enter a positive starting number or leave it blank.	Ange ett positivt startnummer eller lämna det tomt.
+Enter a positive whole number for the first {}.	Ange ett positivt helnummer för första {}.
+Enter a positive whole number of pixels for the width and height.	Ange ett positivt antal pixlar för bredden och höjden.
+Enter a positive width and height in points, inches, centimetres, or millimetres.	Ange en positiv bredd och höjd i punkter, tum, centimeter eller millimeter.
+Enter a purpose on one line.	Ange syftet på en rad.
+Enter a relative AsciiDoc path, such as guide.adoc#inspection.	Ange en relativ AsciiDoc-väg, till exempel guide.adoc#inspektion.
+Enter a replacement heading on one line.	Skriv den nya rubriken på en rad.
+Enter a safe page address, section target, or relative path for the image link.	Ange en säker sida adress, sektionsmål eller relativ väg för bildlänken.
+Enter a section ID, document path, or safe URL.	Ange ett avsnitt ID, dokumentväg eller säker URL.
+Enter a separator on one line without brackets or quotation marks.	Ange en separator på en rad utan fästen eller citatmärken.
+Enter a single field separator.	Ange ett enda fältavgränsningstecken.
+Enter a source language name such as rust, c++, or text.	Ange ett källspråksnamn som rost, c++ eller text.
+Enter a standard paper size such as A4 or Letter, or choose Custom paper size.	Ange en standard pappersstorlek som A4 eller Brev, eller välj Anpassad pappersstorlek.
+Enter a subentry for the nested subentry.	Ange en underpost för den nästlade underposten.
+Enter a supported fallback image URL or path.	Ange en stödd nedgång bild URL eller väg.
+Enter a supported media URL or path.	Ange en medieadress eller sökväg som stöds.
+Enter a supported poster URL, path, or video service.	Ange en stödd affisch URL, väg eller videotjänst.
+Enter a tag name without spaces, attribute references, or filter punctuation.	Ange ett tag namn utan utrymmen, attribut referenser eller filter punktering.
+Enter a tag name.	Ange ett taggnamn.
+Enter a template name of up to 100 characters.	Ange en mall namn på upp till 100 tecken.
+Enter a term on one line.	Ange en term på en rad.
+Enter a term without a description separator.	Ange en term utan en beskrivning separator.
+Enter a title before adding a subtitle.	Ange en titel innan du lägger till en undertitel.
+Enter a valid image URL or path, or choose an image file.	Ange en giltig bild URL eller väg, eller välj en bildfil.
+Enter a valid image path and a positive whole number of pixels for its width.	Ange en giltig bildväg och ett positivt antal pixlar för dess bredd.
+Enter a value that fits on one line.	Ange ett värde som ryms på en rad.
+Enter a volume with one digit and an optional suffix, such as 1 or 3p.	Ange en volym med en siffra och ett valfritt suffix, till exempel 1 eller 3p.
+Enter a whole number between 0 and 65,535 for PDF contents page-number digits.	Ange ett helt nummer mellan 0 och 65 535 för PDF-innehållssida-nummersiffror.
+Enter a whole number of bookmark levels or leave the field blank.	Ange ett helt antal bokmärkesnivåer eller lämna fältet tomt.
+Enter a whole number or an English letter as the starting value.	Ange ett helt nummer eller ett engelskt brev som startvärde.
+Enter a {} on one line.	Ange en {} på en rad.
+Enter an encoding name such as UTF-8 or ISO-8859-1.	Ange ett kodnamn som UTF-8 eller ISO-8859-1.
+Enter an image path or URL without line breaks or brackets.	Ange en bildbana eller URL utan linjeavbrott eller fästen.
+Enter content for this block.	Ange innehåll för blocket.
+Enter each menu item in order, separated by >.	Ange varje meny objekt i ordning, separerad av >.
+Enter line numbers or ascending ranges, such as 2, 4, 7–9.	Ange radnummer eller stigande intervall, till exempel 2, 4, 7-9.
+Enter one block for the selected table cell.	Ange ett block för den valda tabellcellen.
+Enter one command name without spaces, commas or parentheses.	Ange ett kommandonamn utan utrymmen, kommatecken eller parenteser.
+Enter one or more attribute names. Use letters, digits, underscores, and hyphens.	Ange ett eller flera attributnamn. Använd bokstäver, siffror, understruktioner och hyphens.
+Enter one to four nonnegative measurements in points, inches, centimetres, or millimetres.	Ange en till fyra icke-negativa mätningar i punkter, tum, centimeter eller millimeter.
+Enter plain text that appears the same in the canvas and PDF.	Skriv oformaterad text som visas likadant i redigeraren och i PDF-filen.
+Enter positive line numbers or ranges such as 2, 5..10, or 12..-1.	Ange positiva linjenummer eller intervall som 2, 5..10 eller 12..-1.
+Enter replacement text on a single line.	Skriv ersättningstexten på en rad.
+Enter role names separated by spaces.	Separera rollnamnen med mellanslag.
+Enter space-separated role names and choose the text alignment separately.	Ange rymdseparerade rollnamn och välj textjusteringen separat.
+Enter start and end times in nonnegative seconds.	Ange start- och sluttider på icke-negativa sekunder.
+Enter the ID of an existing named footnote.	Ange ID för en befintlig namngiven fotnot.
+Enter the attribution and citation on a single line each.	Ange attribution och citation på en enda rad vardera.
+Enter the block title on a single line.	Ange blockrubriken på en rad.
+Enter the caption prefix on a single line.	Ange bildprefixet på en enda rad.
+Enter the email address or website on its own.	Ange e-postadress eller webbplats på egen hand.
+Enter the first chapter's title on a single line.	Skriv in det första kapitlets titel på en enda rad.
+Enter the image caption on a single line.	Ange bildtexten på en rad.
+Enter the image tooltip on a single line.	Ange bildens hjälptext på en rad.
+Enter the literal text on one line.	Ange den oformaterade texten på en rad.
+Enter the table title on a single line.	Ange tabellrubriken på en rad.
+Enter width and height in positive whole pixels.	Ange bredd och höjd i positiva hela pixlar.
+Enter {} positive column proportions separated by commas.	Ange {} positiva kolumnproportioner separerade av kommatecken.
+Entire document ({})	Hela dokumentet ({})
+Entity	Entitet
+Equality	Likhet
+Equation	Ekvation
+Equation preview	Förhandsvisning av ekvation
+Equation preview is disabled for this publishing profile.	Ekvationsförhandsgranskning är inaktiverad för denna publiceringsprofil.
+Escape	Esc
+Escape special characters	Skydda specialtecken
+Escape special characters and replace punctuation	Flytta speciella karaktärer och ersätta skiljetecken
+Escape special characters only	Skydda endast specialtecken
+Estonian	Estniska
+Even rows	Jämna rader
+Every column at this position belongs to a merged cell.	Varje kolumn i denna position tillhör en sammanslagen cell.
+Every row	Varje rad
+Example	Exempel
+Exclude	Uteslut
+Exclude all tagged regions	Uteslut alla taggade avsnitt
+Exclude {}	Exkludera {}
+Executive	Executive
+Existing comments	Befintliga kommentarer
+Existing contents metadata prevents that setting from changing safely.	Befintlig innehållsmetadata förhindrar att inställningen ändras säkert.
+Existing footnote ID	Befintligt fotnots-ID
+Existing target	Befintligt mål
+Expand all levels	Visa alla nivåer
+Expanded bookmark depth	Antal utfällda bokmärkesnivåer
+Explanation	Förklaring
+Explanation for callout {}	Förklaring till kodmarkör {}
+Explicitly disable	Stäng av uttryckligen
+Exponent	Exponent
+Export .html	Exportera .html
+Expression	Uttryck
+Fallback image URL or path	Webbadress eller sökväg till reservbild
+False	Falskt
+Field layout for node {}	Fältlayout för nod {}
+Field {} for node {}	Fält {} för nod {}
+Field {} — {}	Fält {} — {}
+Figure	Figur
+Figure alignment	Figurjustering
+Figure anchor	Figurankare
+Figure caption	Figurtext
+Figure frame	Figurram
+Figures	Figurer
+Figures and tables	Figurer och tabeller
+File path or URL	Sökväg eller webbadress
+File settings	Filinställningar
+File:	Fil
+File: 	Fil: 
+Fill color	Fyllningsfärg
+Fill in the first field.	Fyll i det första fältet.
+Filled circle	Fylld cirkel
+Filter files in this folder	Filtrera filer i den här mappen
+Find	Sök
+Find and replace	Sök och ersätt
+Find and replace…	Sök och ersätt…
+Find icon	Sök ikon
+Find icon…	Sök ikon…
+Find tags	Sök taggar
+Finding destinations…	Söker efter mål…
+Finding tags…	Söker efter taggar…
+Fine	Fin
+Finnish	Finska
+First appendix letter	Första bilagans bokstav
+First body page	Första sidan med brödtext
+First chapter	Första kapitlet
+First factor	Första faktorn
+First line	Första raden
+First line number	Första radnumret
+First page	Första sidan
+First row contains headings	Första raden innehåller rubriker
+First term	Första termen
+First {} number	Första {}-nummer
+Fit in PDF	Anpassning i PDF
+Fit table to content	Anpassa tabellen till innehållet
+Fit to content	Anpassa till innehållet
+Fit to text line	Anpassa till textraden
+Fit verbatim blocks to PDF width	Anpassa oformaterade block till PDF-sidans bredd
+Fit within the page	Anpassa till sidan
+Fixed offset	Fast förskjutning
+Fixed width	Fast bredd
+Folio	Folio
+Folio placement	Placering av sidnummer
+Follow output mode	Följ utdataformatet
+Font Awesome Brands	Font Awesome Brands
+Font Awesome Regular	Font Awesome Regular
+Font Awesome Solid	Font Awesome Solid
+Font icon	Teckensnittsikon
+Font icon set	Uppsättning teckensnittsikoner
+Font icons	Teckensnittsikoner
+Footer	Sidfot
+Footer row	Sidfotsrad
+Footnote	Fotnot
+Footnote ID for reuse (optional)	Fotnots-ID för återanvändning (valfritt)
+Footnote text	Fotnotstext
+Footnote text {}	Fotnottext {}
+For example 25%	Till exempel 25 %
+For example 48pt	Till exempel 48 pt
+Formatting	Formatering
+Foundation Icons	Foundation Icons
+Fraction	Bråk
+Frame	Ram
+Frame color	Ramfärg
+French	Franska
+From	Från
+From a document attribute	Från ett dokumentattribut
+Front cover	Framsida
+Front cover PDF page	PDF-sida för framsida
+Front cover file	Fil för framsida
+Full	Fullständig
+Full screen	Helskärm
+Full screen, then bookmarks	Helskärm, sedan bokmärken
+Full screen, then page only	Helskärm, sedan endast sida
+Full screen, then thumbnails	Helskärm, sedan miniatyrer
+German	Tyska
+German (reformed spelling)	Tyska (ny stavning)
+German (traditional spelling)	Tyska (traditionell stavning)
+Glossary	Ordlista
+Graphviz	Graphviz
+Graphviz is disabled for this publishing profile.	Graphviz är inaktiverad för denna publiceringsprofil.
+Gray	Grå
+Greater than	Större än
+Greater than (>)	Större än (>)
+Grid	Rutnät
+Group for node {}	Grupp för nod {}
+Group level {}	Gruppnivå {}
+Group names must fit on one line.	Gruppnamn måste rymmas på en rad.
+Group selected floats	Gruppera markerade flytande objekt
+Group these adjacent fields and turn their layout by a quarter turn	Gruppera intilliggande fält och vrid layouten ett kvarts varv
+Group with next	Gruppera med nästa
+Group with next block	Gruppera med nästa block
+Group {}	Grupp {}
+Group {} name	Namn på grupp {}
+Group {} with next for node {}	Gruppera {} med nästa fält i nod {}
+Groups	Grupper
+HTML entities	HTML-entiteter
+Hard line breaks	Fasta radbrytningar
+Header	Sidhuvud
+Header row	Rubrikrad
+Header row background	Rubrikradens bakgrund
+Header row text	Rubrikradens text
+Heading	Rubrik
+Heading ({} in AsciiDoc)	Rubrik ({} i AsciiDoc)
+Heading nesting	Rubriknivåer
+Heading offset	Förskjutning av rubriknivå
+Heading {}	Rubrik {}
+Headings	Rubriker
+Headings will appear here as you write.	Här visas rubrikerna medan du skriver.
+Height (px)	Höjd (px)
+Hide	Dölj
+Hide book part label	Dölj benämning för bokdel
+Hide caption	Dölj bildtext
+Hide chapter label	Dölj kapitelbenämning
+Hide document title	Dölj dokumenttitel
+Hide heading in PDF body	Dölj rubrik i PDF-filens brödtext
+Hide prefixes	Dölj prefix
+Hide printed footer	Dölj sidfot vid utskrift
+Hide printed header	Dölj sidhuvud vid utskrift
+Hide template border in PDF	Dölj mallens ram i PDF
+Hide {}	Dölj {}
+Hide {} caption	Dölj {} bildtext
+Hiding prefixes displays https://example.com as example.com. Links keep their full destination.	Utan prefix visas https://example.com som example.com. Länkarna behåller hela adressen.
+Hiding {} would change the structure of surrounding content.	Dölj {} skulle ändra strukturen av omgivande innehåll.
+Highlight	Markera med färg
+Highlight.js (HTML)	Highlight.js (HTML)
+Highlighted line numbers	Markerade radnummer
+Home	Start
+Horizontal alignment	Vågrät justering
+Host	Värd
+Hungarian	Ungerska
+Hungarian (hu1)	Ungerska (hu1)
+Icelandic	Isländska
+Icon	Ikon
+Icon display	Visning av ikoner
+Icon file type	Filtyp för ikoner
+Icon folder	Ikonmapp
+Icon folder 	Ikonmapp 
+Icon link destination	Länkmål för ikon
+Icon name	Ikonnamn
+Icon roles	Ikonroller
+Icon size	Ikonstorlek
+Icon {}	Ikon {}
+If-Range	If-Range
+Image	Bild
+Image URL or path	Webbadress eller sökväg till bilden
+Image files	Bildfiler
+Image icon	Bildikon
+Image layout	Bildlayout
+Image link	Bildlänk
+Image on left	Bild till vänster
+Image on left (document attribute)	Bild till vänster (dokumentattribut)
+Image on right	Bild till höger
+Image on right (document attribute)	Bild till höger (dokumentattribut)
+Image or PDF	Bild eller PDF
+Image path or URL	Sökväg eller webbadress till bild
+Image tooltip	Hjälptext för bild
+Images	Bilder
+Important	Viktigt
+In the explanation for callout {}	I förklaringen till kodmarkör {}
+In the selected callout explanation	I den markerade kodförklaringen
+In the selected list item	I den markerade listposten
+Inches (in)	Tum (in)
+Include	Inkludera
+Include PDF bookmarks	Ta med PDF-bokmärken
+Include all tagged regions	Ta med alla taggade avsnitt
+Include block	Inkludera block
+Include build timestamps	Inkludera tidsstämplar för generering
+Include document bookmark	Ta med dokumentbokmärke
+Include file…	Inkludera fil…
+Include special sections in numbering	Numrera även specialavsnitt
+Include the whole file without tag markers	Inkludera hela filen utan märken
+Include the whole of each existing merged cell.	Inkludera hela varje befintlig sammanslagen cell.
+Include {}	Inkludera {}
+Included edits saved.	Ändringarna i de inkluderade filerna har sparats.
+Included file {}	Inkluderad fil {}
+Incomplete request body	Ofullständig begäran
+Indent	Öka indrag
+Indent (columns)	Indrag (kolumner)
+Indent: nest this item under the one above (tab)	Öka indraget och lägg posten under föregående post (Tabb)
+Indentation	Indrag
+Indentation spaces	Antal blanksteg i indraget
+Indented literal	Indragen oformaterad text
+Index	Register
+Index term	Registerord
+IndexedDB is unavailable.	IndexedDB är inte tillgängligt.
+Indonesian	Indonesiska
+Inline SVG	SVG i löptext
+Inline formatting	Teckenformatering
+Inline image	Bild i löptext
+Inline macros	Makron i löptext
+Insert	Infoga
+Insert a link	Infoga länk
+Insert a page break after the current block	Infoga en sidbrytning efter aktuellt block
+Insert a row in the body between the header and footer.	Sätt in en rad i kroppen mellan rubriken och sidfoten.
+Insert a sibling in a bulleted or numbered list.	Sätt in en syskon i en skottad eller numrerad lista.
+Insert a table	Infoga tabell
+Insert a thematic break	Infoga avskiljare
+Insert an image	Infoga bild
+Insert block	Infoga block
+Insert block…	Infoga block…
+Insert column after	Infoga kolumn efter
+Insert column before	Infoga kolumn före
+Insert description entry	Infoga definitionspost
+Insert diagram	Infoga diagram
+Insert directed diagram	Infoga riktat diagram
+Insert directed diagram…	Infoga riktat diagram…
+Insert entry	Infoga post
+Insert entry after	Infoga post efter
+Insert entry before	Infoga post före
+Insert equation	Infoga ekvation
+Insert equation…	Infoga ekvation…
+Insert image	Infoga bild
+Insert image in definition…	Infoga bild i definition…
+Insert image in explanation…	Infoga bild i förklaring…
+Insert image in list item…	Infoga bild i listpost…
+Insert in definition…	Infoga i definition…
+Insert in explanation…	Infoga i förklaring…
+Insert in list item…	Infoga i listpost…
+Insert in table cell…	Infoga i tabellcell…
+Insert include	Inkludera fil
+Insert inline element	Infoga element i löptext
+Insert inline element…	Infoga element i löptext…
+Insert item after	Infoga post efter
+Insert item before	Infoga post före
+Insert link	Infoga länk
+Insert row above	Infoga rad ovanför
+Insert row after	Infoga rad efter
+Insert row before	Infoga rad före
+Insert row below	Infoga rad nedanför
+Insert section	Infoga avsnitt
+Insert section after	Infoga avsnitt efter
+Insert section before	Infoga avsnitt före
+Insert sequence diagram	Infoga sekvensdiagram
+Insert sequence diagram…	Infoga sekvensdiagram…
+Insert subsection	Infoga underavsnitt
+Inserting	Infogar
+Interactive SVG	Interaktiv SVG
+Interlingua	Interlingua
+Intrinsic print scale (%)	Utskriftsskala (%)
+Intrinsic scale (%)	Ursprunglig skala (%)
+Invalid project asset file	Ogiltig projektresurs
+Invalid project asset path	Ogiltig sökväg till projektresurs
+Invalid project file.	Ogiltig projektfil.
+Invalid template request size.	Ogiltig storlek på mallbegäran.
+Invisible	Osynlig
+Irish	Iriska
+Is at least	Är minst
+Is at most	Är högst
+Is different from	Skiljer sig från
+Is equal to	Är lika med
+Is greater than	Är större än
+Is less than	Är mindre än
+Italian	Italienska
+Italic (ctrl+I)	Kursiv (Ctrl+I)
+Items separated by > (optional)	Poster avgränsade med > (valfritt)
+Items, one per line	Poster, en per rad
+JPEG (.jpeg)	JPEG (.jpeg)
+JPEG (.jpg)	JPEG (.jpg)
+JSON array of configured document templates	JSON samling av konfigurerade dokumentmallar
+Justified	Marginaljusterad
+Justify	Marginaljustera
+Keep a footnote ID while the note has references elsewhere in the document.	Håll ett fotnot-ID medan anteckningen har referenser någon annanstans i dokumentet.
+Keep a separate cell in each lower row to preserve its source.	Håll en separat cell i varje lägre rad för att bevara sin källa.
+Keep an attribution or citation on this quoted paragraph.	Håll ett attribut eller citat på denna citerade punkt.
+Keep caption as paragraph	Behåll bildtexten som stycke
+Keep caption with first row	Håll ihop tabelltexten med första raden
+Keep completion status as text	Behåll uppgiftsstatus som text
+Keep current nesting	Behåll aktuella nivåer
+Keep every line break	Behåll alla radbrytningar
+Keep heading with next content in PDF	Håll ihop rubriken med nästa innehåll i PDF
+Keep height	Behåll höjd
+Keep original	Behåll original
+Keep phrase on one line (HTML)	Håll ihop frasen på en rad (HTML)
+Keep plain passthrough text literal	Behåll text utan bearbetning
+Keep proportions	Behåll proportioner
+Keep selection together in PDF	Håll ihop markeringen i PDF
+Keep source indentation	Behåll indraget från källan
+Keep standalone words literal	Behåll fristående ord oförändrade
+Keep table together	Håll ihop tabellen
+Keep text as typed	Behåll texten som den är
+Keep text within a word literal	Behåll text inuti ett ord oförändrad
+Keep the caption suffix on a single line.	Ange bildtextens suffix på en rad.
+Keep the code block and its associated callouts together.	Håll ihop kodblocket och tillhörande kodförklaringar.
+Keep the existing indentation	Behåll befintligt indrag
+Keep the existing lines of this text inside the data cell.	Håll de befintliga linjerna i denna text i datacellen.
+Keep the existing number of lines in this data cell.	Håll det befintliga antalet rader i denna datacell.
+Keep the existing offset	Behåll befintlig nivåförskjutning
+Keep the linked window independent	Öppna länken i ett oberoende fönster
+Keep the other styles here when changing the shared frame.	Behåll övriga stilar här när den gemensamma ramen ändras.
+Keep the same text and change how these characters are saved. The PDF will refresh. You can undo this change in the editor.	Texten förblir densamma men tecknen sparas på ett annat sätt. PDF-filen uppdateras. Du kan ångra ändringen i redigeraren.
+Keep the selected blocks on the same page when they fit	Håll ihop de markerade blocken på samma sida om de får plats
+Keep the table layout and make each repeated cell editable on its own	Behåll tabellens layout och gör varje upprepad cell redigerbar för sig
+Keep the text in one label to choose a different shape	Samla texten i en etikett för att välja en annan form
+Keep this block and the following block on the same page when they fit	Håll ihop det här blocket och nästa på samma sida om de får plats
+Keep together in PDF	Håll ihop i PDF
+Keep with next	Håll ihop med nästa
+Keep with next block in PDF	Håll ihop med nästa block i PDF
+Keep words intact (HTML)	Håll ihop ord (HTML)
+Keyboard shortcut	Kortkommando
+Keys (for example Ctrl+S)	Tangenter (till exempel Ctrl+S)
+Kind for participant {}	Typ av deltagare {}
+LaTeX	LaTeX
+Label	Etikett
+Landscape	Liggande
+Language	Språk
+Large	Stor
+Larger text	Större text
+Latin	Latin
+Layout	Layout
+Layout direction	Layoutriktning
+Lead	Ingress
+Leave blank	Lämna tomt
+Leave empty to enable as a flag	Lämna tomt för att använda som flagga
+Left	Vänster
+Left (document attribute)	Vänster (dokumentattribut)
+Left and right	Vänster och höger
+Left page	Vänstersida
+Left side	Vänster sida
+Left sidebar in HTML	Vänster sidopanel i HTML
+Left to right	Från vänster till höger
+Left-hand page background	Bakgrund för vänstersida
+Legacy names and automatic matching	Äldre namn och automatisk matchning
+Legal	Legal
+Less than	Mindre än
+Less than (<)	Mindre än (<)
+Letter	Letter
+Light	Ljust
+Limit to selection	Begränsa till markering
+Line	Rad
+Line and arrowheads	Linje och pilspetsar
+Line comment	Radkommentar
+Line ranges	Radintervall
+Line ranges take precedence when both filters are set.	Radintervall har företräde om båda filtren används.
+Line selection	Radval
+Line selection type	Typ av radval
+Line style for arrow {}	Linjestil för pil {}
+Line {}	Rad {}
+Lines {} through end	Från rad {} till slutet
+Lines {} through {}	Rad {} till {}
+Link	Länk
+Link behavior	Länkfunktion
+Link in document	Länk i dokumentet
+Link selected text	Länka markerad text
+Link text	Länktext
+Link text (optional)	Länktext (valfritt)
+Link to	Länka till
+Link tooltip	Hjälptext för länk
+Links point to this anchor. Add another destination before deleting it.	Länkar pekar på detta ankare. Lägg till en annan destination innan du tar bort den.
+Links point to this {}. Add a link destination before deleting it.	Länkar pekar på denna {}. Lägg till en länk destination innan du tar bort den.
+Links point to ‘{}’ or its contents. Choose their destination after deletion.	Länkar pekar på "{}" eller dess innehåll. Välj destination efter radering.
+List item	Listpost
+List item text	Text i listpost
+List properties	Listegenskaper
+Listing	Kodlista
+Listings and literal blocks	Kodblock och oformaterade block
+Literal	Oformaterad
+Literal block	Oformaterat block
+Literal text	Oformaterad text
+Literal text block	Oformaterat textblock
+Lithuanian	Litauiska
+Load only copies that still correspond to an installed base and schema.	Ladda endast kopior som fortfarande motsvarar en installerad bas och schema.
+Loading included content…	Läser in inkluderat innehåll…
+Loading project files…	Läser in projektfiler…
+Location	Plats
+Logo alignment	Logotypens justering
+Loop	Upprepa
+Make repeated cells independent	Gör upprepade celler oberoende
+Make this item a task, or an ordinary one again	Gör om listposten till en uppgift eller tillbaka till en vanlig post
+Malay	Malajiska
+Manual page	Manualsida
+Mark done	Markera som klar
+Mark incomplete	Markera som ej klar
+Mark this task done	Markera uppgiften som klar
+Mark this task not done	Markera uppgiften som ej klar
+Marked on code line {}	Markerad på kodrad {}
+Marker settings are available for bulleted and numbered lists.	Markerinställningar är tillgängliga för bulleted och numrerade listor.
+Marker style	Listmarkör
+Match	Träff
+Match case	Skilj på stora och små bokstäver
+Match {} of {}	Träff {} av {}
+Matching icons	Matchande ikoner
+Mathematical did not return a usable image.	Matematiska returnerade inte en användbar bild.
+Media	Media
+Media URL or path	Webbadress eller sökväg till mediefil
+Medium	Medel
+Menu name	Menynamn
+Menu path	Menysökväg
+Merge selected cells	Sammanfoga markerade celler
+Merge with cell below	Sammanfoga med cellen nedanför
+Merge with next cell	Sammanfoga med nästa cell
+Message	Meddelande
+Message {}	Meddelande {}
+Messages	Meddelanden
+Meta	Meta
+Metadata only	Endast metadata
+Middle	Mitten
+Millimeters (mm)	Millimeter (mm)
+Minimum PDF version	Lägsta PDF-version
+Missing browser window	Webbläsarfönster saknas
+Mongolian	Mongoliska
+Monospace	Fast teckenbredd
+Monospace (ctrl+E)	Fast teckenbredd (Ctrl+E)
+More text styles	Fler textstilar
+More than one declaration for this attribute precedes the paragraph.	Mer än en deklaration för detta attribut föregår stycket.
+More than one quote declaration supplies this credit.	Mer än en citatdeklaration levererar denna kredit.
+MountOptions	MountOptions
+MountTarget	MountTarget
+Move author {} down	Flytta ned författare {}
+Move author {} up	Flytta upp författare {}
+Move block down	Flytta block nedåt
+Move block up	Flytta block uppåt
+Move column left	Flytta kolumn åt vänster
+Move column right	Flytta kolumn åt höger
+Move condition down	Flytta villkor nedåt
+Move condition up	Flytta villkor uppåt
+Move container down	Flytta behållare nedåt
+Move container up	Flytta behållare uppåt
+Move down	Flytta nedåt
+Move earlier	Flytta upp
+Move entry down	Flytta post nedåt
+Move entry up	Flytta post uppåt
+Move field {} earlier for node {}	Flytta upp fält {} för nod {}
+Move field {} later for node {}	Flytta ned fält {} för nod {}
+Move headings {} level deeper	Flytta rubrikerna {} nivå nedåt
+Move headings {} level higher	Flytta rubrikerna {} nivå uppåt
+Move headings {} levels deeper	Flytta rubrikerna {} nivåer nedåt
+Move headings {} levels higher	Flytta rubrikerna {} nivåer uppåt
+Move image here	Flytta bilden hit
+Move into section	Flytta till avsnitt
+Move into section…	Flytta till avsnitt…
+Move item down	Flytta post nedåt
+Move item up	Flytta post uppåt
+Move later	Flytta ned
+Move marker to this line	Flytta markören till den här raden
+Move nested items and attached blocks out of this list before turning it into paragraphs.	Flytta nästlade föremål och bifogade block ur denna lista innan du gör den till punkter.
+Move row down	Flytta rad nedåt
+Move row up	Flytta rad uppåt
+Move section	Flytta avsnitt
+Move section down	Flytta avsnitt nedåt
+Move section up	Flytta avsnitt uppåt
+Move selected row only down	Flytta endast markerad rad nedåt
+Move selected row only up	Flytta endast markerad rad uppåt
+Move the headings inside this section before changing its style.	Flytta rubrikerna inuti detta avsnitt innan du ändrar stilen.
+Move to end of previous paragraph	Flytta till slutet av föregående stycke
+Move to figure	Flytta till figur
+Move to start of next paragraph	Flytta till början av nästa stycke
+Move up	Flytta uppåt
+Move {}	Flytta {}
+Move {} down	Flytta ned {}
+Move {} rows down	Flytta ned {} rader
+Move {} rows up	Flytta upp {} rader
+Move {} up	Flytta upp {}
+Moving	Flyttar
+Moving these explanations would change where a document attribute takes effect.	Flytta dessa förklaringar skulle ändras där en dokumentattribut träder i kraft.
+Moving these items would change where a document attribute takes effect.	Att flytta dessa objekt skulle ändras där en dokumentattribut träder i kraft.
+Moving these sections would change another block’s structure or link target.	Att flytta dessa sektioner skulle ändra ett annat blocks struktur eller länkmål.
+Moving this image would break the link to “{}”.	Att flytta denna bild skulle bryta länken till "{}".
+Moving this image would change automatic figure reference text. Set explicit labels for those references first.	Flytta denna bild skulle ändra automatisk figur referenstext. Ställ in uttryckliga etiketter för dessa referenser först.
+Moving this image would change the heading or the surrounding sections.	Att flytta denna bild skulle ändra rubriken eller de omgivande sektionerna.
+Moving this image would change the reference text for “{}”.	Flytta den här bilden skulle ändra referenstexten för "{}".
+Moving this section would break a link to “{}”.	Flytta det här avsnittet skulle bryta en länk till "{}".
+Moving this section would change where the “{}” setting applies.	Flytta det här avsnittet skulle ändra var inställningen "{}" gäller.
+Mrecord	Mrecord
+Multiple frames	Flera ramar
+Multiplication	Multiplikation
+Mute	Stäng av ljudet
+Name	Namn
+Name above columns	Namn ovanför kolumnerna
+Name beside rows	Namn bredvid raderna
+Name — {}	Namn — {}
+Named paragraph style…	Namngiven styckestil…
+Named style	Namngiven stil
+Named window	Namngivet fönster
+Names and numbers	Namn och nummer
+Names, numbers, and titles	Namn, nummer och rubriker
+Navy	Marinblå
+Near {} · line {}	Nära {} · rad {}
+Nested subentry (optional)	Underordnad registerpost (valfritt)
+Nesting	Nivå
+New attribute	Nytt attribut
+New callout on code line {}	Ny förklaring på kodrad {}
+New comment	Ny kommentar
+New document	Nytt dokument
+New item	Ny post
+New link destination	Nytt länkmål
+New section	Nytt avsnitt
+New section at end of document	Nytt avsnitt sist i dokumentet
+New tab	Ny flik
+New template name	Namn på ny mall
+Next column, when the template uses columns	Nästa spalt om mallen har flera spalter
+Next match	Nästa träff
+Next page	Nästa sida
+No additional shape	Ingen ytterligare form
+No arrowheads	Inga pilspetsar
+No bullet	Ingen punkt
+No editable matches changed.	Inga redigerbara träffar ändrades.
+No files or folders match.	Inga matchande filer eller mappar.
+No folders match.	Inga matchande mappar.
+No frame	Ingen ram
+No grid lines	Inga rutnätslinjer
+No group	Ingen grupp
+No label	Ingen etikett
+No marker	Ingen markör
+No matches	Inga träffar
+No matching icons	Inga matchande ikoner
+No parent group	Ingen överordnad grupp
+No processing	Ingen bearbetning
+No shading	Ingen skuggning
+No surviving links point to the selected table cells.	Inga överlevande länkar pekar på de valda tabellcellerna.
+No template was returned.	Ingen mall returnerades.
+No unsaved changes	Inga osparade ändringar
+No warnings	Inga varningar
+Node	Nod
+Node {}	Nod {}
+Nodes	Noder
+Nonbreaking space	Fast mellanslag
+None	Ingen
+Normal	Normal
+Normal text processing	Normal textbearbetning
+NotEqualTilde	NotEqualTilde
+NotGreaterFullEqual	NotGreaterFullEqual
+NotGreaterGreater	NotGreaterGreater
+NotGreaterSlantEqual	NotGreaterSlantEqual
+NotHumpDownHump	NotHumpDownHump
+NotHumpEqual	NotHumpEqual
+NotLeftTriangleBar	NotLeftTriangleBar
+NotLessLess	NotLessLess
+NotLessSlantEqual	NotLessSlantEqual
+NotNestedGreaterGreater	NotNestedGreaterGreater
+NotNestedLessLess	NotNestedLessLess
+NotPrecedesEqual	NotPrecedesEqual
+NotRightTriangleBar	NotRightTriangleBar
+NotSquareSubset	NotSquareSubset
+NotSquareSuperset	NotSquareSuperset
+NotSubset	NotSubset
+NotSucceedsEqual	NotSucceedsEqual
+NotSucceedsTilde	NotSucceedsTilde
+NotSuperset	NotSuperset
+Notation	Notation
+Notation (AsciiMath or LaTeX)	Notation (AsciiMath eller LaTeX)
+Note	Obs
+Notes and numbering	Noter och numrering
+Noto Serif	Noto Serif
+Number	Nummer
+Number book parts	Numrera bokdelar
+Number only	Endast nummer
+Number or variable	Tal eller variabel
+Number sections	Numrera avsnitt
+Number this caption	Numrera bildtexten
+Number {} captions	Nummer {} bildtexter
+Numbered list	Numrerad lista
+Numbered terms	Numrerade termer
+Numbering depth	Numreringsdjup
+Numerator	Täljare
+Odd rows	Udda rader
+Off	Av
+Omit build timestamps	Utelämna tidsstämplar för generering
+Omit cover	Utelämna omslag
+On hover in HTML	När pekaren förs över i HTML
+One	En
+One link per occurrence	En länk per förekomst
+One link per page	En länk per sida
+One link per page range	En länk per sidintervall
+Only a caption on its own title line can be kept as a paragraph.	Endast en bildtext på egen titel kan hållas som en punkt.
+Only a single figure anchor with text or ordinary formatting can move into text.	Endast en enda figur ankare med text eller vanlig formatering kan flytta in i text.
+Only adjacent body rows can be moved.	Endast intilliggande datarader kan flyttas.
+Only numbered lists can reverse their numbering.	Endast numrerade listor kan vända sin numrering.
+Only one line.	Endast en rad.
+Open	Öppna
+Open PDF	Öppna PDF
+Open PDF publishing layout first.	Öppna Sidlayout för PDF först.
+Open PDF with	Öppna PDF med
+Open Review comments first.	Öppna Granskningskommentarer först.
+Open Sans	Open Sans
+Open a document	Öppna dokument
+Open a document in a new tab. Your current draft stays here.	Öppna ett dokument i en ny flik. Ditt utkast finns kvar här.
+Open a folder with manuals, topics and images	Öppna en mapp med manualer, avsnitt och bilder
+Open a single file	Öppna en enskild fil
+Open another project…	Öppna ett annat projekt…
+Open block	Öppet block
+Open circle	Ofylld cirkel
+Open file	Öppna fil
+Open image link in a new tab	Öppna bildlänken i en ny flik
+Open included file	Öppna inkluderad fil
+Open link in	Öppna länk i
+Open linked document	Öppna länkat dokument
+Open project	Öppna projekt
+Open project document	Öppna projektdokument
+Open the placed contents properties again.	Öppna de placerade innehållsegenskaperna igen.
+Open this document with a local publishing profile to check its legacy title.	Öppna dokumentet med en lokal publiceringsprofil för att kontrollera titeln i det äldre formatet.
+Open {}	Öppna {}
+Opening double quote (“)	Inledande citattecken (“)
+Opening single quote (‘)	Inledande enkelt citattecken (‘)
+Opening square bracket ([)	Inledande hakparentes ([)
+Optional	Valfritt
+Ordinary	Vanlig
+Organize block	Ordna block
+Organize cell blocks	Ordna block i cellen
+Organize container	Ordna behållare
+Orientation	Orientering
+Origin	Ursprung
+Origin field for arrow {}	Startfält för pil {}
+Origin only	Endast ursprung
+Origin shape {} for arrow {}	Startform {} för pil {}
+Original	Original
+Other named blocks	Övriga namngivna block
+Outdent	Minska indrag
+Outdent the items before turning them into paragraphs.	Skicka objekten innan du förvandlar dem till punkter.
+Outdent: lift this item out a level (shift+tab)	Minska indraget en nivå (Skift+Tabb)
+Outline	Disposition
+Outline color	Konturfärg
+Outline width in points	Konturbredd i punkter
+Outline width in points for node {}	Kantbredd i punkter för nod {}
+Overline (HTML)	Överstreck (HTML)
+PDF bookmark depth	Bokmärkesnivåer i PDF
+PDF bookmarks and opening view	PDF-bokmärken och startvy
+PDF content compression	Komprimering av PDF-innehåll
+PDF contents page-number digits	Antal siffror i innehållsförteckningens sidnummer
+PDF footnotes heading	Rubrik för fotnoter i PDF
+PDF keywords	Nyckelord för PDF
+PDF metadata	PDF-metadata
+PDF metadata entities	Entiteter i PDF-metadata
+PDF orientation	Sidorientering i PDF
+PDF output mode	Utdataformat för PDF
+PDF paper size	Pappersstorlek för PDF
+PDF preview	Förhandsvisa PDF
+PDF preview controls	Kontroller för PDF-förhandsvisning
+PDF preview endpoint not found.	Tjänsten för PDF-förhandsvisning hittades inte.
+PDF preview is disabled for this project.	PDF-förhandsvisning är avstängd för det här projektet.
+PDF producer	PDF-producent
+PDF publisher	PDF-utgivare
+PDF publishing layout	Sidlayout för PDF
+PDF publishing layout…	Sidlayout för PDF…
+PDF subject	Ämne för PDF
+PDF text alignment	Textjustering i PDF
+PDF text tags	Texttaggar i PDF
+PDF theme information could not be loaded: {}	PDF-temainformation kan inte laddas: {}
+PDF uses the template’s print border.	PDF-filen använder mallens utskriftsram.
+PDF width	Bredd i PDF
+PDF width unit	Enhet för bredd i PDF
+PNG	PNG
+Page URL or #section	Webbadress eller #avsnitt
+Page and total	Sida och totalt antal sidor
+Page artwork	Sidgrafik
+Page background	Sidbakgrund
+Page break	Sidbrytning
+Page break properties	Egenskaper för sidbrytning
+Page foreground	Sidförgrund
+Page layout	Sidlayout
+Page margins	Sidmarginaler
+Page number	Sidnummer
+Page only	Endast sida
+Pagination in PDF	Sidindelning i PDF
+Paper color	Pappersfärg
+Paper height	Pappershöjd
+Paper width	Pappersbredd
+Paragraph	Stycke
+Paragraph and heading styles	Stycke- och rubrikstilar
+Paragraph properties	Styckeegenskaper
+Paragraph style	Styckestil
+Parent frame	Överordnad ram
+Parent group for group {}	Föräldragrupp för grupp {}
+Parent section	Överordnat avsnitt
+Part	Del
+Part introduction	Inledning till del
+Participant	Deltagare
+Participant {}	Deltagare {}
+Participants	Deltagare
+Paste a rectangle of unmerged text cells.	Klistra in ett rektangulärt område med separata textceller.
+Paste a table or tab-separated spreadsheet data into selected cells.	Klistra in en tabell eller tab-separerade kalkylbladsdata i utvalda celler.
+Paste at the end of a section to keep the heading structure.	Klistra i slutet av ett avsnitt för att hålla rubrikstrukturen.
+Paste table data	Klistra in tabelldata
+Paste this attribute reference where the value is defined and text processing applies it.	Klistra in attributreferensen där värdet är definierat och textbehandlingen använder det.
+Paste this control into a paragraph with keyboard and menu formatting enabled.	Klistra in kontrollen i ett stycke där formatering av tangenter och menyer är aktiverad.
+Paste this footnote reference after its shared note.	Klistra på denna fotnot referens efter dess delade anteckning.
+Pasting into the selected cells	Inklistring i markerade celler
+PaymentFont	PaymentFont
+Percent of content height	Procent av innehållets höjd
+Percent of image width	Procent av bildbredden
+Percent of page height	Procent av sidhöjden
+Percent of page width	Procent av sidbredden
+Phrase style	Teckenstil
+Phrase style…	Teckenstil…
+Physical page numbers	Fysiska sidnummer
+Physical page numbers, sides reversed	Fysiska sidnummer med omvända sidor
+Picas (pc)	Pica (pc)
+Picture	Bild
+Pipe separated (PSV)	Avgränsad med lodstreck (PSV)
+Pixels (px)	Bildpunkter (px)
+Place before this block	Placera före det här blocket
+Place the caret between text in this cell to insert a line break.	Placera vården mellan text i denna cell för att infoga en linjebrytning.
+Place the caret in an editable paragraph of the included file to review its notes.	Placera vården i en redigerbar punkt i den medföljande filen för att granska dess anteckningar.
+Place the caret in the text where the element belongs.	Placera varukorgen i texten där elementet hör.
+Place the caret inside a list item first.	Placera markören i en listpost först.
+Place the caret inside the cell text to insert a line break.	Placera vården inuti celltexten för att infoga en linjebrytning.
+Place the caret inside the list item first.	Placera varukorgen inuti listan objekt först.
+Place the caret on a code line first.	Placera markören på en kodrad först.
+Place the cursor in an editable paragraph.	Placera markören i ett redigerbart stycke.
+Place the cursor in editable list text to start a new item.	Placera markören i redigerbar lista text för att starta ett nytt objekt.
+Place the cursor inside a list item first.	Placera markören inuti en lista objekt först.
+Place the cursor inside a table list item first.	Placera markören inuti en tabelllista objekt först.
+Place the cursor inside one list item to start a new one.	Placera markören i ett listobjekt för att starta en ny.
+Place the cursor inside one paragraph to split it.	Placera markören i ett stycke för att dela den.
+Place the image after the outer table	Placera bilden efter den yttre tabellen
+Place the image after this paragraph	Placera bilden efter stycket
+Place the image after this table	Placera bilden efter tabellen
+Place the image below this heading	Placera bilden under rubriken
+Place this section at the top level, outside the book's chapters.	Placera detta avsnitt på toppnivå, utanför bokens kapitel.
+Placed contents properties	Egenskaper för placerad innehållsförteckning
+Placed contents properties…	Egenskaper för placerad innehållsförteckning…
+Plain passthrough	Text utan bearbetning
+Plain text	Oformaterad text
+PlantUML	PlantUML
+Playback	Uppspelning
+Player language	Språk i spelaren
+Playlist ID	Spellistans ID
+Plus (+)	Plustecken (+)
+Point this image somewhere else, or describe it differently	Ändra bildens sökväg eller beskrivning
+Points (default)	Punkter (standard)
+Points (pt)	Punkter (pt)
+Polish	Polska
+Portrait	Stående
+Portrait and landscape files for {}	Filer för stående och liggande format för {}
+Portuguese	Portugisiska
+Poster image URL or path	Webbadress eller sökväg till förhandsbild
+Power	Potens
+Preface	Förord
+Preload	Förhandsladda
+Prepress (facing pages)	Tryck (uppslag)
+Preserve whitespace (HTML)	Behåll blanksteg (HTML)
+Preview variant	Förhandsvisa variant
+Preview variant…	Förhandsvisa variant…
+Previous match	Föregående träff
+Print	Utskrift
+Print fallback width	Reservbredd för utskrift
+Printed page numbers	Tryckta sidnummer
+Printed page numbers, sides reversed	Tryckta sidnummer med omvända sidor
+Processing order	Bearbetningsordning
+Processing step	Bearbetningssteg
+Project	Projekt
+Project browsing is unavailable.	Det går inte att bläddra i projektet.
+Project file chooser	Välj projektfil
+Project file endpoint not found.	Tjänsten för projektfiler hittades inte.
+Project files	Projektfiler
+Project root	Projektets rotmapp
+Project services are available only on the local editor origin.	Öppna projektet i den lokala redigeraren för att använda projekttjänsterna.
+Promote section	Höj avsnittsnivå
+Properties	Egenskaper
+Proportional	Proportionell
+Provide a document filename with an AsciiDoc extension, without a path.	Ge ett dokument filnamn med en AsciiDoc förlängning, utan en väg.
+Publisher default	Publiceringsverktygets standard
+Publishing default	Standard vid publicering
+Publishing details	Publiceringsuppgifter
+Publishing messages	Publiceringsmeddelanden
+Publishing theme	Publiceringstema
+Publishing warnings	Publiceringsvarningar
+Purpose	Syfte
+Put the generated index after the content it indexes.	Sätt det genererade indexet efter innehållet som det indexerar.
+Pygments	Pygments
+Quantity	Antal
+Questions and answers	Frågor och svar
+Queue	Kö
+Quotation	Citat
+Quote	Citat
+Quote block	Citatblock
+Range	Intervall
+Read	Läs
+Read an inclusive single byte range, ignoring unsupported range sets.	Läs ett inkluderande single byte-sortiment, ignorerar ostödda intervalluppsättningar.
+Read. Continue.	Read. Continue.
+Reading image…	Läser in bilden…
+Recipient	Mottagare
+Record	Post
+Record fields for node {}	Rekordfält för nod {}
+Redirecting a link would change a surviving destination.	Omdirigering av en länk skulle ändra en överlevande destination.
+Redo (ctrl+shift+Z)	Gör om (Ctrl+Skift+Z)
+Reduce YouTube branding	Minska YouTubes profilering
+Reference names	Referensnamn
+Reference text (optional)	Referenstext (valfritt)
+Reference text style	Textstil för referenser
+Reference to a footnote	Hänvisning till fotnot
+Reference value	Referensvärde
+Referrer-Policy	Referrer-Policy
+Refresh PDF	Uppdatera PDF
+Reject alternate streams, path aliases and device names, even with extensions.	Avvisa alternativa strömmar, väg alias och enhetsnamn, även med tillägg.
+Relative to the current nesting	I förhållande till aktuell nivå
+Relative width	Relativ bredd
+Remove	Ta bort
+Remove arrow	Ta bort pil
+Remove arrow {}	Ta bort pil {}
+Remove author {}	Ta bort författare {}
+Remove callout	Ta bort kodförklaring
+Remove column	Ta bort kolumn
+Remove common leading spaces	Ta bort gemensamt indrag
+Remove condition	Ta bort villkor
+Remove declaration	Ta bort deklaration
+Remove field	Ta bort fält
+Remove field {} for node {}	Ta bort fält {} för nod {}
+Remove from index	Ta bort från registret
+Remove group	Ta bort grupp
+Remove group {}	Ta bort grupp {}
+Remove include	Ta bort inkludering
+Remove link	Ta bort länk
+Remove marker from this line	Ta bort markören från raden
+Remove message	Ta bort meddelande
+Remove message {}	Ta bort meddelande {}
+Remove node	Ta bort nod
+Remove node {} and its arrows	Ta bort nod {} och dess pilar
+Remove participant	Ta bort deltagare
+Remove participant {} and its messages	Ta bort deltagare {} och tillhörande meddelanden
+Remove poster image	Ta bort förhandsbild
+Remove quote wrapper and keep credit	Ta bort citatformatering och behåll källan
+Remove quote wrapper and keep credit…	Ta bort citatformatering och behåll källan…
+Remove reuse tag	Ta bort tagg för återanvändning
+Remove row	Ta bort rad
+Remove step	Ta bort steg
+Remove table of contents	Ta bort innehållsförteckning
+Remove the associated callouts before deleting this block.	Ta bort tillhörande kodförklaringar innan du tar bort blocket.
+Remove the block title	Ta bort blockrubriken
+Remove the figure caption settings before moving the image into text.	Ta bort figur bildtextinställningarna innan du flyttar bilden till text.
+Remove the table to delete all its records.	Ta bort tabellen för att radera alla dess poster.
+Remove the unsupported control character from the comment.	Ta bort den ostödda kontrollkaraktären från kommentaren.
+Remove title	Ta bort rubrik
+Remove wrapper	Ta bort omslutande block
+Remove wrapper and keep credit	Ta bort omslutande block och behåll källan
+Remove wrapper and keep title	Ta bort omslutande block och behåll rubriken
+Remove {}	Ta bort {}
+Removed included paragraph.	Det inkluderade stycket har tagits bort.
+Removed included section.	Det inkluderade avsnittet har tagits bort.
+Removing the condition would change surrounding content.	Att ta bort tillståndet skulle förändra omgivande innehåll.
+Removing this attachment would affect surrounding list content.	Att ta bort denna bilaga skulle påverka omgivande listinnehåll.
+Removing this wrapper would change how the surrounding blocks are grouped.	Att ta bort denna wrapper skulle förändra hur de omgivande blocken är grupperade.
+Rendered PDF	Skapad PDF
+Rendering PDF…	Skapar PDF…
+Rendering diagram…	Skapar diagram…
+Reopen the project file to obtain its current revision.	Öppna projektfilen igen för att hämta den senaste versionen.
+Repair callouts	Reparera kodförklaringar
+Repair code callouts	Reparera kodförklaringar
+Replace all editable matches	Ersätt alla redigerbara träffar
+Replace line filter	Ersätt radfilter
+Replace match	Ersätt träff
+Replace tag filter	Ersätt taggfilter
+Replace with	Ersätt med
+Replaced one match.	En träff har ersatts.
+Replaced {} matches.	Ersatte {} träffar.
+Replacement heading	Ny rubrik
+Reproducible PDF	Reproducerbar PDF
+Request failed (HTTP {}).	Begäran misslyckades (HTTP {}).
+Requires hyphenation dictionaries in the publishing profile.	Kräver avstavningsordlistor i publiceringsprofilen.
+Reserve room for longer page numbers in the table of contents.	Reservera plats för längre sidnummer i innehållsförteckningen.
+Reset PDF contents page-number digits	Återställ antal siffror i innehållsförteckningens sidnummer
+Reset PDF footnotes heading	Återställ fotnotsrubriken i PDF
+Reset PDF {}	Återställ PDF {}
+Reset first appendix letter	Återställ första bilagans bokstav
+Reset first {} number	Återställ första {}-nummer
+Reset image properties	Återställ bildegenskaper
+Reset {}	Återställ {}
+Reset {} caption	Återställ {} bildtext
+Reset {} caption label	Återställ {} caption etikett
+Reset {} reference prefix	Återställ {} referensprefix
+Resize image	Ändra bildstorlek
+Return filename, content and matching project catalog record.	Returnera filnamn, innehåll och matchning av projektkatalogrekord.
+Reuse tag…	Tagg för återanvändning…
+Review	Granska
+Review comments	Granskningskommentarer
+Review comments…	Granskningskommentarer…
+Review the missing markers or explanations before editing these callouts.	Granska de saknade markörerna eller förklaringarna innan du redigerar dessa utrop.
+Revision	Revision
+Revision date	Revisionsdatum
+Revision information	Revisionsuppgifter
+Revision label	Revisionsbeteckning
+Revision note	Revisionsanteckning
+Revision number	Revisionsnummer
+Rich AsciiDoc	Formaterad AsciiDoc
+Rich content	Formaterat innehåll
+Rich text	Formaterad text
+Right	Höger
+Right (document attribute)	Höger (dokumentattribut)
+Right page	Högersida
+Right side	Höger sida
+Right sidebar in HTML	Höger sidopanel i HTML
+Right to left	Från höger till vänster
+Right-hand page background	Bakgrund för högersida
+Rotated page margins	Sidmarginaler för roterade sidor
+Rounded record	Avrundad post
+Row shading	Radskuggning
+Row under pointer (HTML)	Rad under pekaren (HTML)
+Rows	Rader
+Rows and columns	Rader och kolumner
+Ruby executable for a portable Asciidoctor PDF script	Ruby körbar för en portabel Asciidoctor PDF-skript
+Russian	Ryska
+SVG	SVG
+SVG display	SVG-visning
+SVG display mode	Visningsläge för SVG
+Save .adoc	Spara .adoc
+Save a template copy	Spara en kopia av mallen
+Save any changes to the explanation before adding a block	Spara ändringar i förklaringen innan du lägger till ett block
+Save any changes to the explanation before adding an image	Spara ändringar i förklaringen innan du lägger till en bild
+Save comment	Spara kommentar
+Save explanation	Spara förklaring
+Save included edits	Spara ändringar i inkluderade filer
+Save link	Spara länk
+Save or undo the included edits before changing documents.	Spara eller ångra de medföljande redigeringarna innan du ändrar dokument.
+Save template copy	Spara mallkopia
+Save to project	Spara i projektet
+Saved the submitted edits. Newer included edits are still pending.	Sparade de inlämnade redigeringarna. Nyare inkluderade redigeringar är fortfarande pågående.
+Saving draft…	Sparar utkast…
+Saving included edits…	Sparar inkluderade filer…
+Saving template copies is disabled.	Det går inte att spara mallkopior.
+Saving to project…	Sparar i projektet…
+Saving…	Sparar…
+Scaled width	Skalad bredd
+Screen	Skärm
+Screen PDF index references	Registerhänvisningar i PDF för skärm
+Search icons	Sök ikoner
+Sec-Fetch-Site	Sec-Fetch-Site
+Second edit.	Second edit.
+Second factor	Andra faktorn
+Second term	Andra termen
+Section	Avsnitt
+Section ID or document address	Avsnitts-ID eller dokumentadress
+Section address	Avsnittsadress
+Section link	Avsnittslänk
+Section properties	Avsnittsegenskaper
+Section reuse tag…	Tagg för återanvändning av avsnitt…
+Section style	Avsnittsstil
+Section title	Avsnittsrubrik
+Select a bibliography entry owned by this document.	Välj en bibliografipost som ägs av detta dokument.
+Select a block first.	Markera ett block först.
+Select a callout first.	Välj en kodförklaring först.
+Select a checklist first.	Välj en checklista först.
+Select a description entry first.	Välj en post i definitionslistan först.
+Select a line in a code listing first.	Välj en rad i kodlistan först.
+Select a list item first.	Välj en listpost först.
+Select a matching range of native table cells before pasting.	Välj ett matchande utbud av inhemska tabellceller innan du klistrar in.
+Select a page break owned by the current document.	Välj en sidavbrott som ägs av det aktuella dokumentet.
+Select a row or column to delete.	Välj en rad eller kolumn att ta bort.
+Select a table cell first.	Välj en tabellcell först.
+Select a table first.	Välj en tabell först.
+Select all visible blocks inside each existing condition.	Välj alla synliga block inuti varje befintligt tillstånd.
+Select an alternate term that shares an existing definition.	Välj en alternativ term som delar en befintlig definition.
+Select an entire block in this document to edit its condition.	Välj ett helt block i detta dokument för att redigera dess tillstånd.
+Select blocks that include a floated figure.	Välj block som innehåller en flytande figur.
+Select body cells to merge across rows.	Markera dataceller att sammanfoga över flera rader.
+Select cells	Markera celler
+Select cells with Shift and arrow keys or Shift-click. Paste data, press Delete to clear, or press Escape to cancel.	Välj celler med Skift- och piltangenter eller Skift-klicka. Klistra in data, tryck på Delete för att rensa, eller tryck på Flykten för att avbryta.
+Select cells with Shift and arrow keys or Shift-click. Press Enter to merge, Delete to clear, or Escape to cancel.	Välj celler med Skift- och piltangenter eller Skift-klick. Tryck på Enter för att slå samman, Ta bort för att rensa eller Undvik att avbryta.
+Select neighboring blocks at the same level to add a condition.	Välj grannblock på samma nivå för att lägga till ett tillstånd.
+Select text across neighboring blocks first.	Välj text över angränsande block först.
+Select text across neighboring blocks that include a floated figure.	Välj text över angränsande block som innehåller en flytande figur.
+Select text across two or more neighboring blocks to keep them together in the PDF.	Välj text över två eller flera angränsande block för att hålla dem tillsammans i PDF-filen.
+Select text across two or more sibling blocks first.	Välj text över två eller flera syskonblock först.
+Select text or an object on the page to see its editing tools.	Markera text eller ett objekt på sidan för att se redigeringsverktygen.
+Select text or place the caret in a styled phrase.	Välj text eller placera vården i en stilerad fras.
+Select text within one styled phrase to change its style.	Välj text i en stilad fras för att ändra dess stil.
+Select text without an existing link, inline object, or line break.	Markera text som saknar länkar, infogade objekt och radbrytningar.
+Select the content to delete first.	Markera innehållet du vill ta bort först.
+Select the link text again.	Markera länktexten igen.
+Select the list again to review how its task status will change.	Välj listan igen för att granska hur dess aktivitetsstatus kommer att ändras.
+Select the text inside this table cell to edit it.	Välj texten i den här tabellcellen för att redigera den.
+Select two or more cells to merge.	Markera minst två celler att sammanfoga.
+Selected lines	Markerade rader
+Send AsciiDoc source as JSON.	Skicka AsciiDoc-källtext som JSON.
+Send a JSON object with UTF-8 source text.	Skicka ett JSON-objekt med UTF-8-källtext.
+Send a JSON template request.	Skicka mallbegäran som JSON.
+Send an equation with AsciiMath or LaTeX notation.	Skicka en ekvation med AsciiMath eller LaTeX notation.
+Send preview settings as attribute and value pairs.	Skicka förhandsgranskningsinställningar som attribut och värdepar.
+Sender	Avsändare
+Separate IDs with commas	Avgränsa ID:n med kommatecken
+Separate role names with spaces	Avgränsa rollnamn med blanksteg
+Separate tags using only commas or only semicolons. Use ! to exclude a tag.	Separata taggar med endast kommatecken eller bara semikoloner. Använd ! för att utesluta en tagg.
+Separator	Avgränsare
+Separator after term	Avgränsare efter term
+Sequence counter	Sekvensräknare
+Sequence diagram	Sekvensdiagram
+Sequence diagram preview requires a PlantUML publishing profile.	Förhandsvisning av sekvensdiagram kräver en PlantUML-publiceringsprofil.
+Sequence name	Sekvensnamn
+Set	Ange
+Set a number of spaces	Ange antal blanksteg
+Set a table width below 100% to let text wrap beside it in HTML.	Ställ en tabellbredd under 100% för att låta texten svepas bredvid den i HTML.
+Set a width when specifying a height, or clear the height to keep the image proportions.	Ställ en bredd när du anger en höjd eller rensa höjden för att hålla bildproportionerna.
+Set value or enable	Ange värde eller aktivera
+Set-Cookie	Set-Cookie
+Shape for node {}	Form för nod {}
+Shared footnote text	Delad fotnotstext
+Shift	Skift
+Short	Kort
+Show	Visa
+Show controls	Visa kontroller
+Show headers and footers from	Visa sidhuvuden och sidfötter från
+Show included references	Visa filreferenser
+Show included content	Visa inkluderat innehåll
+Show line numbers	Visa radnummer
+Show page numbers	Visa sidnummer
+Show prefixes	Visa prefix
+Show running footers	Visa sidfötter
+Show running headers	Visa sidhuvuden
+Show table of contents	Visa innehållsförteckning
+Show the existing values and fill the remaining cells	Visa befintliga värden och fyll de återstående cellerna
+Shrink text to fit PDF page width	Förminska texten så att den ryms på PDF-sidan
+Shrink to fit if needed	Förminska vid behov
+Side by side	Sida vid sida
+Side panel	Sidopanel
+Sidebar	Sidoruta
+Sides	Sidor
+Sine	Sinus
+Single file	Enskild fil
+Single file · Open the project to load topics and images	Enskild fil · Öppna projektet för att läsa in avsnitt och bilder
+Single line	En rad
+Single-line attribute condition	Attributvillkor på en rad
+Size (optional, for example 2x)	Storlek (valfritt, till exempel 2x)
+Size and alignment	Storlek och justering
+Size, alignment, and caption	Storlek, justering och bildtext
+Skip	Hoppa över
+Skip 	Hoppa över 
+Skip a default step	Hoppa över ett standardsteg
+Smaller text	Mindre text
+Solid	Heldragen
+Some copied items are unavailable here. Choose a paragraph where the fields, controls and notes are available.	Vissa kopierade objekt är inte tillgängliga här. Välj en punkt där fälten, kontrollerna och anteckningarna finns tillgängliga.
+Some included files could not be opened. Only visible destinations are listed.	Vissa inkluderade filer kunde inte öppnas. Endast synliga destinationer är listade.
+Some matches belong to overlapping source blocks. Replace those matches one at a time.	Vissa matcher tillhör överlappande källblock. Byt ut dessa matcher en i taget.
+Some of the remaining text would be read as a new checkbox. Keep the completion status as text.	En del av den återstående texten skulle läsas som en ny kryssruta. Håll slutförandet status som text.
+Some selected cells contain blocks that need to be removed individually.	Vissa utvalda celler innehåller block som måste tas bort individuellt.
+Source	Källtext
+Source code	Källkod
+Source code block	Källkodsblock
+Space	Mellanslag
+Spanish	Spanska
+Special character	Specialtecken
+Split cell	Dela cell
+Square	Kvadrat
+Square root	Kvadratrot
+Stack term above definition	Placera termen ovanför definitionen
+Stacked	Ovanpå varandra
+Standard article	Standardartikel
+Standard book	Standardbok
+Start (seconds)	Start (sekunder)
+Start at	Börja vid
+Start expanded in HTML	Visa utfälld i HTML
+Start the citation ID with a letter, underscore, or colon. Use letters, digits, underscores, hyphens, colons, or periods.	Starta citations-ID med ett brev, underscore eller kolon. Använd bokstäver, siffror, understruktioner, hyphens, koloner eller perioder.
+Start the menu name with a letter, number, underscore, or ampersand.	Starta menyn med ett brev, nummer, underscore eller ampersand.
+Start the name with a letter, digit, or underscore. Use letters, digits, underscores, and hyphens.	Starta namnet med ett brev, siffra eller underscore. Använd bokstäver, siffror, understruktioner och hyphens.
+Start with an empty selection	Börja utan markering
+Starting number or letter	Startnummer eller startbokstav
+Starting value (optional)	Startvärde (valfritt)
+Stretch to fill the page	Fyll hela sidan
+Strikethrough	Genomstrykning
+Strong	Fetstil
+Style roles	Stilroller
+Subentry (optional)	Underpost (valfritt)
+Subscript	Nedsänkt
+Subtitle	Undertitel
+Subtraction	Subtraktion
+Superscript	Upphöjd
+Supply the opening document as value when using project	Leverera öppningsdokumentet som värde vid användning av projekt
+Swedish	Svenska
+Syntax highlighter	Syntaxmarkering
+Tab	Tabb
+Tab separated (TSV)	Tabbseparerad (TSV)
+Tab width	Tabbredd
+Tab width (columns)	Tabbredd (kolumner)
+Table	Tabell
+Table alignment	Tabelljustering
+Table border	Tabellkant
+Table border color	Färg på tabellkant
+Table cell	Tabellcell
+Table data	Tabelldata
+Table defaults	Standardinställningar för tabeller
+Table frame	Tabellram
+Table grid	Tabellrutnät
+Table grid color	Rutnätsfärg
+Table grid lines	Rutnätslinjer
+Table layout	Tabellayout
+Table of contents	Innehållsförteckning
+Table of contents title	Innehållsförteckningens rubrik
+Table properties	Tabellegenskaper
+Table row shading	Skuggning av tabellrader
+Table structure	Tabellstruktur
+Table width (%)	Tabellbredd (%)
+Table width must be between 1% and 100%.	Tabellbredden måste vara mellan 1 och 100 procent.
+Tables	Tabeller
+Tables taller than a page can still split.	Tabeller som är längre än en sida kan fortfarande delas.
+Tabloid	Tabloid
+Tag content	Tagga innehåll
+Tag name	Taggnamn
+Tag or region	Tagg eller område
+Tag rule action	Åtgärd för taggregel
+Tag selected blocks…	Tagga markerade block…
+Tag selection	Taggval
+Tag selection rules	Regler för taggval
+Tags	Taggar
+Tangent	Tangens
+Tapered	Avsmalnande
+Task	Uppgift
+Teal	Blågrön
+Template	Mall
+Template configuration must be a JSON array of template objects.	Mallen konfiguration måste vara en JSON samling mallobjekt.
+Template default	Mallens standardvärde
+Template directory does not exist: {}	Mallkatalogen finns inte: {}
+Template doctype must be article, book or manpage.	Malta doctype måste vara artikel, bok eller manpage.
+Template frame in Rich text	Mallens ram i formaterad text
+Template header and footer fields	Fält i mallens sidhuvud och sidfot
+Template {} must be a nonempty single line of text.	Mallen {} måste vara en icke tom enda textrad.
+Templates require id and label and may set doctype, theme or themesdir.	Mallar kräver id och etikett och kan ställa in doctype, tema eller tema.
+Term	Term
+Term column width (%)	Termkolumnens bredd (%)
+Terms above definitions	Termer ovanför definitioner
+Terms beside definitions	Termer bredvid definitioner
+Text	Text
+Text alignment	Textjustering
+Text and links	Text och länkar
+Text color	Textfärg
+Text columns	Textspalter
+Text handling	Texthantering
+Text labels	Textetiketter
+Text prints as typed.	Texten skrivs ut som den är.
+Text processing	Textbearbetning
+Text wrapping	Textbrytning
+Text wrapping in HTML	Radbrytning i HTML
+That change would affect the published content. Try writing the comment at another block boundary.	Denna förändring skulle påverka det publicerade innehållet. Försök att skriva kommentaren på en annan blockgräns.
+That name is already in use. Choose another template name.	Det namnet är redan i bruk. Välj ett annat mallnamn.
+That style would change the contents or surrounding blocks.	Den stilen skulle ändra innehållet eller omgivande block.
+The NAME section must be the first section of the manual page.	NAME-sektionen måste vara den första delen av manuell sida.
+The NAME section needs one line containing a command, a dash, and a purpose.	NAME-sektionen behöver en linje som innehåller ett kommando, en streck och ett syfte.
+The NAME section needs one paragraph with the command and purpose on one line.	NAME-sektionen behöver en punkt med kommandot och syftet på en linje.
+The NAME section uses a different primary command. Its name could not be changed safely.	NAME-sektionen använder ett annat primärkommando. Dess namn kan inte ändras på ett säkert sätt.
+The PDF heading visibility setting applies to sections.	PDF-rubrikens synlighetsinställning gäller för sektioner.
+The PDF publisher uses one column for books.	PDF-verktyget använder en spalt för böcker.
+The PDF renderer cannot read the way 1 character is stored in this draft.	PDF-återgivaren kan inte läsa hur 1-karaktären lagras i detta utkast.
+The PDF renderer cannot read the way {} characters are stored in this draft.	PDF-återgivaren kan inte läsa hur {}-tecken lagras i detta utkast.
+The PDF template catalog is not an array.	PDF-mallarna är inte ordnade i en lista.
+The SVG macro did not recognize the requested properties.	SVG-makrot erkände inte de begärda egenskaperna.
+The abstract must be the first section of the article.	Det abstrakta måste vara den första delen av artikeln.
+The active preview processor controls the author's {}.	Den aktiva förhandsgranskningsprocessorn kontrollerar författarens {}.
+The active preview processor controls this revision field.	Den aktiva förhandsgranskningsprocessorn kontrollerar detta revideringsfält.
+The adjacent block cannot be moved safely at this level.	Det intilliggande blocket kan inte flyttas säkert på denna nivå.
+The anchor text could not be located.	Det gick inte att hitta ankartexten.
+The anchor “{}” must identify one unique destination.	Ankaret "{}" måste identifiera en unik destination.
+The attached revision could not be moved into the document header.	Den bifogade revideringen kunde inte flyttas in i dokumentrubriken.
+The author and citation will appear in a paragraph after the quote’s contents.	Författare och källhänvisning visas i ett stycke efter citatet.
+The author's {} ends with a continuation marker.	Författarens {} slutar med en fortsättningsmarkör.
+The authored column settings could not be changed safely.	De författade kolumninställningarna kunde inte ändras på ett säkert sätt.
+The authored column settings could not be moved or resized safely.	De författade kolumninställningarna kunde inte flyttas eller ändras på ett säkert sätt.
+The block and its callout explanations need to be copied together.	Blocket och dess utropsförklaringar måste kopieras tillsammans.
+The block changed. Close and reopen Content condition.	Blocket har ändrats. Öppna Innehållsvillkor igen.
+The block changed. Reopen its editor.	Blocket har ändrats. Stäng panelen och öppna den igen.
+The block fields changed.	Blockfälten har ändrats.
+The block options are supplied by a document attribute. Edit the attribute to change them.	Blockalternativen tillhandahålls av en dokumentattribut. Redigera attributet för att ändra dem.
+The block roles are supplied by a document attribute. Edit the attribute to change them.	Blockrollerna levereras av en dokumentattribut. Redigera attributet för att ändra dem.
+The block type changed. Select the block again before editing its settings.	Blocktypen ändrades. Välj blocket igen innan du redigerar dess inställningar.
+The boundary includes a tag, another include, or source that cannot be moved with these sections.	Gränsen innehåller en tagg, en annan inkluderar eller källa som inte kan flyttas med dessa sektioner.
+The break could not be changed without affecting its other settings.	Avbrottet kunde inte ändras utan att påverka dess andra inställningar.
+The caption stays here as editable text. Its printed figure prefix disappears and other figures may be renumbered.	Bildtexten stannar här som redigerbar text. Dess tryckta figurprefix försvinner och andra figurer kan vara omräknade.
+The caption stays here as editable text. Its printed figure prefix disappears. The shared numbering continues at this position so later captions keep their numbers.	Bildtexten stannar här som redigerbar text. Dess tryckta figurprefix försvinner. Den delade numreringen fortsätter på denna position så att senare bildtexter håller sina siffror.
+The caption would become a different kind of block at this location.	Bildtexten skulle bli ett annat slags block på denna plats.
+The caption's text or formatting would change at this location.	Texten eller formateringen av bildtexten skulle ändras på denna plats.
+The caret position in this cell could not be located.	Vårdplatsen i denna cell kunde inte vara belägen.
+The checklist changed. Close this form and select the list again.	Checklistan ändrades. Stäng detta formulär och välj listan igen.
+The clipboard contains a null character.	Urklipp innehåller ett nolltecken.
+The clipboard contains no table cells.	Urklipp innehåller inga tabellceller.
+The clipboard does not contain a complete table.	Klippan innehåller inte en komplett tabell.
+The clipboard needs complete rows with the same number of columns.	Klippan behöver kompletta rader med samma antal kolumner.
+The clipboard table does not fit here.	Tabellen från urklipp får inte plats här.
+The clipboard table needs a matching area of unmerged cells.	Clipboardbordet behöver ett matchande område av omerged celler.
+The clipboard table needs a matching area of unmerged text cells.	Clipboardbordet behöver ett matchande område av omerged textceller.
+The clipboard table needs to match the size of the selected cells.	Clipboardbordet måste matcha storleken på de valda cellerna.
+The comparison cannot contain an operator in the left value.	Jämförelsen kan inte innehålla en operatör i det vänstra värdet.
+The comparison cannot preserve the entered values.	Jämförelsen kan inte bevara de inmatade värdena.
+The complete section could not be identified in its owning file.	Den fullständiga sektionen kunde inte identifieras i sin egen fil.
+The complete section could not be located in this file.	Det fullständiga avsnittet kunde inte finnas i den här filen.
+The configured PDF publisher cannot load image icons from a folder path containing spaces.	Den konfigurerade PDF-utgivaren kan inte ladda bildikoner från en mappväg som innehåller utrymmen.
+The connection name “{}” is already in use on this node.	Anslutningsnamnet "{}" används redan på denna nod.
+The container changed. Close and reopen Container style.	Behållaren har ändrats. Öppna Behållarstil igen.
+The contents no longer have an incoming link.	Innehållet har inte längre en inkommande länk.
+The copy would change the structure of the original block or its neighbors.	Kopieringen skulle ändra strukturen för det ursprungliga blocket eller dess grannar.
+The copy would change the structure of the original paragraph or its neighbors.	Kopieringen skulle ändra strukturen i det ursprungliga stycket eller dess grannar.
+The copy's structure would differ from the selected block.	Kopians struktur skulle skilja sig från det valda blocket.
+The current destination is not visible in this document's preview.	Det aktuella målet syns inte i dokumentets förhandsvisning.
+The current draft has unsaved changes. Save a copy before creating a document if you need to keep it.	Det finns osparade ändringar. Spara en kopia innan du skapar ett nytt dokument om du vill behålla ändringarna.
+The current image could not be located.	Det gick inte att hitta bilden.
+The data format and separator could not be separated from these table properties.	Dataformatet och separatorn kunde inte separeras från dessa tabellegenskaper.
+The destination section could not be located.	destinationsdelen kunde inte vara belägen.
+The destination section's complete source could not be located.	destinationsdelens fullständiga källa kunde inte vara belägen.
+The diagram is outside the visual editor's format.	Diagrammet har ett format som inte går att redigera visuellt.
+The diagram preview returned an invalid image.	Diagramförhandsgranskningen returnerade en ogiltig bild.
+The diagram preview timed out.	Förhandsvisningen av diagrammet tog för lång tid.
+The diagram renderer did not return a usable image.	Diagramgivaren returnerade inte en användbar bild.
+The diagram title must fit on one line.	Diagramrubriken måste rymmas på en rad.
+The document already has a contents block. Choose its placement in Document settings.	Dokumentet har redan ett innehållsblock. Välj dess placering i dokumentinställningar.
+The document attribute also supplies other roles that cannot be copied safely.	Dokumentattributet levererar också andra roller som inte kan kopieras säkert.
+The document attribute also supplies other roles. Select Use current styles on this image to change this setting.	Dokumentattributet levererar också andra roller. Välj Använd aktuella stilar på den här bilden för att ändra den här inställningen.
+The document changed. Close and reopen Document attributes.	Dokumentet har ändrats. Öppna Dokumentattribut igen.
+The document changed. Close and reopen PDF publishing layout.	Dokumentet har ändrats. Öppna Sidlayout för PDF igen.
+The document changed. Close and reopen Review comments.	Dokumentet har ändrats. Öppna Granskningskommentarer igen.
+The document changed. Close and reopen its settings.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the anchor form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the block properties.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the diagram form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the equation form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the footnote form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the icon form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the include form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the index entry form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the inline element form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the inline image form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the link form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the list properties.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the style form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the table properties.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close and reopen the tagging form.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document changed. Close the form and choose the insertion point again.	Dokumentet har ändrats. Stäng formuläret och välj på nytt var du vill infoga innehållet.
+The document changed. Close the form and reopen the contents properties.	Dokumentet ändrades. Stäng formuläret och öppna innehållsegenskaperna.
+The document changed. Close this form and choose the section to move again.	Dokumentet ändrades. Stäng detta formulär och välj avsnittet för att flytta igen.
+The document changed. Close this form and select the content again.	Dokumentet ändrades. Stäng detta formulär och välj innehållet igen.
+The document changed. Find the match again before replacing it.	Dokumentet ändrades. Hitta matchen igen innan du byter ut den.
+The document changed. Reopen the image controls to choose its position again.	Dokumentet har ändrats. Stäng panelen och öppna den igen.
+The document did not recognize the requested condition.	Dokumentet erkände inte det begärda tillståndet.
+The document did not recognize the requested equation settings.	Dokumentet erkände inte de begärda ekvationsinställningarna.
+The document did not recognize the requested manual page metadata.	Dokumentet kände inte igen den begärda manuella sidmetadata.
+The document has no generated table of contents.	Dokumentet har ingen genererad innehållsförteckning.
+The document has no suitable location for this section style.	Dokumentet har ingen lämplig plats för denna sektionsstil.
+The document header did not recognize both title parts without changing existing title formatting.	Dokumentrubriken erkände inte båda titeldelarna utan att ändra befintlig titelformatering.
+The document header did not recognize the new title or author.	Dokumentrubriken erkände inte den nya titeln eller författaren.
+The document header did not recognize the requested attribute change.	Dokumentrubriken erkände inte den begärda attributändringen.
+The document header did not recognize the requested names and contacts. Check each author and email or website.	Dokumentrubriken erkände inte de begärda namnen och kontakterna. Kontrollera varje författare och e-post eller webbplats.
+The document header did not recognize the requested publishing settings.	Dokumentrubriken erkände inte de begärda publiceringsinställningarna.
+The document header did not recognize the requested revision value.	Dokumentrubriken erkände inte det begärda revideringsvärdet.
+The document is not a regular project file.	Dokumentet är inte en vanlig projektfil.
+The document is unavailable.	Dokumentet är inte tillgängligt.
+The document needs its author to retain the revision line.	Dokumentet behöver sin författare för att behålla revisionslinjen.
+The document needs its title to retain the attached header information.	Dokumentet behöver sin titel för att behålla bifogad rubrikinformation.
+The document title keeps its level.	Dokumenttiteln behåller sin nivå.
+The document title's block metadata controls this attribute.	Dokumenttitelns blockmetadata kontrollerar detta attribut.
+The editor and PDF publisher interpret these rows differently.	Redigeraren och PDF-verktyget tolkar raderna på olika sätt.
+The editor and the PDF publisher interpret this table’s cell boundaries differently.	Redigeraren och PDF-verktyget tolkar cellgränserna i tabellen på olika sätt.
+The enclosing table could not be located safely after deletion.	Tabellen omslutning kunde inte vara placerad på ett säkert sätt efter radering.
+The end time must follow the start time.	Sluttiden måste vara efter starttiden.
+The ending marker changed.	Slutmarkören har ändrats.
+The equation preview returned an invalid image.	Ekvationsförhandsvisningen returnerade en ogiltig bild.
+The equation preview timed out.	Förhandsvisningen av ekvationen tog för lång tid.
+The equation title must fit on one line.	Ekvationsrubriken måste rymmas på en rad.
+The existing anchor is indirect or ambiguous and cannot be changed here.	Det befintliga ankaret är indirekt eller tvetydigt och kan inte ändras här.
+The existing block options have an ambiguous quotation mark.	De befintliga blockalternativen har ett tvetydigt citatmärke.
+The existing include options can be changed through their document attribute.	Befintliga inkluderar alternativ kan ändras genom deras dokumentattribut.
+The existing line filter is preserved.	Det befintliga radfiltret behålls.
+The existing markers and explanations do not form one complete numbered callout list.	Markörerna och förklaringarna bildar ingen fullständig numrerad lista med kodförklaringar.
+The existing optional setting is preserved.	Den befintliga inställningen för valfri fil behålls.
+The existing paragraph attributes contain an ambiguous quote.	De befintliga styckena innehåller ett tvetydigt citat.
+The existing phrase attributes could not be located.	De befintliga frasattributen kunde inte vara belägna.
+The existing roles have an ambiguous quotation mark.	De befintliga rollerna har ett tvetydigt citatmärke.
+The existing tag filter is preserved.	Det befintliga taggfiltret behålls.
+The existing title separator is generated by a substitution and cannot be changed here.	Den befintliga titelseparatorn genereras av en ersättare och kan inte ändras här.
+The explanations are outside this occurrence of the included listing.	Förklaringarna ligger utanför denna förekomst av den medföljande noteringen.
+The figure anchor “{}” must identify one unique destination.	Siffran "{}" måste identifiera en unik destination.
+The figure cannot be moved without changing the structure around the paragraph.	Siffran kan inte flyttas utan att ändra strukturen runt stycket.
+The figure cannot be placed after this table without changing surrounding content.	Siffran kan inte placeras efter denna tabell utan att ändra omgivande innehåll.
+The figure has extra positional settings that cannot be preserved in text.	Siffran har extra positionsinställningar som inte kan bevaras i text.
+The figure reference text “{}” is already used by another destination.	Siffrornas referenstext ”{}” används redan av en annan destination.
+The figure setting “{}” cannot be preserved in an inline image.	Siffrornas inställning ”{}” kan inte bevaras i en inlinebild.
+The figure's source or options cannot be preserved as an inline image.	Siffrans källa eller alternativ kan inte bevaras som en inlinebild.
+The file contains no table cells.	Filen innehåller inga tabellceller.
+The file is no longer an available project AsciiDoc file.	Filen är inte längre ett tillgängligt projekt AsciiDoc-fil.
+The final fields do not form a complete table row. The original data was kept intact.	De slutliga fälten bildar inte en komplett tabellrad. De ursprungliga uppgifterna hölls intakt.
+The final record boundaries could not be matched to the published table.	De slutliga rekordgränserna kunde inte matchas med den publicerade tabellen.
+The first item has no previous item to nest under.	Det första objektet har inget tidigare objekt att bo under.
+The first list item contains source that could not be moved safely.	Det första listobjektet innehåller källa som inte kan flyttas säkert.
+The first section crosses source that does not map directly to this document.	Det första avsnittet korsar källan som inte kartlägger direkt till detta dokument.
+The first section has no stable position.	Det första avsnittet saknar en fast position.
+The folder cannot be written as a local asset path.	Mappen kan inte skrivas som en lokal tillgångsväg.
+The following list items do not have compatible writable numbers.	Följande listobjekt har inte kompatibla skrivbara nummer.
+The following source contains directives or hidden content that could belong to this list item.	Följande källa innehåller direktiv eller dolda innehåll som kan tillhöra denna lista.
+The following term does not map to the original document.	Följande term kartlägger inte till det ursprungliga dokumentet.
+The footnote ID could not be located.	Fotnotens ID hittades inte.
+The footnote and all of its references could not be located safely.	Fotnoten och alla dess referenser kunde inte vara placerade säkert.
+The frame role could not be changed without affecting the other image roles.	Ramrollen kunde inte ändras utan att påverka de andra bildrollerna.
+The header contains overlapping definitions for an author's {}.	Rubriken innehåller överlappande definitioner för en författares {}.
+The header contains separate declarations for the author list.	Rubriken innehåller separata deklarationer för författarens lista.
+The header has more than one declaration for this attribute.	Rubriken har mer än en deklaration för detta attribut.
+The header has more than one declaration for this revision field.	Rubriken har mer än en deklaration för detta revideringsfält.
+The heading already uses another authored style.	Rubriken använder redan en annan författad stil.
+The heading cannot be inserted at this location or level.	Rubriken kan inte sättas in på denna plats eller nivå.
+The heading cannot be inserted at this location.	Rubriken kan inte sättas in på denna plats.
+The heading depth setting here does not allow that level. Choose a different level or location.	Inställningen för rubrikdjup här tillåter inte den nivån. Välj en annan nivå eller plats.
+The heading has multiple or ambiguous PDF bookmark settings.	Rubriken har flera eller tvetydiga PDF-bokmärkesinställningar.
+The heading remains available in Rich text and serves as a link target.	Rubriken finns kvar i formaterad text och fungerar som länkmål.
+The heading's PDF bookmark setting could not be located safely.	Rubrikens PDF-bokmärkesinställning kunde inte placeras på ett säkert sätt.
+The image's other styles could not be preserved during this change.	Bildens andra stilar kunde inte bevaras under denna förändring.
+The image's source or attributes could not be located safely.	Bildens källa eller attribut kunde inte placeras säkert.
+The imported author list could not be separated into distinct names.	Den importerade författarlistan kunde inte separeras till olika namn.
+The imported data could not be arranged in a table.	De importerade uppgifterna kunde inte ordnas i en tabell.
+The imported data did not round-trip as table cells.	De importerade data var inte rundtur som tabellceller.
+The include is not an available project AsciiDoc file.	Inkluderingen är inte ett tillgängligt projekt AsciiDoc-fil.
+The included content must be a regular file.	Det inkluderade innehållet måste vara en vanlig fil.
+The included document has changed. Its edit could not be restored.	Det medföljande dokumentet har ändrats. Dess redigering kunde inte återställas.
+The included file is unavailable.	Den inkluderade filen är inte tillgänglig.
+The included resource must be UTF-8 text.	Den inkluderade filen måste vara UTF-8-kodad text.
+The included topic changed. Choose the paragraph again.	Det inkluderade ämnet ändrades. Välj punkten igen.
+The included topic changed. Choose the section again.	Det medföljande ämnet ändrades. Välj avsnittet igen.
+The included topic changed. Reopen Code callouts.	Det inkluderade avsnittet har ändrats. Öppna Kodförklaringar igen.
+The included topic changed. Reopen Insert block.	Det inkluderade avsnittet har ändrats. Öppna Infoga block igen.
+The included topic changed. Reopen Review comments.	Det inkluderade avsnittet har ändrats. Öppna Granskningskommentarer igen.
+The including file is not a regular project file.	Inklusive filen är inte en vanlig projektfil.
+The index entry cannot be removed without changing the visible text.	Indexposten kan inte tas bort utan att ändra den synliga texten.
+The index entry position is no longer available.	Indexpostläget är inte längre tillgängligt.
+The insertion point changed. Reopen Review comments.	Markörens position har ändrats. Öppna Granskningskommentarer igen.
+The item changed. Close and reopen Bibliography entry.	Posten har ändrats. Öppna Post i källförteckningen igen.
+The layout could not be changed without affecting other list properties or content.	Layouten kan inte ändras utan att påverka andra listegenskaper eller innehåll.
+The line break cannot be changed here without affecting the table’s rendering.	Linjebrytningen kan inte ändras här utan att påverka bordets rendering.
+The line of text could not be located.	Det gick inte att hitta textraden.
+The links in a compound cell could not be separated from the copied anchors.	Länkarna i en sammansatt cell kunde inte separeras från kopierade ankare.
+The links in this assembled document could not be checked.	Länkarna i detta sammansatta dokument kunde inte kontrolleras.
+The links in this manual cannot be checked until all included files are available.	Länkarna i den här handboken kan inte kontrolleras förrän alla inkluderade filer finns tillgängliga.
+The links to this anchor have overlapping source ranges.	Länkarna till detta ankare har överlappande källområden.
+The list changed during the upload. Choose the list item and try again.	Listan ändrades under uppladdningen. Välj listobjektet och försök igen.
+The list changed. Close and reopen its layout settings.	Listan har ändrats. Stäng panelen och öppna den igen.
+The list changed. Close and reopen the term editor.	Listan har ändrats. Stäng panelen och öppna den igen.
+The list changed. Select the entry again.	Listan har ändrats. Välj posten igen.
+The list edits overlap.	Ändringarna i listan överlappar varandra.
+The list was updated. Click the table cell to continue editing.	Listan uppdaterades. Klicka på tabellcellen för att fortsätta redigera.
+The listing changed. Close and reopen Code callouts.	Kodblocket har ändrats. Öppna Kodförklaringar igen.
+The lower row has no writable cells.	Raden nedanför saknar redigerbara celler.
+The lower row needs another cell and the two cells need compatible text formatting.	Den nedre raden behöver en annan cell och de två cellerna behöver kompatibel textformatering.
+The marker and its explanation could not be changed without affecting nearby content.	Markören och dess förklaring kan inte ändras utan att påverka närliggande innehåll.
+The match changed. Find it again before replacing it.	Matchen ändrades. Hitta den igen innan du byter ut den.
+The media attributes contain an ambiguous quotation mark.	Medieattributen innehåller ett tvetydigt citatmärke.
+The media block changed. Close and reopen its properties.	Medieblocket har ändrats. Stäng panelen och öppna den igen.
+The media macro did not recognize the requested properties.	Mediamakrot erkände inte de begärda egenskaperna.
+The media title must fit on one line.	Medierubriken måste rymmas på en rad.
+The move would change another block’s structure or link target.	Flytten skulle ändra ett annat blocks struktur eller länkmål.
+The move would change how the surrounding text is interpreted.	Flytten skulle förändra hur den omgivande texten tolkas.
+The move would change which content belongs to an include tag or comment.	Flytten skulle ändra vilket innehåll som tillhör en inkluderande tag eller kommentar.
+The move would make a subsection too deep.	Flytten skulle göra ett underavsnitt för djupt.
+The moved section could not be located.	Det flyttade avsnittet hittades inte.
+The neighboring records have the same source.	Grannregister har samma källa.
+The neighboring row shares source lines with another row.	Den närliggande raden delar källlinjer med en annan rad.
+The neighboring rows have the same source.	De närliggande raderna har samma källa.
+The nested list crosses a hidden source boundary.	Den nästlade listan korsar en dold källgräns.
+The nested list has no writable insertion point.	Det finns ingen plats i underlistan där du kan infoga innehåll.
+The new block could not be attached to this item.	Det nya blocket kunde inte bifogas detta objekt.
+The new block has no editable text in this cell.	Det nya blocket har ingen redigerbar text i denna cell.
+The new block is empty.	Det nya blocket är tomt.
+The new block would change the content or structure surrounding this item.	Det nya blocket skulle ändra innehållet eller strukturen kring detta objekt.
+The new block would change the selected list's structure.	Det nya blocket skulle ändra den valda listans struktur.
+The new book part did not contain its first chapter.	Den nya bokdelen innehöll inte sitt första kapitel.
+The new destination would change the layout of another table.	Den nya destinationen skulle ändra layouten för en annan tabell.
+The new entry would change existing content.	Den nya posten skulle ändra befintligt innehåll.
+The new item would take over existing content or formatting.	Det nya objektet skulle ta över befintligt innehåll eller formatering.
+The new list's markers could not be nested safely.	Den nya listans markörer kunde inte säkras.
+The note has formatting or an attribute and no directly editable words.	Noten har formatering eller ett attribut och inga direkt redigerbara ord.
+The number does not have a writable position in this list item.	Numret har inte en skrivbar position i den här listan.
+The numbering of this list could not be updated safely.	Numreringen av denna lista kan inte uppdateras på ett säkert sätt.
+The opening and closing lines cannot safely surround {}.	Öppnings- och stängningslinjerna kan inte säkert omge {}.
+The orientation could not be changed without affecting the page break's other settings.	Orienteringen kunde inte ändras utan att påverka sidbrytningens andra inställningar.
+The original anchor could not be located uniquely in this document.	Det ursprungliga ankaret kunde inte lokaliseras unikt i detta dokument.
+The original author line controls this attribute.	Den ursprungliga författaren linje kontrollerar detta attribut.
+The original frame has changed. Reopen this image to select a frame.	Den ursprungliga ramen har ändrats. öppna den här bilden för att välja en ram.
+The original revision line controls this attribute.	Den ursprungliga revisionslinjen kontrollerar denna egenskap.
+The other inherited image options cannot be written safely on this image.	De andra ärftliga bildalternativen kan inte skrivas säkert på denna bild.
+The page alignment is supplied by a document attribute with other image options.	Sidan inriktning levereras av ett dokument attribut med andra bildalternativ.
+The page break changed. Close and reopen Page break properties.	Sidbrytningen har ändrats. Öppna Egenskaper för sidbrytning igen.
+The paragraph changed. Close and reopen Paragraph properties.	Stycket har ändrats. Öppna Styckeegenskaper igen.
+The paragraph contains an include tag that would also be removed.	Punkten innehåller en tagg som också skulle tas bort.
+The paragraph did not recognize the requested attribute change.	Punkten erkände inte den begärda attributförändringen.
+The paragraph was split. Click the new paragraph to continue editing.	Stycket delades. Klicka i det nya stycket för att fortsätta skriva.
+The placed contents settings could not be located in the original document.	De placerade innehållsinställningarna kunde inte vara placerade i originaldokumentet.
+The placed table of contents could not be located in the original document.	Den placerade innehållsförteckningen kunde inte placeras i originaldokumentet.
+The placement could not be changed without affecting another image role.	Placeringen kunde inte ändras utan att påverka en annan bildroll.
+The preview service did not return a PDF.	Förhandsvisningen gav ingen PDF-fil.
+The preview variant changed. Reopen the paragraph's attributes.	Förhandsvisningen har ändrats. Stäng panelen och öppna den igen.
+The project asset folder is unavailable.	Projektets resursmapp är inte tillgänglig.
+The project could not complete this request.	Projektet kunde inte slutföra denna begäran.
+The project did not confirm the save.	Projektet bekräftade inte att filen sparats.
+The project did not supply a valid {}.	Projektet levererade inte ett giltigt {}.
+The project file changed on disk. Keep a copy of this draft and reopen the saved file.	Projektfilen har ändrats på datorn. Spara en kopia av utkastet och öppna projektfilen igen.
+The project file changed while opening it.	Projektfilen ändrades samtidigt som den öppnades.
+The project file changed while saving. The draft is still open.	Projektfilen ändrades medan du sparar. Utkastet är fortfarande öppet.
+The project file for this preview is no longer available.	Projektfilen för denna förhandsgranskning är inte längre tillgänglig.
+The publishing Ruby runtime is unavailable.	Utgivningen Ruby runtime är inte tillgänglig.
+The publishing converter generates the index. Use an empty section so authored content is kept visible.	Publiceringsomvandlaren genererar indexet. Använd en tom sektion så författad innehåll hålls synlig.
+The publishing parser could not check the legacy headings.	Publiceringsparsern kunde inte kontrollera arvsrubrikerna.
+The publishing parser could not identify the original heading lines.	Publiceringsparsern kunde inte identifiera de ursprungliga rubrikerna.
+The publishing parser did not return a heading check.	Publiceringsparsern returnerade inte en rubrikkontroll.
+The publishing profile could not verify an equivalent conversion for the legacy headings.	Publiceringsprofilen kunde inte bekräfta att de äldre rubrikerna ser likadana ut efter konverteringen.
+The publishing service did not verify the headings.	Publiceringstjänsten kunde inte kontrollera rubrikerna.
+The publishing service did not verify the legacy headings.	Publiceringstjänsten kunde inte kontrollera rubrikerna i äldre format.
+The quote changed. Close this form and open it again.	Citatet ändrades. Stäng denna form och öppna den igen.
+The quote credit line could not be located safely.	Citat kredit linje kunde inte vara belägen säkert.
+The quote still has roles or options on its wrapper.	Citatet har fortfarande roller eller alternativ på sin wrapper.
+The rendered PDF exceeds the preview size limit.	Den rendered PDF överstiger förhandsgranskningsgränsen.
+The rendered table could change. The original data was kept intact.	Den renderade tabellen kunde ändras. De ursprungliga uppgifterna hölls intakt.
+The replacement could not be written to this block.	Ersättningen kunde inte skrivas till detta block.
+The replacements could not all be written to their source blocks.	Ersättningarna kunde inte alla skrivas till sina källblock.
+The requested condition would affect content outside its own branch.	Det begärda villkoret skulle påverka innehållet utanför sin egen gren.
+The requested condition would affect content outside its own line.	Det begärda villkoret skulle påverka innehållet utanför sin egen linje.
+The requested paragraph formatting would change nearby source or could not be represented safely.	Den begärda styckeformningen skulle ändra närliggande källa eller inte kunna representeras på ett säkert sätt.
+The row groups do not have separate source boundaries.	Radgrupperna har inte separata källgränser.
+The row shares source lines with another row.	Raden delar källlinjer med en annan rad.
+The saved draft is not text.	Det sparade utkastet är inte text.
+The saved file changed while the writer was editing its draft.	Den sparade filen ändrades medan författaren redigerade sitt utkast.
+The second list item contains source that could not be moved safely.	Det andra listobjektet innehåller källa som inte kan flyttas säkert.
+The second section crosses source that does not map directly to this document.	Det andra avsnittet korsar källan som inte kartlägger direkt till detta dokument.
+The second section has no stable position.	Det andra avsnittet har ingen stabil position.
+The section boundary includes source that could not be moved safely.	Sektionsgränsen innehåller källa som inte kan flyttas säkert.
+The section changed. Close and reopen Section properties.	Avsnittet har ändrats. Öppna Avsnittsegenskaper igen.
+The section contains an automatically generated link target whose stability cannot be verified.	Avsnittet innehåller ett automatiskt genererat länkmål vars stabilitet inte kan verifieras.
+The section crosses content whose source could not be located.	Avsnittet korsar innehåll vars källa inte kunde finnas.
+The section did not move to the selected position.	Avsnittet flyttade inte till den valda positionen.
+The section does not have a stable position in the document.	Avsnittet har inte en stabil position i dokumentet.
+The section does not have a unique location in this document.	Avsnittet har inte en unik plats i detta dokument.
+The section sets document attributes that may affect the rest of the manual.	Avsnittet innehåller dokumentattribut som kan påverka resten av handboken.
+The section's complete source could not be located.	Avsnittets fullständiga källa kunde inte vara belägen.
+The sections do not occupy the same complete ranges in their owning file.	Avsnitten upptar inte samma kompletta intervall i sin egen fil.
+The sections share a link target. Moving them could change where an existing link lands.	Avsnitten delar ett länkmål. Att flytta dem kan ändras där en befintlig länk landar.
+The selected and neighboring rows already have independent source.	De valda och närliggande raderna har redan oberoende källa.
+The selected entry has no writable term delimiter.	Den valda posten har ingen skrivbar term avgränsare.
+The selected footnote mark could not be located.	Det valda fotnotmärket kunde inte vara placerat.
+The selected footnote reference could not be located.	Den valda fotnotreferensen kunde inte vara placerad.
+The selected footnote text is no longer available.	Den valda fotnottexten är inte längre tillgänglig.
+The selected index entry could not be located.	Den valda indexposten kunde inte vara placerad.
+The selected item crosses an unwritable source boundary.	Det valda objektet korsar en oskrivbar källgräns.
+The selected item does not have a writable list marker.	Det valda objektet har inte en skrivbar lista markör.
+The selected item includes source that could not be addressed safely.	Det valda objektet innehåller källa som inte kan åtgärdas på ett säkert sätt.
+The selected item's metadata crosses an unwritable source boundary.	Det valda objektets metadata korsar en oskrivbar källgräns.
+The selected list changed. Place the caret in the item again.	Den valda listan ändrades. Placera kundvagnen i objektet igen.
+The selected list does not map unambiguously to this document.	Den valda listan kartlägger inte entydigt till detta dokument.
+The selected list text could not be split safely.	Den valda listtexten kan inte delas säkert.
+The selected marker is preceded by other source on the same line.	Den valda markören föregås av annan källa på samma linje.
+The selected paragraph changed. Choose it again.	Det valda stycket ändrades. Välj det igen.
+The selected paragraph changed. Reopen Review comments.	Det markerade stycket har ändrats. Öppna Granskningskommentarer igen.
+The selected paragraph changed. Reopen its attributes.	Det markerade stycket har ändrats. Stäng panelen och öppna den igen.
+The selected records include a table header or footer.	De valda posterna inkluderar en tabellrubrik eller sidfot.
+The selected row already has independent source.	Den valda raden har redan oberoende källa.
+The selected row has no safe insertion boundary.	Det går inte att infoga något vid den valda raden utan att ändra tabellens struktur.
+The selected rows already have independent source.	De valda raderna har redan oberoende källa.
+The selected rows have no separate source boundary.	De valda raderna har ingen separat källgräns.
+The selected section is already at the deepest heading level.	Det valda avsnittet är redan på den djupaste rubriknivån.
+The selected section is already at the top level.	Det valda avsnittet är redan på toppnivå.
+The selected table cell could not be located.	Den valda tabellcellen kunde inte vara placerad.
+The selected task no longer maps to this list.	Den valda uppgiften kartlägger inte längre till den här listan.
+The selected text changed. Close Find and select the text again.	Den valda texten ändrades. Stäng Hitta och välj texten igen.
+The selection cuts through an existing reuse tag.	Urvalet skär genom en befintlig återanvändningstagg.
+The selection ends inside another condition.	Urvalet slutar inuti ett annat tillstånd.
+The selection starts inside another condition.	Urvalet börjar inuti ett annat tillstånd.
+The shared note and its selected reference could not be located.	Den delade anmärkningen och den valda referensen kunde inte vara placerad.
+The source file must be UTF-8 AsciiDoc.	Källfilen måste vara UTF-8-kodad AsciiDoc.
+The starting marker changed.	Startmarkören har ändrats.
+The table changed. Close and reopen Cell properties.	Tabellen har ändrats. Öppna Cellegenskaper igen.
+The table header renders its cells using the header style.	Tabellrubriken gör sina celler med hjälp av rubrikstilen.
+The table is too large.	Tabellen är för stor.
+The table must be a text file without null characters.	Tabellen måste vara en textfil utan null tecken.
+The table must keep at least one body row.	Tabellen måste hålla minst en kroppsrad.
+The table must keep at least one column.	Tabellen måste ha minst en kolumn.
+The table must use its standard cell separator before insertion.	Tabellen måste använda sin standard cell separator innan införandet.
+The table of contents belongs to a list item.	Innehållsförteckningen tillhör ett listobjekt.
+The table of contents block could not be located.	Tabellen över innehållsblocket kunde inte vara placerad.
+The table of contents could not be located.	Innehållsförteckningen kunde inte finnas.
+The table of contents is controlled outside this document.	Innehållsförteckningen kontrolleras utanför detta dokument.
+The table of contents source could not be located.	Tabellen över innehållskällan kunde inte vara placerad.
+The template contains an invalid document setting.	Mallen innehåller en ogiltig dokumentinställning.
+The template library is not writable.	Det går inte att skriva till mallbiblioteket.
+The template library must be a local directory.	Mallens bibliotek måste vara en lokal katalog.
+The title and author must each fit on one line.	Titeln och författaren måste var och en passa på en linje.
+The title and first field must each fit on one line.	Titeln och första fältet måste varje passa på en linje.
+The title and subtitle must each fit on one line.	Titeln och undertexten måste varje passa på en linje.
+The two cells need compatible text formatting to be merged.	De två cellerna behöver kompatibel textformatering för att slås samman.
+The updated item did not parse as the requested bibliography entry.	Det uppdaterade objektet förenades inte som den begärda bibliografiposten.
+The visible words could not be separated from the footnote formatting.	De synliga orden kunde inte separeras från fotnotformningen.
+Thematic break	Avskiljare
+Theme	Tema
+Then +	Then +
+Then log it.	Then log it.
+There are no conditions in this list. Select visible content to edit its condition.	Listan saknar villkor. Markera synligt innehåll för att ändra dess villkor.
+There are no editable links in this document.	Det finns inga redigerbara länkar i detta dokument.
+There are no movable body rows in that direction.	Det finns inga datarader som kan flyttas i den riktningen.
+There is an ambiguous quoted value in the list attributes.	Det finns ett tvetydigt citerat värde i listan attribut.
+There is authored material between the terms in this entry.	Det finns författade material mellan villkoren i denna post.
+There is authored material between these blocks. Move it before reordering the blocks.	Det finns författade material mellan dessa block. Flytta det innan du ordnar blocken.
+There is authored material between these entries.	Det finns författade material mellan dessa poster.
+There is authored material between these explanations.	Det finns författade material mellan dessa förklaringar.
+There is authored material between these items. Move it before reordering the list.	Det finns författade material mellan dessa objekt. Flytta det innan du ordnar listan.
+There is no adjacent anchored section in the same included file.	Det finns ingen ansluten förankrad sektion i samma inkluderade fil.
+There is no adjacent paragraph in the same included file.	Det finns inget angränsande stycke i samma inkluderade fil.
+There is no block in that direction at the current level.	Det finns inget block i den riktningen på nuvarande nivå.
+There is no body row directly below this cell.	Det finns ingen kroppsrad direkt under denna cell.
+There is no cell to the right in this row.	Det finns ingen cell till höger i denna rad.
+There is no following block at this level.	Det finns inget följande block på denna nivå.
+There is no neighboring body row in that direction.	Det finns ingen angränsande kroppsrad i den riktningen.
+There is no neighboring column group in that direction.	Det finns ingen grannkolumngrupp i den riktningen.
+There is no neighboring column in that direction.	Det finns ingen grannkolumn i den riktningen.
+There is no other callout in that direction.	Det finns ingen annan kodförklaring i den riktningen.
+There is no other description entry in that direction.	Det finns ingen annan beskrivning ingång i den riktningen.
+There is no other item in the list in that direction.	Det finns inget annat objekt i listan i den riktningen.
+There is no other section with room for this section and its subsections.	Det finns inget annat avsnitt med plats för detta avsnitt och dess underavsnitt.
+There is no section at the same level in that direction.	Det finns inget avsnitt på samma nivå i den riktningen.
+These blocks cannot be grouped without changing the surrounding content.	Dessa block kan inte grupperas utan att ändra det omgivande innehållet.
+These captions appear when the document uses text labels.	Dessa rubriker visas när dokumentet använder textetiketter.
+These cell blocks cannot be reorganized without changing other content.	Dessa cellblock kan inte omorganiseras utan att ändra annat innehåll.
+These column specifiers could not be edited safely.	Dessa kolumnspecifikatorer kunde inte redigeras säkert.
+These column widths could not be edited safely.	Dessa kolumnbredder kunde inte redigeras säkert.
+These fields apply to video blocks.	Fälten gäller videoblock.
+These settings apply to the canvas and HTML. The current PDF publisher sizes horizontal lists automatically and uses the template’s term weight.	Inställningarna gäller i redigeraren och i HTML. PDF-verktyget anpassar automatiskt bredden på vågräta listor och använder mallens teckenvikt för termer.
+These settings apply to the canvas and PDF preview. The saved document keeps its own values.	Inställningarna gäller i redigeraren och i PDF-förhandsvisningen. Det sparade dokumentet behåller sina egna värden.
+These settings could not be applied without changing other list content.	Dessa inställningar kan inte tillämpas utan att ändra annat listinnehåll.
+These settings could not be represented in the existing icon.	Dessa inställningar kunde inte representeras i den befintliga ikonen.
+These settings would change how the inline image is parsed.	Inställningarna skulle ändra hur bilden i löptexten tolkas.
+These settings would change other block properties or could not be represented safely.	Dessa inställningar skulle ändra andra blockegenskaper eller kunde inte representeras på ett säkert sätt.
+These settings would change the table's structure or did not render as selected.	Dessa inställningar skulle ändra tabellens struktur eller inte göra som valt.
+These words could not be applied without changing the note or its references.	Dessa ord kan inte tillämpas utan att ändra anteckningen eller dess referenser.
+Thick	Tjock
+ThickSpace	ThickSpace
+This anchor could not be separated from surrounding content.	Detta ankare kunde inte separeras från omgivande innehåll.
+This attachment's list connector could not be located safely.	Denna bilagas listkontakt kunde inte vara placerad säkert.
+This attribute is controlled by the active preview processor.	Detta attribut kontrolleras av den aktiva förhandsgranskningsprocessorn.
+This block	Det här blocket
+This block already uses another authored style.	Detta block använder redan en annan författad stil.
+This block can only be edited in source mode	Detta block kan endast redigeras i källläge
+This block contains a document attribute that affects other content.	Detta block innehåller en dokumentattribut som påverkar annat innehåll.
+This block contains a reuse tag. Choose an untagged block or copy its visible text.	Detta block innehåller en återanvändning tag. Välj ett slöseri med block eller kopiera dess synliga text.
+This block could not be identified unambiguously in the original document.	Detta block kunde inte identifieras entydigt i det ursprungliga dokumentet.
+This block could not be located for pagination.	Detta block kan inte vara beläget för paginering.
+This block does not have a writable property range in the current document.	Detta block har inte ett skrivbart fastighetsintervall i det aktuella dokumentet.
+This block has more than one declaration for its style.	Detta block har mer än en deklaration för sin stil.
+This block's delimiters could not be located safely.	Detta blocks avgränsare kunde inte placeras på ett säkert sätt.
+This block's style declaration could not be edited safely.	Detta blocks stildeklaration kunde inte redigeras säkert.
+This block's text processing or source ownership prevents an exact spacing preview.	Detta blocks textbehandling eller källägande förhindrar en exakt avståndsförhandsvisning.
+This boundary carries separate source structure. The paragraphs remain separate.	Denna gräns bär separat källstruktur. Punkterna förblir separata.
+This callout has changed. Open the list again.	Kodförklaringen har ändrats. Öppna listan igen.
+This callout has multiple code markers. Its individual location is ambiguous.	Flera kodmarkörer hör till samma förklaring. Det går inte att avgöra vilken som avses.
+This caption contains elements that cannot move safely into a paragraph.	Bildtexten innehåller delar som inte kan flyttas till ett stycke utan att förlora formatering.
+This caption supplies the figure’s reference text. Its anchor needs an explicit reference label for this move.	Denna bildtext levererar siffrans referenstext. Dess ankare behöver en explicit referensetikett för detta drag.
+This cell does not contain simple text that can be edited directly.	Denna cell innehåller inte enkel text som kan redigeras direkt.
+This cell's formatting could not be read safely.	Denna cells formatering kunde inte läsas säkert.
+This change would alter neighboring description entries or blocks.	Denna förändring skulle ändra angränsande beskrivningsposter eller block.
+This change would alter part of the file that the project includes by line numbers. Leave the selected lines in place.	Denna ändring skulle ändra en del av filen som projektet innehåller med radnummer. Lämna de valda linjerna på plats.
+This change would alter the block delimiters or its document fields.	Denna förändring skulle ändra blockavgränsare eller dess dokumentfält.
+This change would alter the structure or anchor of a neighboring block.	Denna förändring skulle förändra strukturen eller ankaret av ett grannblock.
+This change would alter the structure or numbering of the surrounding list.	Denna förändring skulle förändra strukturen eller numreringen av den omgivande listan.
+This change would break a link to “{}”. Update the link first.	Denna förändring skulle bryta en länk till "{}". Uppdatera länken först.
+This change would break the link to “{}”.	Denna förändring skulle bryta länken till "{}".
+This change would leave an existing citation without its target.	Denna förändring skulle lämna ett befintligt citat utan dess mål.
+This code listing or its explanations do not map to editable source in this document.	Denna kodlista eller dess förklaringar kartlägger inte till redigerbar källa i detta dokument.
+This column contains every authored cell of a row.	Denna kolumn innehåller varje författad cell i rad.
+This comment is a single paragraph. Remove any empty lines or add a new block comment.	Denna kommentar är ett enda stycke. Ta bort alla tomma rader eller lägg till en ny blockkommentar.
+This condition could not be located around a complete block.	Detta tillstånd kunde inte vara beläget runt ett komplett block.
+This condition could not be located around complete blocks.	Detta tillstånd kunde inte finnas runt kompletta block.
+This condition is part of a paragraph. Keep the single-line condition to preserve neighboring text.	Detta villkor är en del av en punkt. Håll engångsvillkoret för att bevara angränsande text.
+This container has no visible content to keep.	Denna behållare har inget synligt innehåll att behålla.
+This data format cannot represent an empty row with the current separator.	Detta dataformat kan inte representera en tom rad med den nuvarande separatorn.
+This declaration can be viewed here. Its source cannot be edited safely.	Du kan läsa deklarationen här. En ändring skulle kunna skada källtexten.
+This declaration spans multiple lines.	Deklarationen sträcker sig över flera rader.
+This declaration uses a historical attribute name that could not be edited safely.	Denna deklaration använder ett historiskt attributnamn som inte kunde redigeras säkert.
+This description entry has changed. Select it again.	Denna beskrivningspost har ändrats. Välj den igen.
+This description list does not map unambiguously to the original document.	Denna beskrivningslista kartlägger inte entydigt till det ursprungliga dokumentet.
+This description term has changed. Select it again.	Denna beskrivningsperiod har ändrats. Välj den igen.
+This diagram does not map to editable document content.	Detta diagram kartlägger inte till redigerbart dokumentinnehåll.
+This diagram uses features outside the visual diagram form.	Detta diagram använder funktioner utanför bildformen.
+This document uses an explicit title attribute.	Detta dokument använder en explicit titelattribut.
+This document uses multiple author declarations.	Detta dokument använder flera författaredeklarationer.
+This edit would also change other table cells or formatting.	Denna redigering skulle också ändra andra tabellceller eller formatering.
+This entry already contains an unrecognized bibliography anchor.	Denna post innehåller redan en okänd bibliografiankare.
+This entry crosses an unmapped source boundary.	Denna post korsar en okända källgräns.
+This equation does not map unambiguously to editable source.	Denna ekvation kartlägger inte entydigt till redigerbar källa.
+This field has both a revision line value and an earlier attribute declaration.	Detta fält har både ett revisionsvärde och en tidigare attributdeklaration.
+This figure could not be located safely.	Det gick inte att identifiera figuren säkert.
+This figure has an anchor. Moving it inline could break its cross-references.	Figuren har ett ankare. Om du flyttar den till löptexten kan korsreferenser sluta fungera.
+This figure has block metadata that cannot move into text.	Denna siffra har blockera metadata som inte kan flytta in i text.
+This file can’t be opened here. Check the include path or open the document in its project.	Den här filen kan inte öppnas här. Kontrollera inkluderande sökväg eller öppna dokumentet i projektet.
+This file has no complete tagged regions.	Filen saknar fullständiga taggade områden.
+This file has {} lines.	Filen har {} rader.
+This group has its own title, link target or formatting. Keep the groups separate to preserve it.	Denna grupp har sin egen titel, länkmål eller formatering. Håll grupperna separata för att bevara den.
+This heading could not be identified as a section in the original document.	Denna rubrik kunde inte identifieras som ett avsnitt i originaldokumentet.
+This heading has more than one declaration for its style.	Denna rubrik har mer än en deklaration för sin stil.
+This heading style needs a different section level.	Denna rubrikstil behöver en annan sektionsnivå.
+This heading's source could not be located safely.	Denna rubriks källa kunde inte vara belägen säkert.
+This icon could not be updated at its current position.	Denna ikon kunde inte uppdateras på sin nuvarande position.
+This image uses properties that could not be updated safely.	Denna bild använder egenskaper som inte kan uppdateras säkert.
+This image uses properties the editor could not read safely.	Redigeraren kunde inte tolka alla bildegenskaper.
+This include has an ambiguous attribute list.	Detta inkluderar en tvetydig attributlista.
+This included project file is unavailable.	Detta inkluderade projektfil är otillgänglig.
+This index entry could not be separated from nearby content.	Denna indexpost kan inte separeras från närliggande innehåll.
+This inline element cannot be mapped safely.	Det går inte att säkert identifiera elementet i löptexten.
+This inline icon and its properties could not be located.	Det gick inte att hitta ikonen i löptexten och dess egenskaper.
+This inline image and its attributes could not be located safely.	Det gick inte att säkert identifiera bilden i löptexten och dess attribut.
+This inline image could not be located.	Bilden i löptexten hittades inte.
+This inline image could not be written.	Det gick inte att spara bilden i löptexten.
+This inline image has more than one {} setting.	Bilden i löptexten har flera inställningar för {}.
+This insertion would overlap an existing item marker.	Denna insättning skulle överlappa en befintlig objektmarkör.
+This item contains the link target “{}”.	Det här objektet innehåller länkmålet "{}".
+This item could not be inserted at the selected list level.	Det här objektet kan inte infogas på den valda listnivån.
+This item could not be located in its owning document.	Det här objektet kunde inte finnas i sitt eget dokument.
+This item has no writable source line.	Posten saknar en redigerbar källrad.
+This item is already at the top level.	Posten ligger redan på översta nivån.
+This level would change the heading hierarchy or a link target.	Denna nivå skulle förändra rubrikhierarkin eller ett länkmål.
+This line already has the selected marker.	Denna linje har redan den valda markören.
+This line cannot be guarded without changing neighboring content.	Denna linje kan inte skyddas utan att ändra granninnehåll.
+This line does not contain a standalone include directive.	Denna linje innehåller inte en fristående inkluderar direktiv.
+This line does not have the selected marker.	Denna linje har inte den valda markören.
+This link could not be removed without changing its label or surrounding content.	Denna länk kan inte tas bort utan att ändra dess etikett eller omgivande innehåll.
+This link could not be updated. Check its address and text, or close and reopen the form.	Det gick inte att uppdatera länken. Kontrollera adressen och länktexten eller stäng formuläret och öppna det igen.
+This list crosses a hidden or included part of the document.	Denna lista korsar en dold eller inkluderad del av dokumentet.
+This list edit would change the existing CSV or TSV quote spelling.	Denna lista redigering skulle ändra befintlig CSV eller TSV citat stavning.
+This list has a special style. Choose a standard marker style first.	Denna lista har en speciell stil. Välj en standard markör stil först.
+This list has reached the last number its marker style can represent.	Den här listan har nått det sista numret som dess markörstil kan representera.
+This list item does not occupy complete source lines.	Detta listobjekt upptar inte kompletta källkodslinjer.
+This list item includes source that could not be removed safely.	Detta listobjekt innehåller källa som inte kunde tas bort på ett säkert sätt.
+This list's settings do not map to writable source in this document.	Denna listas inställningar kartlägger inte till skrivbar källa i detta dokument.
+This listing has too many callouts.	Kodlistan har för många kodförklaringar.
+This listing or its explanations do not map to the same editable included file.	Denna lista eller dess förklaringar kartlägger inte till samma redigerbara inkluderade fil.
+This match is in read-only content.	Träffen finns i skrivskyddat innehåll.
+This media block does not map unambiguously to editable source.	Detta medieblock kartlägger inte entydigt till redigerbar källa.
+This named caption could not be kept as ordinary text safely.	Denna namngivna bildtext kunde inte hållas som vanlig text på ett säkert sätt.
+This note mark could not be separated from nearby content.	Detta anmärkningsmärke kunde inte separeras från närliggande innehåll.
+This ordered list mixes numbering styles that could not be updated safely.	Denna beställda lista blandar numreringsstilar som inte kan uppdateras säkert.
+This pagination group changed. Reopen Block properties.	Sidgruppen har ändrats. Öppna Blockegenskaper igen.
+This paragraph could not be duplicated.	Det gick inte att duplicera stycket.
+This paragraph could not be separated from nearby included content.	Denna punkt kan inte separeras från närliggande innehåll.
+This paragraph does not map unambiguously to editable source.	Denna punkt kartlägger inte entydigt till redigerbar källa.
+This paragraph has no writable source line.	Denna punkt har ingen skrivbar källkod.
+This paragraph is used inside a list, table, or container. Choose a body paragraph outside it.	Denna punkt används i en lista, tabell eller behållare. Välj en kroppspunkt utanför den.
+This part of the document header could not be located in the original source.	Denna del av dokumentrubriken kunde inte finnas i den ursprungliga källan.
+This phrase uses an attribute format that cannot be changed here.	Denna fras använder ett attributformat som inte kan ändras här.
+This position could not be split safely. Try between two sentences.	Denna position kan inte delas säkert. Försök mellan två meningar.
+This position could not be split safely. Try outside the formatted text.	Denna position kan inte delas säkert. Prova utanför den formaterade texten.
+This project folder is unavailable.	Projektmappen är inte tillgänglig.
+This project path is unavailable.	Projektsökvägen är inte tillgänglig.
+This property is supplied by a document attribute. Edit the attribute to change it.	Denna egenskap levereras av en dokumentattribut. Redigera attributet för att ändra den.
+This quote contains an additional positional setting.	Detta citat innehåller en ytterligare positionsinställning.
+This quote has metadata that cannot move into the credit paragraph.	Detta citat har metadata som inte kan flytta in i kreditpjäsen.
+This quote has no author or citation to keep.	Detta citat har ingen författare eller citat att hålla.
+This quote's credit could not be located safely.	Detta citat kredit kunde inte vara belägen säkert.
+This removes the checkboxes and completion status at this level.	Detta tar bort kryssrutorna och slutförandet status på denna nivå.
+This row shares a merged cell with another row.	Denna rad delar en sammanslagen cell med en annan rad.
+This section contains subheadings. Move them before converting it to a discrete heading.	Detta avsnitt innehåller underrubriker. Flytta dem innan du konverterar den till en diskret rubrik.
+This section could not be added. Check its title and address.	Detta avsnitt kan inte läggas till. Kontrollera dess titel och adress.
+This section crosses content owned by another file or an unresolved include.	Detta avsnitt korsar innehåll som ägs av en annan fil eller ett olöst inkluderar.
+This section crosses source that does not map directly to the current document.	Detta avsnitt korsar källan som inte kartlägger direkt till det aktuella dokumentet.
+This section includes a tag, another include, or source that cannot be removed independently.	Detta avsnitt innehåller en tagg, en annan inkluderar eller källa som inte kan tas bort självständigt.
+This selection cannot be tagged without changing its layout. Choose complete blocks.	Detta urval kan inte märkas utan att ändra layouten. Välj kompletta block.
+This setting would leave a link to “{}” without a destination.	Denna inställning skulle lämna en länk till "{}" utan en destination.
+This span has no writable row below it.	Det saknas en redigerbar rad nedanför de sammanfogade cellerna.
+This style would change another block or its link target.	Denna stil skulle ändra ett annat block eller dess länkmål.
+This table could not be located safely in the original document.	Den här tabellen kan inte placeras säkert i originaldokumentet.
+This table has no incomplete final row.	Sista raden i tabellen är redan komplett.
+This table uses properties the editor could not read safely.	Redigeraren kunde inte tolka alla tabellegenskaper.
+This table's cols attribute pins its columns	Denna tabells kol tillskriver pins dess kolumner
+This table’s cells could not be located safely in the original document.	Denna tabells celler kunde inte placeras säkert i originaldokumentet.
+This task does not have a writable checkbox position.	Denna uppgift har inte en skrivbar checkbox position.
+This term could not be identified unambiguously in the original document.	Denna term kan inte identifieras entydigt i det ursprungliga dokumentet.
+This text could not be added as a paragraph inside the example.	Denna text kan inte läggas till som en punkt i exemplet.
+This text marks an include boundary. Enter a comment for the writer.	Denna text markerar en inkluderar gräns. Ange en kommentar till författaren.
+This text needs a different literal text form.	Denna text behöver en annan bokstavlig textform.
+This text would change the structure of the new list item.	Denna text skulle ändra strukturen i den nya listan objekt.
+This title or link target cannot become a paragraph.	Det går inte att göra om den här titeln eller det här länkmålet till ett stycke.
+This topic could not be located in the project.	Detta ämne kunde inte finnas i projektet.
+This topic is included as an excerpt. Its duplicate paragraphs could not be edited independently.	Detta ämne ingår som ett utdrag. Dess dubbla stycken kunde inte redigeras oberoende.
+This topic is included as an excerpt. Whole sections can only be changed when the entire topic is included.	Detta ämne ingår som ett utdrag. Hela sektioner kan endast ändras när hela ämnet ingår.
+This would duplicate the definition of footnote “{}”.	Detta skulle duplicera definitionen av fotnot "{}".
+This would duplicate the link target “{}”.	Detta skulle duplicera länkmålet "{}".
+Those include settings cannot be represented together.	Dessa inkluderar inställningar kan inte representeras tillsammans.
+Three	Tre
+Through line	Till och med rad
+Through the end of the file	Till filens slut
+Thumbnail frame in HTML	Miniatyrram i HTML
+Thumbnails	Miniatyrer
+Tilde (~)	Tilde (~)
+Timed out waiting for the current PDF preview to finish.	Timed out väntar på den aktuella PDF-förhandsgranskningen att avsluta.
+Timed out waiting for the publisher to check the document title.	Timed out väntar på att förläggaren ska kontrollera dokumenttiteln.
+Tip	Tips
+Title	Titel
+Title alignment	Titeljustering
+Title color	Titelfärg
+Title only	Endast titel
+Title page	Titelsida
+Title page background	Titelsidans bakgrund
+Title page logo	Logotyp på titelsidan
+Title position from top	Titelns avstånd från överkanten
+Title size	Titelstorlek
+Titles	Titlar
+Titles are a single line	Titlar får bara innehålla en rad
+To do —	Att göra –
+Toggle side panel	Visa eller dölj sidopanelen
+Top	Överkant
+Top and bottom	Över- och underkant
+Top center	Upptill i mitten
+Top left	Upptill till vänster
+Top right	Upptill till höger
+Top to bottom	Uppifrån och ned
+Top-level window	Översta fönstret
+True	Sant
+True or false	Sant eller falskt
+Turn this back into an ordinary paragraph	Gör om till ett vanligt stycke
+Two	Två
+Two source-backed citations overlap, so the citation ID could not be changed safely.	Två källstödda citat överlappar, så citations-ID kunde inte ändras säkert.
+Type some text to start the new list item.	Skriv lite text för att starta den nya listan objekt.
+Typographic replacements	Typografiska ersättningar
+URL or path	Webbadress eller sökväg
+UTF-8	UTF-8
+Unable to open the selected project document.	Kan inte öppna det valda projektdokumentet.
+Unavailable	Ej tillgänglig
+Unchanged settings use the original template. The copy stays in your template library even if you cancel this document.	Oförändrade inställningar hämtas från originalmallen. Kopian finns kvar i mallbiblioteket även om du avbryter.
+Uncompressed	Okomprimerad
+Under the root	Under roten
+Underline	Understrykning
+Undo (ctrl+Z)	Ångra (Ctrl+Z)
+Unexpected template setting	Oväntad mallinställning
+Unexpected text after a closing quote on line {}.	Oväntad text efter ett avslutande citat på rad {}.
+Ungroup	Dela upp grupp
+Ungroup overlapping fields or choose a simpler field layout.	Dela upp fältgrupper som överlappar varandra eller välj en enklare layout.
+Ungroup {} for node {}	Dela upp gruppen för {} i nod {}
+Unknown cell block.	Okänt cellblock.
+Unless the condition matches	Om villkoret inte är uppfyllt
+Unresolved cross-references	Korsreferenser utan mål
+Unsaved changes	Osparade ändringar
+Unset	Ta bort värde
+Unset value or reset sequence	Ta bort värde eller återställ räknare
+Unstyled	Utan stil
+Untitled	Namnlöst
+Up one folder	Upp en mapp
+Update selection	Uppdatera markering
+Update these callouts with the code listing they describe.	Uppdatera dessa samtal med koden som de beskriver.
+Upload inline image	Ladda upp bild i löptext
+Upload poster image	Ladda upp förhandsbild
+Upload {}	Ladda upp {}
+Upper Sorbian	Högsorbiska
+Use Insert in table cell to add a paragraph beside this one.	Använd Infoga i tabellcell för att lägga till ett stycke bredvid denna.
+Use Remove callout to delete the last marker and its explanation.	Välj Ta bort kodförklaring för att ta bort den sista markören och dess förklaring.
+Use a block comment for text on more than one line.	Använd en blockkommentar för text på mer än en rad.
+Use a bulleted list for clickable checkboxes.	Använd en skottlista för klickbara kryssrutor.
+Use a custom separator	Använd en egen avgränsare
+Use a fixed offset of {} level	Använd en fast förskjutning på {} nivå
+Use a fixed offset of {} levels	Använd en fast förskjutning på {} nivåer
+Use a language tag or video IDs separated by commas as appropriate.	Använd en språketikett eller video-ID som separeras av kommatecken i förekommande fall.
+Use a named icon such as check or exclamation-circle.	Använd en namngiven ikon som check eller utropscirkel.
+Use a separate folder for writer template copies.	Använd en separat mapp för författare mall kopior.
+Use a single line break between lines of the same explanation.	Använd en enda radbrytning mellan rader av samma förklaring.
+Use a single-line preview value that does not end with @.	Använd ett enstaka förhandsgranskningsvärde som inte slutar med @.
+Use a single-line value that does not end with @.	Använd ett enstaka värde som inte slutar med @.
+Use a unique section address. An address that other links use cannot be changed here.	Använd en unik sektion adress. En adress som andra länkar använder kan inte ändras här.
+Use an AsciiDoc include path in this project.	Använd en AsciiDoc inkluderar väg i detta projekt.
+Use as a step	Använd som steg
+Use both files for {}	Använd båda filerna för {}
+Use contents depth	Använd innehållsförteckningens djup
+Use current styles on this image	Använd aktuella stilar på bilden
+Use default icon folder	Använd standardmappen för ikoner
+Use default processing	Använd standardbearbetning
+Use destination text	Använd måltext
+Use document default	Använd dokumentets standardvärde
+Use document depth	Använd dokumentets djup
+Use document folder	Använd dokumentmappen
+Use document icon set	Använd dokumentets ikonuppsättning
+Use document language	Använd dokumentets språk
+Use document or parent setting	Använd dokumentets eller den överordnade inställningen
+Use document value	Använd dokumentets värde
+Use document values	Använd dokumentets värden
+Use intrinsic size or the width below	Använd ursprunglig storlek eller bredden nedan
+Use letters, numbers, hyphens, or underscores in the attribute name.	Använd bokstäver, siffror, hyphens eller understryker i attributnamnet.
+Use letters, numbers, hyphens, underscores, dots, or colons in the anchor ID.	Använd bokstäver, siffror, hyphens, understryker, prickar eller koloner i ankar-ID.
+Use letters, numbers, hyphens, underscores, dots, or colons in the footnote ID.	Använd bokstäver, siffror, hyphens, understryker, prickar eller koloner i fotnot-ID.
+Use letters, numbers, periods, underscores, hyphens, or colons in the anchor.	Använd bokstäver, siffror, perioder, understreck, hyphens eller kolon i ankaret.
+Use lg or a size between 1x and 5x for the icon.	Använd lg eller en storlek mellan 1x och 5x för ikonen.
+Use lowercase letters, numbers, underscores, or hyphens in the sequence name.	Använd korta bokstäver, siffror, understreck eller hyphens i sekvensnamnet.
+Use notation	Använd notation
+Use one kind of quotation mark within a comparison value.	Använd en typ av citatmärke inom ett jämförelsevärde.
+Use one to four values in top, right, bottom, left order. Leave blank for template margins.	Ange ett till fyra värden i ordningen överkant, högerkant, underkant, vänsterkant. Lämna tomt för att använda mallens marginaler.
+Use original	Använd original
+Use plain text that appears the same in the canvas and PDF.	Använd vanlig text som visas på samma sätt i duken och PDF.
+Use print-compatible characters	Använd tecken som fungerar i tryck
+Use publishing default	Använd standardvärde för publicering
+Use saved alignment	Använd sparad justering
+Use saved font icon set	Använd sparad ikonuppsättning
+Use saved icon name	Använd sparat ikonnamn
+Use saved index style	Använd sparad registerstil
+Use saved page	Använd sparad sida
+Use saved setting	Använd sparad inställning
+Use saved setting ({})	Använd sparad inställning ({})
+Use saved size	Använd sparad storlek
+Use saved style	Använd sparad stil
+Use saved style ({})	Använd sparad stil ({})
+Use selected text	Använd markerad text
+Use source indentation	Använd källtextens indrag
+Use standard line breaks	Använd vanliga radbrytningar
+Use template cover	Använd mallens omslag
+Use template default	Använd mallens standardvärde
+Use the icon name	Använd ikonnamnet
+Use the same name to number figures together.	Använd samma namn för att numrera figurer i en gemensam serie.
+Use uppercase or lowercase letters for the first appendix label.	Använd övre eller nedre bokstäver för den första appendix etiketten.
+Used by cross-references that show numbers.	Används av korsreferenser som visar nummer.
+Uses the citation ID when blank	Lämna tomt för att använda referensens ID
+Value	Värde
+Value type	Värdetyp
+Verbatim text processing	Bearbetning av oformaterad text
+Verse	Vers
+Vertical alignment	Lodrät justering
+Vertical bar (|)	Lodstreck
+Vertical merges are limited to body rows.	Lodrät sammanfogning går bara att göra i datarader.
+Video	Video
+Video URL or path	Webbadress eller sökväg till video
+Video properties	Videoegenskaper
+Video source	Videokälla
+Vimeo	Vimeo
+Vimeo video ID	Vimeo-videons ID
+Visible index term	Synligt registerord
+Visual equation	Visuell ekvation
+Volume	Volym
+Wait for the project save to finish before changing documents.	Vänta på att projektet sparar för att slutföra innan du ändrar dokument.
+Warning	Varning
+Web address prefixes	Prefix i webbadresser
+Web addresses beside links	Webbadresser bredvid länkar
+What the image shows	Vad bilden visar
+What the link says	Länktext
+When the condition matches	Om villkoret är uppfyllt
+White	Vit
+Whole file without tag markers	Hela filen utan taggmarkörer
+Whole node	Hela noden
+Width (px)	Bredd (px)
+Width in pixels (optional)	Bredd i bildpunkter (valfritt)
+Window name	Fönsternamn
+Word hyphenation	Avstavning
+Word joiner	Ord sammanhållna utan mellanrum
+Wrap on the left	Låt texten löpa till vänster
+Wrap on the right	Låt texten löpa till höger
+Wrap text on the left	Låt texten löpa till vänster
+Wrap text on the right	Låt texten löpa till höger
+YouTube	YouTube
+YouTube default	YouTubes standardinställning
+YouTube settings	YouTube-inställningar
+YouTube video ID	YouTube-videons ID
+Zero-width space	Mellanslag utan bredd
+e.g. 152mm	t.ex. 152mm
+e.g. 60%	t.ex. 60%
+e.g. 6in	t.ex. 6in
+e.g. en or sv	t.ex. en eller sv
+in read-only text	i skrivskyddad text
+line	rad
+of	av
+{} (unavailable)	{} (inte tillgänglig)
+{} caption	Bildtext för {}
+{} placement and size	Placering och storlek för {}
+{} preview setting	Förhandsvisning av {}
+{} preview value	Värde vid förhandsvisning av {}
+{} warning(s)	Varningar ({})
+{} width	Bredd för {}
+“Done” and “To do” will replace the checkboxes.	”Done” och ”To do” ersätter kryssrutorna.
+Remove reference	Ta bort referens
+Remove this reference from the document? The included file will stay in the project.	Vill du ta bort referensen från dokumentet? Den inkluderade filen finns kvar i projektet.
+Back to files	Tillbaka till filer
+Filter folders	Filtrera mappar
+Filter files or search subfolders with *.adoc	Filtrera filer eller sök i undermappar med *.adoc
+Filter files or search subfolders with *.png	Filtrera filer eller sök i undermappar med *.png
+Preview {}	Förhandsvisa {}
+1 match	1 träff
+{} matches	{} träffar
+Filter files or use * to search subfolders	Filtrera filer eller sök i undermappar med *
+Show images in this folder and its subfolders	Visa bilder i den här mappen och dess undermappar
+Filter images	Filtrera bilder
+Image view	Bildvisning
+List view	Listvy
+No images match.	Inga bilder matchar sökningen.
+Typst draft	Typst-utkast
+PDF renderer	PDF-motor
+Draft only. Check pagination in Asciidoctor PDF.	Endast utkast. Kontrollera sidbrytningarna i Asciidoctor PDF.
+Preview with Typst. Layout and page breaks may differ from publication.	Förhandsvisa med Typst. Layout och sidbrytningar kan skilja sig från den publicerade versionen.

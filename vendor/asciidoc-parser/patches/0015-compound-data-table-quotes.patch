@@ -1,0 +1,272 @@
+--- a/src/blocks/table.rs
++++ b/src/blocks/table.rs
+@@ -13,8 +13,9 @@
+     document::{Footnote, InterpretedValue, TocConfig, TocMode},
+     inlines::InlineNode,
+     parser::{
+-        AttributeValue, InlineRenderer, ModificationContext, ReferenceResolver, ReferenceWarnings,
+-        ResolvedAttributes, SourceLine, built_in_attr, built_in_attrs_iter,
++        AttributeValue, Fidelity, InlineRenderer, ModificationContext, ReferenceResolver,
++        ReferenceWarnings, ResolvedAttributes, SourceLine, SourceMap, Transform, built_in_attr,
++        built_in_attrs_iter,
+         preprocessor::{is_asciidoc_file, preprocess_with_initial_file_name},
+     },
+     span::MatchedItem,
+@@ -1853,14 +1854,15 @@
+ /// `trimmed` is the cell's content span with surrounding whitespace already
+ /// removed. `replacement` is the pre-filtered value (an escaped separator
+ /// unescaped, or a CSV/DSV value after quote/escape processing) when it differs
+-/// from `trimmed`; it is ignored for the [`AsciiDoc`](ColumnStyle::AsciiDoc)
+-/// style, which parses `trimmed` verbatim as a nested document. Every other
++/// from `trimmed`. The [`AsciiDoc`](ColumnStyle::AsciiDoc) style parses a
++/// nested document, decoding quote escapes first in quoted CSV/TSV. Every other
+ /// style produces inline [`Simple`](TableCellContent::Simple) content with the
+ /// verbatim substitution group for [`Literal`](ColumnStyle::Literal) and the
+ /// normal group otherwise.
+ fn process_content<'src>(
+     trimmed: Span<'src>,
+     replacement: Option<FilteredField<'src>>,
++    quoted_csv: bool,
+     style: ColumnStyle,
+     parser: &mut Parser,
+     warnings: &mut Vec<Warning<'src>>,
+@@ -1964,12 +1966,13 @@
+             toc.value = InterpretedValue::Unset;
+         }
+ 
+-        // A cell whose content holds a preprocessor directive (an `include::`)
+-        // is parsed from an owned, expanded source the cell carries; every
+-        // other cell is parsed in place from the parent document's
+-        // source, which keeps its spans (and line numbers) and avoids a
+-        // copy.
+-        let cell = if content_has_directive(trimmed.data()) {
++        let decoded = (quoted_csv && replacement.is_some()).then(|| squeeze_quotes(trimmed.data()));
++        let content = decoded.as_deref().unwrap_or(trimmed.data());
++        let expands_include = content_has_directive(content);
++        let has_decoded_csv_source = decoded.is_some() && !expands_include;
++        // Use the document span directly when the cell needs neither CSV quote
++        // decoding nor local preprocessing.
++        let cell = if decoded.is_some() || expands_include {
+             // `trimmed` indexes the document source unless this cell is itself
+             // being parsed from some *other* cell's owned (include-expanded)
+             // source: an owned source is a private copy whose spans index that
+@@ -1987,14 +1990,17 @@
+             // map otherwise — so a directive that fails to resolve reports the
+             // correct originating file (rather than "(root file)") and so its
+             // warning carries the right cursor.
+-            let cell_origin = if at_document_level {
+-                parser
+-                    .source_map
+-                    .clone()
+-                    .and_then(|sm| sm.original_file_and_line(trimmed.line()))
+-            } else {
+-                parser.owned_cell_original_file_and_line(trimmed.line())
++            let origin = |line| {
++                if at_document_level {
++                    parser
++                        .source_map
++                        .as_ref()
++                        .and_then(|sm| sm.original_file_and_line(line))
++                } else {
++                    parser.owned_cell_original_file_and_line(line)
++                }
+             };
++            let cell_origin = origin(trimmed.line());
+             let cell_origin_file = cell_origin.as_ref().and_then(|sl| sl.0.clone());
+ 
+             // Re-run the preprocessor over the cell content, naming the file it
+@@ -2004,11 +2010,28 @@
+             // (e.g. in a nested table cell) map its position back
+             // to the file and line it originally came from.
+             let (expanded, cell_source_map, preprocessor_warnings, cell_includes) =
+-                preprocess_with_initial_file_name(
+-                    trimmed.data(),
+-                    parser,
+-                    cell_origin_file.as_deref(),
+-                );
++                if expands_include {
++                    preprocess_with_initial_file_name(content, parser, cell_origin_file.as_deref())
++                } else {
++                    let mut map = SourceMap::default();
++                    for (offset, _) in content.lines().enumerate() {
++                        let original_line = trimmed.line() + offset;
++                        let SourceLine(file, line) =
++                            origin(original_line).unwrap_or(SourceLine(None, original_line));
++                        map.append(
++                            offset + 1,
++                            file.as_deref(),
++                            line,
++                            Fidelity::Transformed(Transform::Rewritten),
++                        );
++                    }
++                    (
++                        decoded.expect("owned cell without an include has decoded CSV"),
++                        map,
++                        Vec::new(),
++                        Default::default(),
++                    )
++                };
+ 
+             // An AsciiDoc table cell shares the enclosing document's catalog
+             // (only its footnote list is cell-local), so a file included by the
+@@ -2073,11 +2096,6 @@
+             }
+ 
+             let owned = OwnedCell::new(expanded, |source| {
+-                // Warnings from the owned parse borrow the owned source and so
+-                // cannot escape it; the include path is rare and currently
+-                // warning-free, so they are dropped here. The `debug_assert`
+-                // turns any future warning added to this path into a loud test
+-                // failure rather than a silent loss.
+                 let mut owned_warnings: Vec<Warning<'_>> = vec![];
+ 
+                 // Substitution warnings (e.g. `attribute-missing=warn`)
+@@ -2106,14 +2124,15 @@
+                     // does not apply).
+                     parser.record_owned_cell_warning(warning_source.line(), sw.warning, None);
+                 }
++                for warning in owned_warnings {
++                    parser.record_owned_cell_warning(
++                        warning.source.line(),
++                        warning.warning,
++                        warning.origin,
++                    );
++                }
+                 parser.pop_owned_cell_source_map();
+ 
+-                debug_assert!(
+-                    owned_warnings.is_empty(),
+-                    "warnings from an include-expanded AsciiDoc cell are dropped; \
+-                     propagate them before adding any to this path"
+-                );
+-
+                 OwnedCellInner {
+                     title,
+                     inline,
+@@ -2121,6 +2140,7 @@
+                     blocks,
+                     attributes,
+                     footnotes,
++                    has_decoded_csv_source,
+                 }
+             });
+ 
+@@ -2421,7 +2441,7 @@
+             None
+         };
+ 
+-        let content = process_content(trimmed, replacement, style, parser, warnings);
++        let content = process_content(trimmed, replacement, false, style, parser, warnings);
+ 
+         Self {
+             h_align,
+@@ -2474,7 +2494,14 @@
+             } else {
+                 field.replacement
+             };
+-        let content = process_content(field.content, replacement, style, parser, warnings);
++        let content = process_content(
++            field.content,
++            replacement,
++            field.quoted_csv,
++            style,
++            parser,
++            warnings,
++        );
+ 
+         Self {
+             h_align,
+@@ -2615,11 +2642,26 @@
+     /// variant is a single [`Arc`]).
+     Borrowed(Box<BorrowedCell<'src>>),
+ 
+-    /// Parsed from an owned, include-expanded source the cell carries.
++    /// Parsed from the cell's owned, include-expanded or CSV-decoded source.
+     Owned(Arc<OwnedCell>),
+ }
+ 
+ impl<'src> AsciiDocCell<'src> {
++    /// Returns whether nested spans refer to the cell's private source.
++    pub fn has_owned_source(&self) -> bool {
++        matches!(self, Self::Owned(_))
++    }
++
++    /// Returns the nested source when CSV/TSV quote decoding was its only transformation.
++    pub fn decoded_csv_source(&self) -> Option<&str> {
++        match self {
++            Self::Owned(cell) if cell.borrow_dependent().has_decoded_csv_source => {
++                Some(cell.borrow_owner())
++            }
++            _ => None,
++        }
++    }
++
+     /// Returns the cell's nested-document title, rendered to its display text.
+     ///
+     /// This is `Some` only when the cell began with a level-0 title line
+@@ -2880,6 +2922,7 @@
+     blocks: Vec<Block<'src>>,
+     attributes: ResolvedAttributes,
+     footnotes: Vec<Footnote>,
++    has_decoded_csv_source: bool,
+ }
+ 
+ /// Parse the value of the `cols` attribute into a list of columns, mirroring
+@@ -3660,6 +3703,49 @@
+     }
+ 
+     #[test]
++    fn quoted_csv_and_tsv_asciidoc_cells_parse_the_decoded_value() {
++        use crate::{
++            HasSpan,
++            blocks::{Block, FindBlocks, TableCellContent},
++        };
++
++        for (format, separator) in [("csv", ','), ("tsv", '\t')] {
++            let raw = "First \"\"quoted\"\" line.\r\n\r\nSecond paragraph.";
++            let input = format!(
++                "[format={format},cols=\"1,a\"]\r\n|===\r\nA{separator}\"{raw}\"\r\nB{separator}\"Another field.\"\r\n|==="
++            );
++            let document = crate::Parser::default().parse(&input);
++            let table = document
++                .descendant_blocks()
++                .find_map(|block| {
++                    let Block::Table(table) = block else {
++                        return None;
++                    };
++                    Some(table)
++                })
++                .unwrap();
++            let cell = &table.body_rows()[0].cells()[1];
++            assert_eq!(cell.span().data(), raw);
++            let TableCellContent::AsciiDoc(content) = cell.content() else {
++                panic!("expected a compound cell");
++            };
++            assert_eq!(
++                content.decoded_csv_source(),
++                Some("First \"quoted\" line.\r\n\r\nSecond paragraph.")
++            );
++            for (index, expected) in ["First \"quoted\" line.", "Second paragraph."]
++                .into_iter()
++                .enumerate()
++            {
++                let Block::Simple(paragraph) = &content.blocks()[index] else {
++                    panic!("expected a paragraph");
++                };
++                assert_eq!(paragraph.content().rendered_html(), expected);
++            }
++        }
++    }
++
++    #[test]
+     fn tsv_ignores_trailing_tabs_without_shifting_raw_field_offsets() {
+         let raw = "A\t\t  \nB\nC\tD";
+         let (fields, width) =
+@@ -3811,6 +3897,7 @@
+                 toc: TocConfig::disabled(),
+                 blocks: vec![],
+                 attributes: ResolvedAttributes::default(),
++                has_decoded_csv_source: false,
+ 
+                 // A footnote that still carries deferred cross-reference state:
+                 // resolving it would rebuild `text` from the template

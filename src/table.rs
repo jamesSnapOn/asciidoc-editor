@@ -1,14 +1,16 @@
 //! Reading and writing the rows of a delimited table.
 //!
-//! A table's cells have no source lines of their own — the whole `|===` block
-//! is one block — so editing any cell rewrites every row. To keep that from
-//! reflowing a table the moment a word changes, the source's own layout is
-//! recorded as a [`Shape`] and the cells are poured back into it.
+//! Ordinary text edits preserve the authored cells and their layout. Structural
+//! changes use a [`Shape`] to retain the layout where possible.
+
+use std::ops::Range;
 
 use wasm_bindgen::JsCast;
-use web_sys::Element;
+use web_sys::{Element, Node};
 
-use crate::inline;
+use crate::{inline, table_import};
+
+const LITERAL_CELL: &str = "data-edit-table-literal";
 
 /// One line of a table's source: a row of so many cells, or a blank line
 /// separating groups of rows.
@@ -38,56 +40,91 @@ pub fn parse(rows: &str) -> Option<(Vec<String>, Shape)> {
             continue;
         }
 
-        let row = split_cells(line)?;
-        shape.push(Slot::Row(row.len()));
-        cells.extend(row);
+        let ranges = cell_ranges(line)?;
+        shape.push(Slot::Row(ranges.len()));
+        cells.extend(ranges.into_iter().map(|range| cell_text(&line[range])));
     }
 
     Some((cells, shape))
 }
 
-/// Splits one row line into its cells.
-fn split_cells(line: &str) -> Option<Vec<String>> {
-    let line = line.trim();
-    if !line.starts_with('|') {
-        return None;
-    }
-
-    let mut cells = Vec::new();
-    let mut current = String::new();
-    let mut characters = line.chars().peekable();
+/// Returns the source range of each cell, including its original padding.
+fn cell_ranges(line: &str) -> Option<Vec<Range<usize>>> {
+    let rows = line.trim_start().strip_prefix('|')?;
+    let first = line.len() - rows.len();
+    let mut start = first;
+    let mut ranges = Vec::new();
 
     // The leading separator opens the first cell rather than closing one.
-    characters.next();
     let mut previous = ' ';
-
-    while let Some(character) = characters.next() {
-        if character == '\\' && characters.peek() == Some(&'|') {
-            characters.next();
-            current.push('|');
-            previous = '|';
-            continue;
-        }
-
-        if character == '|' {
+    for (offset, character) in rows.char_indices() {
+        if character == '|' && previous != '\\' {
             // A separator always follows whitespace. Anything else in front of
             // it is a cell specifier, which this module will not rewrite.
             if !previous.is_whitespace() {
                 return None;
             }
 
-            cells.push(current.trim().to_string());
-            current = String::new();
-            previous = '|';
-            continue;
+            let separator = first + offset;
+            ranges.push(start..separator);
+            start = separator + 1;
         }
-
-        current.push(character);
         previous = character;
     }
 
-    cells.push(current.trim().to_string());
-    Some(cells)
+    ranges.push(start..line.len());
+    Some(ranges)
+}
+
+fn cell_text(raw: &str) -> String {
+    raw.trim().replace("\\|", "|")
+}
+
+/// Edits the text of simple PSV cells while keeping their separators, padding,
+/// line endings, and layout. The edited cell list must match the source count.
+pub fn preserve_cell_source(rows: &str, edited: &[String]) -> Option<String> {
+    let mut edited = edited.iter();
+    let mut result = String::with_capacity(rows.len());
+    let mut copied = 0;
+    let mut line_start = 0;
+    for raw_line in rows.split_inclusive('\n') {
+        let line = raw_line.trim_end_matches(['\r', '\n']);
+        if !line.trim().is_empty() {
+            for range in cell_ranges(line)? {
+                let raw = &line[range.clone()];
+                let replacement = edited.next()?.trim();
+                if cell_text(raw) == replacement {
+                    continue;
+                }
+
+                // In an empty cell all existing padding can stay to the
+                // right of the inserted text, ahead of the next separator.
+                let end = range.start + raw.trim_end().len();
+                let start = end - raw.trim().len();
+                result.push_str(&rows[copied..line_start + start]);
+                let replacement = escape(replacement);
+                if &line[..start] == "|"
+                    && line[end..].trim().is_empty()
+                    && replacement.len() >= 3
+                    && replacement.bytes().all(|byte| byte == b'=')
+                {
+                    // This cell would otherwise look like a table delimiter.
+                    result.push(' ');
+                }
+                result.push_str(&replacement);
+                if raw.is_empty() && range.end < line.len() && !replacement.is_empty() {
+                    result.push(' ');
+                }
+                copied = line_start + end;
+            }
+        }
+        line_start += raw_line.len();
+    }
+    if edited.next().is_some() {
+        return None;
+    }
+    result.push_str(&rows[copied..]);
+    Some(result)
 }
 
 /// Writes cells back as the rows of a table.
@@ -143,7 +180,8 @@ fn row_line<'a>(cells: impl Iterator<Item = &'a String>) -> String {
 /// A cell is one line, and a bare `|` would start a new one.
 fn escape(cell: &str) -> String {
     cell.replace('|', "\\|")
-        .replace('\n', " ")
+        .replace("\r\n", "\n")
+        .replace(['\r', '\n'], " ")
         .trim()
         .to_string()
 }
@@ -174,14 +212,65 @@ pub fn cells_from_dom(table: &Element) -> Vec<String> {
     rows_of(table)
         .flat_map(|row| {
             cells_of(&row)
-                .map(|cell| {
-                    inline::to_asciidoc(&inline::from_node(&cell))
-                        .trim()
-                        .to_string()
-                })
+                .map(|cell| rendered_cell_source(&cell))
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+pub(crate) fn rendered_cell_source(cell: &Element) -> String {
+    if let Some(original) = cell.get_attribute(LITERAL_CELL) {
+        let source_text = table_import::literal_text(&original);
+        let mut text = literal_cell_text(cell);
+        if source_text.as_deref() == Some(&text) {
+            return original;
+        }
+        if text == "\n" {
+            text.clear();
+        }
+        return table_import::literal_source(&text);
+    }
+    inline::to_asciidoc(&inline::from_node(cell))
+        .trim()
+        .to_string()
+}
+
+pub(crate) fn project_literal_cell(cell: &Element, source: &str) -> bool {
+    table_import::literal_text(source).is_some_and(|text| {
+        text == literal_cell_text(cell) && cell.set_attribute(LITERAL_CELL, source).is_ok()
+    })
+}
+
+fn literal_cell_text(cell: &Element) -> String {
+    fn visit(node: &Node, text: &mut String) {
+        let children = node.child_nodes();
+        for index in 0..children.length() {
+            let Some(child) = children.item(index) else {
+                continue;
+            };
+            if child.node_type() == Node::TEXT_NODE {
+                text.push_str(&child.node_value().unwrap_or_default());
+            } else if child.node_type() == Node::ELEMENT_NODE {
+                let element: &Element = child.unchecked_ref();
+                let tag = element.tag_name().to_ascii_uppercase();
+                if tag == "BR" {
+                    text.push('\n');
+                    continue;
+                }
+                let block = matches!(tag.as_str(), "DIV" | "P");
+                if block && !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                visit(&child, text);
+                if block && index + 1 < children.length() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+            }
+        }
+    }
+    let mut value = String::new();
+    visit(cell, &mut value);
+    value.replace('\u{a0}', " ")
 }
 
 /// How many cells the table's widest row has.
@@ -330,5 +419,46 @@ mod tests {
             to_asciidoc(&awkward, &shape, 2, false),
             "| a \\| b | two lines"
         );
+    }
+
+    #[test]
+    fn editing_a_cell_keeps_escaped_separators_and_neighbor_spelling() {
+        let rows = "|Dry \\| wet |Cabinet\n|Shelf |Floor\n";
+        let (mut edited, _) = parse(rows).unwrap();
+        edited[0].push_str(" revised");
+        assert_eq!(
+            preserve_cell_source(rows, &edited).as_deref(),
+            Some("|Dry \\| wet revised |Cabinet\n|Shelf |Floor\n")
+        );
+    }
+
+    #[test]
+    fn keeps_crlf_indentation_padding_and_blank_lines_between_rows() {
+        let rows = "  |\t*Bold*   |  unchanged \\| value  \r\n  \r\n| left\r\n|last   ";
+        let (mut edited, _) = parse(rows).unwrap();
+        assert_eq!(preserve_cell_source(rows, &edited).as_deref(), Some(rows));
+        edited[0] = "*Updated*".to_owned();
+        edited[3] = "next | value".to_owned();
+        assert_eq!(
+            preserve_cell_source(rows, &edited).as_deref(),
+            Some("  |\t*Updated*   |  unchanged \\| value  \r\n  \r\n| left\r\n|next \\| value   ")
+        );
+    }
+
+    #[test]
+    fn fills_an_empty_cell_without_creating_a_specifier_or_delimiter() {
+        let rows = "||Next\r\n|Old\r\n";
+        let edited = cells(&["a", "Next", "==="]);
+        assert_eq!(
+            preserve_cell_source(rows, &edited).as_deref(),
+            Some("|a |Next\r\n| ===\r\n")
+        );
+    }
+
+    #[test]
+    fn leaves_structural_edits_and_cell_specifiers_to_the_caller() {
+        assert!(preserve_cell_source("|A |B", &cells(&["A"])).is_none());
+        assert!(preserve_cell_source("|A |B", &cells(&["A", "B", "C"])).is_none());
+        assert!(preserve_cell_source("|A ^|B", &cells(&["A", "B"])).is_none());
     }
 }

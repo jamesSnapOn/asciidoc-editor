@@ -1,5 +1,4 @@
-//! Which of the toolbar's buttons a page wants, and the separators between
-//! them.
+//! The toolbar commands a host page wants. Visual groups are styled in workspace.css.
 //!
 //! The page names buttons by stable ids — or whole groups of them — in the
 //! `toolbar` option of `mount`: `show` keeps only those, `hide` takes those
@@ -17,6 +16,7 @@ pub enum Item {
     Link,
     /// Inline monospace.
     Code,
+    TextStyles,
     BulletList,
     NumberedList,
     Admonition,
@@ -24,37 +24,43 @@ pub enum Item {
     Body,
     Quote,
     CodeBlock,
-    /// The three heading buttons.
+    /// Heading styles and section navigation.
     Headings,
     Undo,
     Redo,
     Table,
     Rule,
+    PageBreak,
     Image,
+    InsertBlock,
+    InlineElement,
+    NewDocument,
+    DocumentSettings,
+    DocumentAttributes,
+    FindReplace,
     /// Open a file from disk.
     Open,
     /// Download the document as `.adoc`.
     SaveAdoc,
     /// Download the rendering as `.html`.
     ExportHtml,
+    PdfPreview,
 }
 
-/// The runs of buttons that separators stand between, in toolbar order.
+/// Groups supported by the host configuration, independent of visual order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
-    /// The label and the mode switch, which no separator divides.
+    /// The label and the mode switch.
     Lead,
     Format,
     Lists,
     Blocks,
     History,
     Insert,
-    /// Pushed to the far end of the bar.
     File,
 }
 
 impl Group {
-    /// The groups in the order they sit on the bar.
     const ALL: [Group; 7] = [
         Group::Lead,
         Group::Format,
@@ -81,12 +87,34 @@ impl Group {
     fn items(self) -> &'static [Item] {
         match self {
             Group::Lead => &[Item::Brand, Item::Mode],
-            Group::Format => &[Item::Bold, Item::Italic, Item::Link, Item::Code],
+            Group::Format => &[
+                Item::Bold,
+                Item::Italic,
+                Item::Link,
+                Item::Code,
+                Item::TextStyles,
+            ],
             Group::Lists => &[Item::BulletList, Item::Admonition, Item::NumberedList],
             Group::Blocks => &[Item::Body, Item::Quote, Item::CodeBlock, Item::Headings],
             Group::History => &[Item::Undo, Item::Redo],
-            Group::Insert => &[Item::Table, Item::Rule, Item::Image],
-            Group::File => &[Item::Open, Item::SaveAdoc, Item::ExportHtml],
+            Group::Insert => &[
+                Item::Table,
+                Item::Rule,
+                Item::PageBreak,
+                Item::Image,
+                Item::InsertBlock,
+                Item::InlineElement,
+            ],
+            Group::File => &[
+                Item::NewDocument,
+                Item::DocumentSettings,
+                Item::DocumentAttributes,
+                Item::FindReplace,
+                Item::Open,
+                Item::SaveAdoc,
+                Item::ExportHtml,
+                Item::PdfPreview,
+            ],
         }
     }
 
@@ -97,13 +125,14 @@ impl Group {
 }
 
 impl Item {
-    const ALL: [Item; 21] = [
+    const ALL: [Item; 30] = [
         Item::Brand,
         Item::Mode,
         Item::Bold,
         Item::Italic,
         Item::Link,
         Item::Code,
+        Item::TextStyles,
         Item::BulletList,
         Item::NumberedList,
         Item::Admonition,
@@ -115,10 +144,18 @@ impl Item {
         Item::Redo,
         Item::Table,
         Item::Rule,
+        Item::PageBreak,
         Item::Image,
+        Item::InsertBlock,
+        Item::InlineElement,
+        Item::NewDocument,
+        Item::DocumentSettings,
+        Item::DocumentAttributes,
+        Item::FindReplace,
         Item::Open,
         Item::SaveAdoc,
         Item::ExportHtml,
+        Item::PdfPreview,
     ];
 
     /// The id a page names the item by. These are part of the API: never
@@ -131,6 +168,7 @@ impl Item {
             Item::Italic => "italic",
             Item::Link => "link",
             Item::Code => "code",
+            Item::TextStyles => "textStyles",
             Item::BulletList => "bulletList",
             Item::NumberedList => "numberedList",
             Item::Admonition => "admonition",
@@ -142,10 +180,18 @@ impl Item {
             Item::Redo => "redo",
             Item::Table => "table",
             Item::Rule => "rule",
+            Item::PageBreak => "pageBreak",
             Item::Image => "image",
+            Item::InsertBlock => "insertBlock",
+            Item::InlineElement => "inlineElement",
+            Item::NewDocument => "newDocument",
+            Item::DocumentSettings => "documentSettings",
+            Item::DocumentAttributes => "documentAttributes",
+            Item::FindReplace => "findReplace",
             Item::Open => "open",
             Item::SaveAdoc => "saveAdoc",
             Item::ExportHtml => "exportHtml",
+            Item::PdfPreview => "pdfPreview",
         }
     }
 
@@ -214,24 +260,15 @@ impl Toolbar {
         self.shown & item.bit() != 0
     }
 
+    pub fn without(self, item: Item) -> Self {
+        Self {
+            shown: self.shown & !item.bit(),
+        }
+    }
+
     /// Whether anything of `group` is on the bar, in rich text mode or not.
     pub fn shows_group(self, group: Group, rich: bool) -> bool {
         (rich || !group.rich_only()) && group.items().iter().any(|item| self.shows(*item))
-    }
-
-    /// Whether a separator stands before `group`: only between two groups
-    /// that both have something showing, so hiding a group — or everything
-    /// before it — leaves no stray line behind. The file group sits apart,
-    /// at the far end, and has none.
-    pub fn separator_before(self, group: Group, rich: bool) -> bool {
-        if matches!(group, Group::Lead | Group::File) || !self.shows_group(group, rich) {
-            return false;
-        }
-
-        Group::ALL
-            .iter()
-            .take_while(|earlier| **earlier != group)
-            .any(|earlier| self.shows_group(*earlier, rich))
     }
 
     /// Whether the bar has anything on it at all; with nothing, it is left
@@ -293,7 +330,19 @@ mod tests {
     fn a_group_stands_for_its_items() {
         assert_eq!(
             toolbar(None, &["file"]),
-            toolbar(None, &["open", "saveAdoc", "exportHtml"])
+            toolbar(
+                None,
+                &[
+                    "newDocument",
+                    "documentSettings",
+                    "documentAttributes",
+                    "findReplace",
+                    "open",
+                    "saveAdoc",
+                    "exportHtml",
+                    "pdfPreview",
+                ]
+            )
         );
 
         let bar = toolbar(Some(&["format", "undo"]), &[]);
@@ -322,38 +371,22 @@ mod tests {
     }
 
     #[test]
-    fn separators_stand_only_between_visible_groups() {
-        let all = Toolbar::default();
-        assert!(!all.separator_before(Group::Lead, true));
-        assert!(all.separator_before(Group::Format, true));
-        assert!(all.separator_before(Group::Insert, true));
-        assert!(
-            !all.separator_before(Group::File, true),
-            "the file group sits apart"
-        );
-
-        // Nothing before the formatting buttons: no line at the very start.
-        let bar = toolbar(None, &["brand", "mode"]);
-        assert!(!bar.separator_before(Group::Format, true));
-        assert!(bar.separator_before(Group::Lists, true));
-
-        // A hidden group takes its separator with it.
-        let bar = toolbar(None, &["lists"]);
-        assert!(!bar.separator_before(Group::Lists, true));
-        assert!(bar.separator_before(Group::Blocks, true));
+    fn visibility_follows_the_remaining_commands_in_a_group() {
+        let bar = toolbar(None, &["lists", "body", "codeBlock", "quote"]);
+        assert!(!bar.shows_group(Group::Lists, true));
+        assert!(bar.shows_group(Group::Blocks, true));
+        assert!(!bar.without(Item::Headings).shows_group(Group::Blocks, true));
     }
 
     #[test]
     fn source_mode_drops_the_rich_text_groups() {
-        // In source mode the history group follows the mode switch directly.
         let all = Toolbar::default();
-        assert!(all.separator_before(Group::History, false));
-        assert!(!all.separator_before(Group::Format, false));
-
-        // With no mode switch, nothing comes before history in source mode.
-        let bar = toolbar(None, &["brand", "mode"]);
-        assert!(!bar.separator_before(Group::History, false));
-        assert!(bar.separator_before(Group::History, true));
+        for group in [Group::Format, Group::Lists, Group::Blocks] {
+            assert!(all.shows_group(group, true));
+            assert!(!all.shows_group(group, false));
+        }
+        assert!(all.shows_group(Group::History, false));
+        assert!(all.shows_group(Group::File, false));
     }
 
     #[test]

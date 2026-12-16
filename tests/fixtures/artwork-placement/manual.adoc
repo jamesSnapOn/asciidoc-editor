@@ -1,0 +1,11 @@
+= Artwork from the document folder
+:title-page:
+:pdf-theme: default
+:pdf-page-size: [600pt,400pt]
+:pdf-page-margin: [36pt,36pt]
+:imagesdir: assets
+:title-logo-image: equipment-logo.png
+
+== Inspection
+
+Keep the body text.

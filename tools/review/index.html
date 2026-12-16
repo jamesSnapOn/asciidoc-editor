@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@HASH@' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; frame-src 'self' about: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+  <title>Opening AsciiDoc Editor</title>
+  <style>
+    html, body { height: 100%; margin: 0 }
+    #startup { position: fixed; inset: 0; display: grid; place-content: center;
+      background: #edf0f3; color: #24313d; font: 16px system-ui, sans-serif; z-index: 100 }
+    #startup h1 { font-size: 22px; color: #086b60; margin: 0 }
+    #startup p { max-width: 32em; line-height: 1.5 }
+    #startup.dark { background: #1b1f24; color: #d7dce2 }
+    #startup.dark h1 { color: #80b5ff }
+  </style>
+  <script type="application/octet-stream" id="bindings">@BINDINGS@</script>
+  <script type="application/octet-stream" id="engine">@ENGINE@</script>
+  <script type="module">@BOOT@</script>
+</head>
+<body data-asciidoc-desktop data-asciidoc-review>
+  <div id="startup" role="status">
+    <h1>AsciiDoc Editor</h1>
+    <p>Opening your writing workspace…</p>
+    <noscript>Please open this file in Microsoft Edge or Chrome with JavaScript enabled.</noscript>
+  </div>
+  <template id="licenses"><pre>@LICENSES@</pre></template>
+</body>
+</html>

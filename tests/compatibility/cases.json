@@ -1,0 +1,305 @@
+[
+  {
+    "id": "plain-paragraph",
+    "family": "Prose and inline formatting",
+    "source": "Check the pressure gauge.\n\nLeave the spare gauge sealed.\n",
+    "selector": ".paragraph p",
+    "text": "Check the pressure gauge",
+    "editedSource": "Check the pressure gauge revised.\n\nLeave the spare gauge sealed.\n"
+  },
+  {
+    "id": "crlf-prose",
+    "family": "Prose and inline formatting",
+    "lineEnding": "crlf",
+    "source": "Check the gauge below\nthe marked line.\n\nKeep the cover closed.\n",
+    "selector": ".paragraph p",
+    "text": "the marked line",
+    "editedSource": "Check the gauge below\nthe marked line revised.\n\nKeep the cover closed.\n"
+  },
+  {
+    "id": "bold-emphasis",
+    "family": "Prose and inline formatting",
+    "source": "Read the *calibration guide* before _starting_.\n",
+    "selector": ".paragraph p strong",
+    "text": "calibration guide",
+    "editedSource": "Read the *calibration guide revised* before _starting_.\n"
+  },
+  {
+    "id": "inline-code",
+    "family": "Prose and inline formatting",
+    "source": "Run `display status` to check the panel.\n",
+    "selector": ".paragraph p code",
+    "text": "display status",
+    "editedSource": "Run `display status revised` to check the panel.\n"
+  },
+  {
+    "id": "soft-wrapped-paragraph",
+    "family": "Prose and inline formatting",
+    "source": "The first line reports the\nwind estimate. The next sentence stays here.\n",
+    "selector": ".paragraph p",
+    "text": "wind estimate",
+    "editedSource": "The first line reports the\nwind estimate revised. The next sentence stays here.\n"
+  },
+  {
+    "id": "hard-line-break",
+    "family": "Prose and inline formatting",
+    "source": "North station +\nSouth station\n",
+    "selector": ".paragraph p:has(br)",
+    "text": "South station",
+    "editedSource": "North station +\nSouth station revised\n"
+  },
+  {
+    "id": "replacement-near-edit",
+    "family": "Prose and inline formatting",
+    "source": "Use the route guide -- the evening copy (C) 2024.\n",
+    "selector": ".paragraph p",
+    "text": "route guide",
+    "editedSource": "Use the route guide revised -- the evening copy (C) 2024.\n"
+  },
+  {
+    "id": "authored-unicode-space",
+    "family": "Prose and inline formatting",
+    "source": "Café Nord has a 🌱 emblem.\n",
+    "selector": ".paragraph p",
+    "text": "Nord",
+    "editedSource": "Café Nord revised has a 🌱 emblem.\n"
+  },
+  {
+    "id": "anchored-heading",
+    "family": "Headings and contents",
+    "source": "[[winter-route]]\n== Winter route\n\nThe ferry runs at midday.\n",
+    "selector": "h2#winter-route",
+    "text": "Winter route",
+    "editedSource": "[[winter-route]]\n== Winter route revised\n\nThe ferry runs at midday.\n"
+  },
+  {
+    "id": "numbered-linked-heading",
+    "family": "Headings and contents",
+    "attributes": ":sectnums:\n:sectlinks:\n",
+    "source": "== Departure windows\n\nThe hall opens early.\n",
+    "selector": "h2 > a.link",
+    "text": "Departure windows",
+    "editedSource": "== Departure windows revised\n\nThe hall opens early.\n"
+  },
+  {
+    "id": "generated-toc-entry",
+    "family": "Headings and contents",
+    "attributes": ":toc: preamble\n:toclevels: 2\n",
+    "source": "Travel notes.\n\n== Boarding\n\n[[ramp-access]]\n=== Ramp access\n\nAsk the gate attendant.\n",
+    "selector": "#toc .sectlevel2 a[href='#ramp-access']",
+    "text": "Ramp access",
+    "action": "edit-link",
+    "linkTarget": "#ramp-access",
+    "editedSource": "Travel notes.\n\n== Boarding\n\n[[ramp-access]]\n=== Ramp access revised\n\nAsk the gate attendant.\n"
+  },
+  {
+    "id": "generated-toc-destination",
+    "family": "Headings and contents",
+    "attributes": ":toc:\n",
+    "source": "[[departure]]\n== Departure\n\nLeave at noon.\n",
+    "selector": "#toc a[href='#departure']",
+    "text": "Departure",
+    "action": "edit-link",
+    "linkTarget": "#departure",
+    "editedTarget": "#new-departure",
+    "editedSelector": "#toc a[href='#new-departure']",
+    "editedSource": "[[new-departure]]\n== Departure revised\n\nLeave at noon.\n"
+  },
+  {
+    "id": "authored-toc-title",
+    "family": "Headings and contents",
+    "attributes": ":toc: preamble\n:toc-title: Route map\n",
+    "source": "Travel notes.\n\n== Harbour crossing\n\nThe launch leaves at noon.\n",
+    "selector": "#toctitle",
+    "text": "Route map",
+    "editedAttributes": ":toc: preamble\n:toc-title: Route map revised\n",
+    "editedSource": "Travel notes.\n\n== Harbour crossing\n\nThe launch leaves at noon.\n"
+  },
+  {
+    "id": "nested-unordered-list",
+    "family": "Lists",
+    "source": "* Pack a lamp\n** Pack a spare bulb\n* Pack a map\n",
+    "selector": ".ulist .ulist li > p",
+    "text": "Pack a spare bulb",
+    "editedSource": "* Pack a lamp\n** Pack a spare bulb revised\n* Pack a map\n"
+  },
+  {
+    "id": "explicit-ordered-list",
+    "family": "Lists",
+    "source": "[start=3]\n3. Check the valve\n4. Log the reading\n",
+    "selector": ".olist ol[start='3'] li > p",
+    "text": "Log the reading",
+    "editedSource": "[start=3]\n3. Check the valve\n4. Log the reading revised\n"
+  },
+  {
+    "id": "list-continuation",
+    "family": "Lists",
+    "source": "* Review the handover\n+\nWrite any questions on the pad.\n* Sign the register\n",
+    "selector": ".ulist li .paragraph p",
+    "text": "Write any questions",
+    "editedSource": "* Review the handover\n+\nWrite any questions revised on the pad.\n* Sign the register\n"
+  },
+  {
+    "id": "description-list",
+    "family": "Lists",
+    "source": "Mooring line:: Holds the boat alongside.\nFender:: Cushions the hull.\n",
+    "selector": ".dlist dd > p",
+    "text": "Cushions the hull",
+    "editedSource": "Mooring line:: Holds the boat alongside.\nFender:: Cushions the hull revised.\n"
+  },
+  {
+    "id": "task-list",
+    "family": "Lists",
+    "source": "* [x] Record the departure\n* [ ] Log the arrival\n",
+    "selector": ".ulist.checklist li > p",
+    "text": "Log the arrival",
+    "editedSource": "* [x] Record the departure\n* [ ] Log the arrival revised\n"
+  },
+  {
+    "id": "table-header-and-caption",
+    "family": "Tables",
+    "source": ".Daily measurements\n[cols=\"1,1\",options=\"header\"]\n|===\n|Station |Reading\n\n|North |18\n|South |22\n|===\n",
+    "selector": "table.tableblock caption",
+    "text": "Daily measurements",
+    "editedSource": ".Daily measurements revised\n[cols=\"1,1\",options=\"header\"]\n|===\n|Station |Reading\n\n|North |18\n|South |22\n|===\n"
+  },
+  {
+    "id": "table-escaped-separator",
+    "family": "Tables",
+    "source": "[cols=\"1,1\"]\n|===\n|Dry \\| wet |Cabinet\n|Shelf |Floor\n|===\n",
+    "selector": "table.tableblock td p",
+    "text": "Dry | wet",
+    "editedSource": "[cols=\"1,1\"]\n|===\n|Dry \\| wet revised |Cabinet\n|Shelf |Floor\n|===\n"
+  },
+  {
+    "id": "table-asciidoc-cell",
+    "family": "Tables",
+    "source": "[cols=\"1,1\"]\n|===\n|Procedure\na|\nUse the *spare key*.\n\nRecord the time.\n|===\n",
+    "selector": "table.tableblock td .paragraph p strong",
+    "text": "spare key",
+    "editedSource": "[cols=\"1,1\"]\n|===\n|Procedure\na|\nUse the *spare key revised*.\n\nRecord the time.\n|===\n"
+  },
+  {
+    "id": "inline-admonition",
+    "family": "Admonitions",
+    "source": "TIP: Keep a spare battery in the case.\n",
+    "selector": ".admonitionblock.tip td.content",
+    "text": "spare battery",
+    "editedSource": "TIP: Keep a spare battery revised in the case.\n"
+  },
+  {
+    "id": "delimited-admonition",
+    "family": "Admonitions",
+    "source": "[WARNING]\n====\nStay behind the marked line.\n\nWait for the operator.\n====\n",
+    "selector": ".admonitionblock.warning td.content .paragraph p",
+    "text": "Stay behind the marked line",
+    "editedSource": "[WARNING]\n====\nStay behind the marked line revised.\n\nWait for the operator.\n====\n"
+  },
+  {
+    "id": "quote-attribution",
+    "family": "Quotes and verbatim blocks",
+    "source": "[quote, Morgan Lake]\n____\nA clear log helps the next shift.\n____\n",
+    "selector": ".quoteblock > .attribution",
+    "text": "Morgan Lake",
+    "editedSource": "[quote, Morgan Lake revised]\n____\nA clear log helps the next shift.\n____\n"
+  },
+  {
+    "id": "literal-block",
+    "family": "Quotes and verbatim blocks",
+    "source": "....\n  Rack A\n    Shelf B\n....\n",
+    "selector": ".literalblock pre",
+    "text": "Rack A",
+    "editedSource": "....\n  Rack A revised\n    Shelf B\n....\n"
+  },
+  {
+    "id": "listing-callout",
+    "family": "Quotes and verbatim blocks",
+    "source": "[source,text]\n----\nstatus pending <1>\n----\n<1> Wait for the next update.\n",
+    "selector": ".listingblock pre code:has(.conum)",
+    "text": "status pending",
+    "editedSource": "[source,text]\n----\nstatus pending revised <1>\n----\n<1> Wait for the next update.\n"
+  },
+  {
+    "id": "block-image-with-options",
+    "family": "Images and links",
+    "source": ".Trail map\nimage::data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7[Park trail,1,1]\n",
+    "selector": ".imageblock:has(img[alt='Park trail'][width='1'][height='1']) > .title",
+    "text": "Trail map",
+    "editedSource": ".Trail map revised\nimage::data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7[Park trail,1,1]\n"
+  },
+  {
+    "id": "named-external-link",
+    "family": "Images and links",
+    "source": "Read https://example.invalid/handbook[the handbook,window=_blank] first.\n\nKeep this paragraph.\n",
+    "selector": ".paragraph a[href='https://example.invalid/handbook'][target='_blank']",
+    "text": "the handbook",
+    "action": "edit-link",
+    "proseBeforeLinkEdit": "Keep this paragraph",
+    "linkTarget": "https://example.invalid/handbook",
+    "editedTarget": "https://example.invalid/new-handbook",
+    "editedSelector": ".paragraph a[href='https://example.invalid/new-handbook'][target='_blank']",
+    "editedSource": "Read https://example.invalid/new-handbook[the handbook revised,window=_blank] first.\n\nKeep this paragraph revised.\n"
+  },
+  {
+    "id": "cross-reference",
+    "family": "Images and links",
+    "source": "See xref:service-window[the service window].\n\n[[service-window]]\n== Service window\n\nThe desk closes at five.\n\n[[backup-window]]\n== Backup window\n\nThe desk closes at six.\n",
+    "selector": ".paragraph a[href='#service-window']",
+    "text": "the service window",
+    "action": "edit-link",
+    "linkTarget": "#service-window",
+    "editedTarget": "#backup-window",
+    "editedSelector": ".paragraph a[href='#backup-window']",
+    "editedSource": "See xref:backup-window[the service window revised].\n\n[[service-window]]\n== Service window\n\nThe desk closes at five.\n\n[[backup-window]]\n== Backup window\n\nThe desk closes at six.\n"
+  },
+  {
+    "id": "footnote-near-edit",
+    "family": "Images and links",
+    "source": "The tide reading is approximate.footnote:[Measured from the far pier.]\n",
+    "selector": ".paragraph p:has(sup.footnote)",
+    "text": "tide reading",
+    "editedSource": "The tide reading revised is approximate.footnote:[Measured from the far pier.]\n"
+  },
+  {
+    "id": "attribute-near-edit",
+    "family": "Attributes and directives",
+    "attributes": ":station: North Pier\n",
+    "source": "Collect the meter at {station}.\n",
+    "selector": ".paragraph p",
+    "text": "Collect the meter",
+    "editedSource": "Collect the meter revised at {station}.\n"
+  },
+  {
+    "id": "conditional-content",
+    "family": "Attributes and directives",
+    "attributes": ":winter:\n",
+    "source": "ifdef::winter[]\nUse the sheltered ramp.\nendif::[]\n\nifndef::winter[]\nUse the open ramp.\nendif::[]\n",
+    "selector": ".paragraph p",
+    "text": "sheltered ramp",
+    "editedSource": "ifdef::winter[]\nUse the sheltered ramp revised.\nendif::[]\n\nifndef::winter[]\nUse the open ramp.\nendif::[]\n"
+  },
+  {
+    "id": "conditional-provenance",
+    "family": "Attributes and directives",
+    "source": "ifdef::absent[]\nSame.\n\nendif::[]\n\nSame.\n",
+    "selector": ".paragraph p",
+    "text": "Same",
+    "editedSource": "ifdef::absent[]\nSame.\n\nendif::[]\n\nSame revised.\n"
+  },
+  {
+    "id": "include-directive-preservation",
+    "family": "Attributes and directives",
+    "source": "include::missing-appendix.adoc[]\n\nContinue with the checklist.\n",
+    "selector": ".paragraph:has(a.include[href='missing-appendix.adoc']) + .paragraph p",
+    "text": "Continue with the checklist",
+    "editedSource": "include::missing-appendix.adoc[]\n\nContinue with the checklist revised.\n"
+  },
+  {
+    "id": "inline-passthrough",
+    "family": "Attributes and directives",
+    "source": "Flag +++<mark>east stair</mark>+++ on the diagram.\n",
+    "selector": ".paragraph mark",
+    "text": "east stair",
+    "editedSource": "Flag +++<mark>east stair revised</mark>+++ on the diagram.\n"
+  }
+]

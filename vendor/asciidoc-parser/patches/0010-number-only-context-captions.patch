@@ -1,0 +1,88 @@
+--- a/src/blocks/caption.rs
++++ b/src/blocks/caption.rs
+@@ -175,27 +175,24 @@
+         InterpretedValue::Unset => {}
+     }
+ 
+-    // Otherwise build "<label> <n>. " from the context's caption attribute,
+-    // consuming the next value of that context's document-wide counter. When
+-    // the caption attribute is unset (or empty), the block keeps its title
+-    // but receives no caption and no number.
+-    match parser.attribute_value(attr_name) {
+-        InterpretedValue::Value(label) if !label.is_empty() => {
+-            // The caption number is the counter named `<context>-number`,
+-            // shared with any `{counter:<context>-number}`
+-            // reference in the document. A captioning counter
+-            // advances (and stays readable as) its attribute even
+-            // when locked, mirroring Asciidoctor's
+-            // `increment_and_store_counter`.
+-            let value = parser.counter_for_caption(&format!("{context}-number"), None);
+-            let prefix = format!("{label} {value}. ");
+-            Some(Caption {
+-                prefix,
+-                number: value.parse::<usize>().ok(),
+-            })
+-        }
+-        _ => None,
+-    }
++    // Use the next value of the context's document-wide counter. A present
++    // empty label still generates a number. Only unsetting the context
++    // attribute disables automatic numbering here.
++    let label = match parser.attribute_value(attr_name) {
++        InterpretedValue::Value(label) => label,
++        InterpretedValue::Set => String::new(),
++        InterpretedValue::Unset => return None,
++    };
++    // The caption number is the counter named `<context>-number`, shared with
++    // any `{counter:<context>-number}` reference in the document. A captioning
++    // counter advances (and stays readable as) its attribute even when locked,
++    // mirroring Asciidoctor’s `increment_and_store_counter`.
++    let value = parser.counter_for_caption(&format!("{context}-number"), None);
++    let prefix = format!("{label} {value}. ");
++    Some(Caption {
++        prefix,
++        number: value.parse::<usize>().ok(),
++    })
+ }
+ 
+ #[cfg(test)]
+@@ -265,6 +262,39 @@
+     }
+ 
+     #[test]
++    fn empty_context_caption_still_allocates_the_number() {
++        for (context, body) in [
++            ("example", "====\nbody.\n===="),
++            ("figure", "image::sunset.jpg[]"),
++            ("listing", "----\ncode\n----"),
++            ("table", "|===\n|Valve\n|==="),
++        ] {
++            for value in ["", " {empty-label}"] {
++                let source = format!(
++                    ":empty-label:\n:{context}-caption:{value}\n:{context}-number: 4\n\n.Title\n{body}"
++                );
++                assert_eq!(first_block_caption(&source), (Some(" 5. ".into()), Some(5)));
++            }
++            let source = format!(":!{context}-caption:\n\n.Title\n{body}");
++            assert_eq!(first_block_caption(&source), (None, None));
++        }
++    }
++
++    #[test]
++    fn explicit_empty_caption_keeps_the_number_for_the_next_block() {
++        let document = Parser::default().parse(concat!(
++            ":listing-caption:\n:listing-number: 4\n\n",
++            "[caption=]\n.Unnumbered\n----\ncode\n----\n\n",
++            ".Numbered\n----\nother code\n----",
++        ));
++        let numbers = document
++            .child_blocks()
++            .map(|block| block.number())
++            .collect::<Vec<_>>();
++        assert_eq!(numbers, [None, Some(5)]);
++    }
++
++    #[test]
+     fn unset_caption_attribute_disables_numbering() {
+         assert_eq!(
+             first_block_caption(":!example-caption:\n\n.Title\n====\nbody.\n===="),

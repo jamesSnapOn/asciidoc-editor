@@ -1,0 +1,77 @@
+--- a/src/attributes/attrlist.rs
++++ b/src/attributes/attrlist.rs
+@@ -692,6 +692,23 @@
+             .iter()
+             .find(|attr| attr.name_str() == Some("title"))
+             .map(|attr| (attr.value_str(), attr.value_is_substituted()))
++    }
++
++    /// The effective image title in an inline attribute list. A later
++    /// declaration wins. Only report an exact span for unmodified values.
++    pub(crate) fn image_title_attribute(&self) -> Option<(&str, Option<Span<'src>>)> {
++        let title = self
++            .attributes
++            .iter()
++            .rev()
++            .find(|attr| attr.name_str() == Some("title"))?;
++        let span = title.borrowed_value().and_then(|value| {
++            let start = (value.as_ptr() as usize).checked_sub(self.source.as_ptr() as usize)?;
++            let end = start.checked_add(value.len())?;
++            self.source.get(start..end)?;
++            Some(self.source.slice(start..end))
++        });
++        Some((title.value_str(), span))
+     }
+ 
+     /// Returns the first attribute with the given name.
+--- a/src/attributes/element_attribute.rs
++++ b/src/attributes/element_attribute.rs
+@@ -683,6 +683,14 @@
+     /// example while an owned attribute list is still being assembled).
+     pub(crate) fn value_str(&self) -> &str {
+         self.value.as_ref()
++    }
++
++    /// A parsed value that is still borrowed verbatim from the source.
++    pub(crate) fn borrowed_value(&self) -> Option<&'src str> {
++        match self.value {
++            CowStr::Borrowed(value) => Some(value),
++            _ => None,
++        }
+     }
+ 
+     /// Returns `true` when the normal substitution group has already been
+--- a/src/blocks/media.rs
++++ b/src/blocks/media.rs
+@@ -2,7 +2,7 @@
+     HasSpan, Parser, Span,
+     attributes::{Attrlist, AttrlistContext},
+     blocks::{ChildBlocks, ContentModel, IsBlock, caption, metadata::BlockMetadata},
+-    content::{Content, substitute_attributes_in_macro_target},
++    content::{Content, SubstitutionGroup, substitute_attributes_in_macro_target},
+     span::MatchedItem,
+     strings::CowStr,
+     warnings::{MatchAndWarnings, Warning, WarningType},
+@@ -287,6 +287,22 @@
+     pub(crate) fn assign_caption(&mut self, parser: &mut Parser) {
+         if self.type_ != MediaType::Image {
+             return;
++        }
++
++        // The macro attributes update preceding block metadata. Resolve the
++        // winning title before the caption counter and reference catalog see
++        // the block, and only after the target has survived drop-line handling.
++        if let Some((value, title_source)) = self.macro_attrlist.image_title_attribute() {
++            let mut title = match title_source {
++                Some(span) => Content::from(span),
++                // Substitution or unescaping may leave no lexical span for the
++                // effective value. Keep the original attribute list as the
++                // coarse source and do not claim a verifiable title location.
++                None => Content::from_filtered(self.macro_attrlist.span(), value),
++            };
++            SubstitutionGroup::Normal.apply(&mut title, parser, None);
++            self.title = Some(title);
++            self.title_source = title_source;
+         }
+ 
+         let explicit_caption = self

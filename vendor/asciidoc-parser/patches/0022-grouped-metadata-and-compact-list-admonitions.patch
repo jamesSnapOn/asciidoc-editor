@@ -1,0 +1,176 @@
+--- a/src/blocks/metadata.rs
++++ b/src/blocks/metadata.rs
+@@ -54,6 +54,17 @@
+ 
+     /// Parse the title and attribute list for a block, if any.
+     pub(crate) fn parse(source: Span<'src>, parser: &mut Parser) -> MatchAndWarnings<'src, Self> {
++        Self::parse_for_block(source, parser, false)
++    }
++
++    /// Only ordinary block dispatch can cross a gap while gathering
++    /// metadata. Within a list the caller needs to see each blank line
++    /// to distinguish a continued item from a separate block.
++    pub(crate) fn parse_for_block(
++        source: Span<'src>,
++        parser: &mut Parser,
++        allow_gaps: bool,
++    ) -> MatchAndWarnings<'src, Self> {
+         let mut warnings: Vec<Warning<'src>> = vec![];
+         let source = source.discard_empty_lines();
+ 
+@@ -67,6 +78,15 @@
+         let mut block_start = source;
+ 
+         loop {
++            // Metadata can span several groups. Apply the same merge rules
++            // to every group before selecting a block parser. Keep a trailing
++            // gap in place when there is no block left to decorate.
++            if allow_gaps && (title_source.is_some() || anchor.is_some() || attrlist.is_some()) {
++                let after_blanks = block_start.discard_empty_lines();
++                if !after_blanks.is_empty() {
++                    block_start = after_blanks;
++                }
++            }
+             let original_block_start = block_start;
+ 
+             // Try to parse a title. A block title is a line introduced by a
+@@ -75,7 +95,8 @@
+             // begin with a single period as long as that period is not
+             // followed by a space, tab, or another period — so `..gitignore`
+             // is the block title `.gitignore`.
+-            if title_source.is_none() {
++            // As with repeated anchors, the final title wins.
++            if title_source.is_none() || allow_gaps {
+                 let maybe_title = block_start.take_normalized_line();
+                 if let Some(title) = block_title_text(maybe_title.item) {
+                     title_source = Some(title);
+--- a/src/blocks/block.rs
++++ b/src/blocks/block.rs
+@@ -360,7 +360,7 @@
+         let MatchAndWarnings {
+             item: mut metadata,
+             mut warnings,
+-        } = BlockMetadata::parse(source, parser);
++        } = BlockMetadata::parse_for_block(source, parser, parent_list_markers.is_none());
+ 
+         // A block title stashed by an enclosing section heading (see
+         // `SectionBlock::parse`) is claimed by the next block parsed — this
+@@ -377,27 +377,6 @@
+                 metadata.block_start,
+                 pending_title,
+             ));
+-        }
+-
+-        // Tolerate a blank line between a block's metadata (title, anchor, or
+-        // attribute list) and the block it decorates. Asciidoctor's
+-        // `parse_block_metadata_lines` skips blank lines after each metadata
+-        // line, so metadata separated from its block by one or more blank lines
+-        // still attaches to that block rather than dangling as a spurious
+-        // `MissingBlockAfterTitleOrAttributeList`. Advancing `block_start` past
+-        // the gap lets the block-type dispatch below see the content directly.
+-        //
+-        // This applies at the block level only. Inside a list item,
+-        // blank-separated metadata follows the list-continuation rules handled
+-        // in `ListItem::parse` (where such metadata is discarded), so leave
+-        // `block_start` pointing at the blank line for those callers. Likewise,
+-        // if only blank lines follow (no block content), leave it untouched so
+-        // the genuinely-dangling-metadata warning still fires.
+-        if parent_list_markers.is_none() && !metadata.is_empty() {
+-            let after_blanks = metadata.block_start.discard_empty_lines();
+-            if after_blanks != metadata.block_start && !after_blanks.is_empty() {
+-                metadata.block_start = after_blanks;
+-            }
+         }
+ 
+         // Expose the content start (past the metadata) so `parse_internal` can
+--- a/src/blocks/list_item.rs
++++ b/src/blocks/list_item.rs
+@@ -2,9 +2,9 @@
+     HasSpan, Parser, Span,
+     attributes::Attrlist,
+     blocks::{
+-        Block, ChildBlocks, CompoundDelimitedBlock, ContentModel, IsBlock, ListBlock,
+-        ListItemMarker, RawDelimitedBlock, SimpleBlock, block::BlockParseOutcome,
+-        metadata::BlockMetadata,
++        AdmonitionVariant, Block, ChildBlocks, CompoundDelimitedBlock, ContentModel, IsBlock,
++        ListBlock, ListItemMarker, RawDelimitedBlock, SimpleBlock, TableBlock,
++        block::BlockParseOutcome, metadata::BlockMetadata,
+     },
+     content::Content,
+     internal::debug::DebugSliceReference,
+@@ -500,12 +500,31 @@
+                 }
+             }
+ 
+-            // A block attribute line or block anchor without a continuation
+-            // marker breaks the list.
++            // A paragraph admonition can follow the principal item text
++            // directly. Its own '+' continuations still belong to this item.
++            // Other unattached metadata and delimited blocks end the list.
+             if !continuation_active
+                 && (metadata.item.attrlist.is_some() || metadata.item.anchor.is_some())
+             {
+-                break;
++                let first = metadata.item.block_start.take_normalized_line().item;
++                let compact_admonition = blocks.len() == 1
++                    && matches!(blocks.first(), Some(Block::Simple(_)))
++                    && !matches!(
++                        marker,
++                        ListItemMarker::DefinedTerm { .. } | ListItemMarker::Callout(_)
++                    )
++                    && metadata
++                        .item
++                        .attrlist
++                        .as_ref()
++                        .and_then(|a| a.block_style())
++                        .and_then(AdmonitionVariant::from_style)
++                        .is_some()
++                    && !first.is_empty()
++                    && !TableBlock::is_table_delimiter(&first);
++                if !compact_admonition {
++                    break;
++                }
+             }
+ 
+             // If there's block metadata but no block, just discard it and
+--- a/src/blocks/admonition.rs
++++ b/src/blocks/admonition.rs
+@@ -84,7 +84,13 @@
+         if let Some(style) = metadata.attrlist.as_ref().and_then(|a| a.block_style())
+             && let Some(variant) = AdmonitionVariant::from_style(style)
+         {
+-            return Some(Self::parse_masquerade(metadata, parser, variant));
++            return Some(Self::parse_masquerade(
++                metadata,
++                parser,
++                variant,
++                parent_list_markers,
++                is_continuation,
++            ));
+         }
+ 
+         // Paragraph form: the first line begins with `LABEL: `. This form does
+@@ -116,6 +122,8 @@
+         metadata: &BlockMetadata<'src>,
+         parser: &mut Parser,
+         variant: AdmonitionVariant,
++        parent_list_markers: Option<&[ListItemMarker<'src>]>,
++        is_continuation: bool,
+     ) -> MatchAndWarnings<'src, Option<MatchedItem<'src, Self>>> {
+         let first_line = metadata.block_start.take_normalized_line().item;
+ 
+@@ -162,7 +170,13 @@
+         }
+ 
+         // Otherwise the style is applied to a paragraph: simple content.
+-        if let Some(inner) = SimpleBlock::parse(metadata, parser) {
++        let paragraph = match parent_list_markers {
++            Some(markers) => {
++                SimpleBlock::parse_for_list_item(metadata, parser, is_continuation, markers)
++            }
++            None => SimpleBlock::parse(metadata, parser),
++        };
++        if let Some(inner) = paragraph {
+             return Self::finish(
+                 metadata,
+                 parser,

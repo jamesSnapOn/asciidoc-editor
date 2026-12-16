@@ -1,0 +1,67 @@
+--- a/src/blocks/section.rs
++++ b/src/blocks/section.rs
+@@ -229,10 +229,32 @@
+             let section_number = if sectnums_active { Some(number) } else { None };
+             (section_number, Some(caption), signifier)
+         } else if sectnums_active {
+-            let number = parser.assign_section_number(level);
++            let chapter = level == 1
++                && is_book_doctype(parser)
++                && match metadata
++                    .attrlist
++                    .as_ref()
++                    .and_then(|list| list.block_style())
++                {
++                    None | Some("abstract") => true,
++                    Some("chapter") => {
++                        matches!(parser.attribute_value("sectnums"), InterpretedValue::Value(value) if value == "all")
++                    }
++                    _ => false,
++                };
++            let mut number = parser.assign_section_number(level);
++            if chapter && let Ok(numeral) = parser.counter("chapter-number", Some("1")).parse() {
++                number.components[0] = numeral;
++                parser.last_section_number = number.clone();
++            }
++            let refsig = if chapter {
++                "chapter-refsig"
++            } else {
++                "section-refsig"
++            };
+             let signifier = (!has_explicit_reftext).then(|| XrefSignifier {
+                 label: join_signifier(
+-                    parser.attribute_value("section-refsig").as_maybe_str(),
++                    parser.attribute_value(refsig).as_maybe_str(),
+                     &number.to_string(),
+                 ),
+                 emphasize: false,
+@@ -1367,7 +1389,7 @@
+         } else if level > 0
+             && let Some(component) = self.components.get_mut(level - 1)
+         {
+-            *component += 1;
++            *component = component.saturating_add(1);
+         }
+     }
+ 
+@@ -3669,6 +3691,20 @@
+             } else {
+                 panic!("Expected section block");
+             }
++        }
++
++        #[test]
++        fn book_chapter_seed_shared_with_nested_section_numbers() {
++            let input = "= Owner's guide\n:doctype: book\n:sectnums:\n:initial-chapter: 4\n:chapter-number: {initial-chapter}\n\n== Inspection\n\n=== Prepare\n\n== Follow-up\n";
++            let document = Parser::default().parse(input);
++            let numbers: Vec<_> = document
++                .descendant_blocks()
++                .filter_map(|block| match block {
++                    Block::Section(section) => section.section_number().map(ToString::to_string),
++                    _ => None,
++                })
++                .collect();
++            assert_eq!(numbers, ["5", "5.1", "6"]);
+         }
+ 
+         #[test]

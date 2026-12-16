@@ -1,6 +1,18 @@
 /target
 /dist
 /pkg
+/CustomerDocumentation/
+/writer-templates/
 
 rustc-ice-*.txt
 .direnv/
+__pycache__/
+
+/src-tauri/target/
+/src-tauri/gen/
+
+/service/target/
+
+/tools/review/target/
+/publishers/typst/target/
+/pdf-comparison/

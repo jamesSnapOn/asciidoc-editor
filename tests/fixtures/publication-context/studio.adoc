@@ -1,0 +1,14 @@
+= Studio guide
+:product: Atlas
+:guide-number: ST-10
+:station: Reception
+
+== Front desk
+
+include::topics/identification.adoc[]
+
+== Print room
+
+:station: Production
+
+include::topics/identification.adoc[]

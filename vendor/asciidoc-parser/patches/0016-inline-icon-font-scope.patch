@@ -1,0 +1,43 @@
+--- a/src/parser/inline_renderer.rs
++++ b/src/parser/inline_renderer.rs
+@@ -1042,8 +1042,9 @@
+                 }
+ 
+                 format!(
+-                    r##"<i class="{i_class_attr_val}"{title_attr}></i>"##,
++                    r##"<i class="{i_class_attr_val}"{font_sets}{title_attr}></i>"##,
+                     i_class_attr_val = i_class_attrs.join(" "),
++                    font_sets = preview_font_icon_sets(attrlist, context),
+                     title_attr = if let Some(title) = attrlist.named_attribute("title") {
+                         format!(
+                             r#" title="{title}""#,
+@@ -1475,6 +1476,29 @@
+     dest.push('>');
+ }
+ 
++/// Supplies the editor with font choices captured during the normal inline fold.
++fn preview_font_icon_sets(attributes: &Attrlist<'_>, context: &RenderContext) -> String {
++    if !context.is_attribute_set("asciidoc-editor-icon-set-metadata") {
++        return String::new();
++    }
++    fn known_set(value: &str) -> &str {
++        match value {
++            "fab" | "far" | "fas" | "fi" | "pf" => value,
++            _ => "fa",
++        }
++    }
++    let configured = context.attribute_value("icon-set");
++    let default_set = known_set(configured.as_maybe_str().unwrap_or_default());
++    let mut metadata = format!(r#" data-preview-icon-default-set="{default_set}""#);
++    if let Some(set) = attributes.named_attribute("set") {
++        metadata.push_str(&format!(
++            r#" data-preview-icon-macro-set="{}""#,
++            known_set(set.value())
++        ));
++    }
++    metadata
++}
++
+ fn render_icon_or_image(
+     attrlist: &Attrlist,
+     img: &str,

@@ -2,3 +2,7 @@
 # on wasm32-unknown-unknown. The `wasm_js` feature alone is insufficient.
 [target.wasm32-unknown-unknown]
 rustflags = ['--cfg', 'getrandom_backend="wasm_js"']
+
+[alias]
+project = "run --locked --manifest-path service/Cargo.toml --"
+review = "run --locked --manifest-path tools/review/Cargo.toml --"

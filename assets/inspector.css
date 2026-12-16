@@ -1,0 +1,249 @@
+/* Editor property sheets share the workspace bounds, including the forms
+   mounted beside the canvas. Never reserve space in the printed document. */
+.asciidoc-editor .panel {
+  --sheet-pad: 15px;
+  --sheet-primary: var(--ade-accent, #087267);
+  --sheet-primary-text: var(--ade-accent-fg, white);
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  width: min(100%, max(310px, var(--dock-width)));
+  max-block-size: none;
+  display: flex;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  align-items: flex-end;
+  gap: 12px 8px;
+  padding: 0 var(--sheet-pad) 24px;
+  border: 0;
+  border-left: 1px solid var(--_ade-border);
+  background: var(--_ade-bg);
+  color: var(--_ade-fg);
+  font-size: var(--_ade-font-size);
+  line-height: 1.4;
+  box-shadow: -8px 0 24px color-mix(in srgb, var(--_ade-shadow) 55%, transparent);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scroll-padding-block: 62px 76px;
+  scrollbar-width: thin;
+}
+
+/* Preserve DOM and keyboard order. A field starts its own row, while
+   neighboring buttons, short options and file controls can share a row. */
+.asciidoc-editor .panel > :not(.button, button, .separator, .spacer) {
+  flex: 1 0 100%;
+}
+.asciidoc-editor .panel > :is(.separator, .spacer) { display: none; }
+.asciidoc-editor .panel :is(button, label, details, fieldset, legend, output, pre, .button) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.asciidoc-editor .panel pre { white-space: pre-wrap; }
+.asciidoc-editor .panel[aria-label]::before { content: attr(aria-label); }
+.asciidoc-editor .panel[data-panel-title]::before { content: attr(data-panel-title); }
+.asciidoc-editor .link-panel:not([aria-label]):has(> .link-picker:first-child)::before {
+  content: "Edit link";
+}
+.asciidoc-editor .panel::before,
+.asciidoc-editor .panel.link-panel:not([aria-label]) > .chip {
+  box-sizing: border-box;
+  max-width: 100%;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: 0 0 100%;
+  margin-inline: 0;
+  border-radius: 0;
+  background: var(--_ade-bg);
+  color: var(--_ade-fg);
+  border-bottom: 1px solid var(--_ade-border);
+  padding: 15px 0;
+  font-weight: 650;
+  font-size: 16px;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+  text-transform: none;
+}
+
+.asciidoc-editor .panel label {
+  gap: 5px;
+  font-size: 12px;
+  color: var(--_ade-fg);
+  font-weight: 550;
+}
+.asciidoc-editor .panel label:has(> :is([type="checkbox"], [type="radio"])) {
+  flex: 1 1 154px;
+  flex-direction: row;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  font-size: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+.asciidoc-editor .panel input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  inline-size: 15px;
+  block-size: 15px;
+  accent-color: var(--sheet-primary);
+}
+.asciidoc-editor .panel :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 33px;
+  padding: 6px 9px;
+  background: var(--_ade-input-bg);
+  border: 1px solid color-mix(in srgb, var(--_ade-border) 84%, var(--_ade-fg));
+  border-radius: var(--_ade-radius);
+  color: var(--_ade-fg);
+  font: 400 var(--_ade-font-size)/1.4 var(--_ade-font);
+}
+.asciidoc-editor .panel textarea { resize: vertical; }
+.asciidoc-editor .panel input[type="color"] { padding: 2px; cursor: pointer; }
+.asciidoc-editor .panel :is(input, select, textarea):disabled { opacity: .65; }
+.asciidoc-editor .panel :is(input[type="text"], input, select, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: 2px;
+}
+.asciidoc-editor .panel :is(small, .image-position, .authoring-position, .document-panel-note) {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .panel :is(.authoring-error, .image-error, [role="alert"]) {
+  color: var(--_ade-warn);
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.asciidoc-editor .panel .button {
+  min-height: 32px;
+  padding: 6px 11px;
+  text-align: center;
+  white-space: normal;
+  font-weight: 500;
+}
+.asciidoc-editor .panel button[type="submit"]:not(.danger),
+.asciidoc-editor .panel .template-copy > button:first-of-type {
+  background: var(--sheet-primary);
+  border-color: var(--sheet-primary);
+  color: var(--sheet-primary-text);
+  font-weight: 600;
+}
+.asciidoc-editor .panel button[type="submit"]:not(.danger):enabled:hover,
+.asciidoc-editor .panel .template-copy > button:first-of-type:enabled:hover {
+  background: color-mix(in srgb, var(--sheet-primary) 88%, black);
+}
+
+/* Neutral dividers distinguish optional subgroups from commands. Restore
+   the disclosure indicator suppressed by the editor's host style reset. */
+.asciidoc-editor .panel details { border-top: 1px solid var(--_ade-border); }
+.asciidoc-editor .panel > details + details { margin-top: -12px; }
+.asciidoc-editor .panel details > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  text-align: start;
+  font-weight: 600;
+  color: var(--_ade-fg);
+  cursor: pointer;
+}
+.asciidoc-editor .panel details > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  flex: none;
+  border: solid var(--_ade-fg-dim);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.asciidoc-editor .panel details[open] > summary::before { transform: rotate(45deg); }
+.asciidoc-editor .panel details > summary:hover { color: var(--_ade-accent); }
+.asciidoc-editor .panel details[open] > :not(summary) { margin-bottom: 10px; }
+.asciidoc-editor .panel fieldset {
+  min-inline-size: 0;
+  padding: 10px;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+}
+.asciidoc-editor .panel legend {
+  padding-inline: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--_ade-fg);
+}
+.asciidoc-editor .panel fieldset:not(.template-copy) > :not(legend, :first-of-type) { margin-top: 8px; }
+.asciidoc-editor .panel :is(.document-layout-fields, .image-layout-fields,
+    .document-author-row, .document-author-actions, .authoring-actions, .project-link-fields) {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 8px;
+}
+.asciidoc-editor .panel :is(.document-layout-fields, .image-layout-fields,
+    .authoring-actions, .document-author-row) > label {
+  flex: 1 1 140px;
+}
+.asciidoc-editor .panel :is(.document-layout-fields, .image-layout-fields, .authoring-actions)
+    > :is(fieldset, details, p, .authoring-body) { flex-basis: 100%; }
+.asciidoc-editor .panel .document-author-fields { gap: 10px; }
+.asciidoc-editor .panel .template-copy,
+.asciidoc-editor .panel .template-copy .document-layout-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.asciidoc-editor .panel .project-link-fields > label { flex: 1 1 100%; }
+.asciidoc-editor .panel .equation-builder { grid-template-columns: minmax(0, 1fr); }
+.asciidoc-editor .panel .equation-fields { max-height: none; }
+.asciidoc-editor .panel .equation-row { flex-wrap: wrap; }
+.asciidoc-editor .panel .icon-picker ul { grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr)); }
+.asciidoc-editor .panel .icon-picker .button { text-align: start; }
+
+/* Keep the asset picker inside the owning editor's property sheet.
+   A page can host several editors side by side. */
+.asciidoc-editor .panel .project-image-chooser > [role="group"] {
+  margin-block-start: 10px;
+  padding: 10px;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-bg-raised);
+}
+.asciidoc-editor .panel .file-chooser .file-results { max-height: 55dvh; }
+
+.asciidoc-editor .panel .outline-actions {
+  min-width: 0;
+  max-width: 100%;
+  max-height: 30vh;
+  margin-top: 8px;
+}
+.asciidoc-editor .panel .outline-actions .button {
+  width: 100%;
+  text-align: start;
+  border-color: transparent;
+}
+.asciidoc-editor .panel .outline-actions .button:hover { border-color: var(--_ade-accent); }
+
+/* Keep the primary action available while the writer reviews a long form. */
+.asciidoc-editor .panel:has(> .sheet-footer) { padding-bottom: 0; }
+.asciidoc-editor .panel .sheet-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--_ade-bg);
+  padding-block: 12px;
+  border-top: 1px solid var(--_ade-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.asciidoc-editor .panel .sheet-group {
+  font-size: 14px;
+  font-weight: 650;
+  border-top: 1px solid var(--_ade-border);
+  padding-top: 14px;
+  margin-top: 4px;
+}

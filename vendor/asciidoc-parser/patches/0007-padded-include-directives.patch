@@ -1,0 +1,10 @@
+--- a/src/parser/preprocessor.rs
++++ b/src/parser/preprocessor.rs
+@@ -2688,6 +2688,7 @@
+         ([^\]].+)?                  # (2) Optional contents inside brackets (lazy by default)
+ 
+         \]                          # Literal closing bracket
++        [\x20\t]*                  # Optional horizontal padding after the directive
+ 
+         $                           # End of line
+         "#,
