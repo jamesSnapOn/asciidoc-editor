@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {extractPdfText} from "./pdf-text.mjs";
 
@@ -492,7 +493,7 @@ export function structuredCutWorkflows({open, preview, save, assertSaved, docume
             const undo = () => page.getByTitle("Undo (ctrl+Z)", {exact: true}).click();
             const variant = page.getByRole("form", {name: "Preview variant", exact: true});
             const training = async enabled => {
-                await page.getByRole("button", {name: "Preview variant…", exact: true}).click();
+                await chooseCommand(page, "review", "Preview variant…");
                 if (enabled) {
                     await variant.getByLabel("training preview setting").selectOption("set");
                     await variant.getByRole("button", {name: "Apply preview settings", exact: true}).click();

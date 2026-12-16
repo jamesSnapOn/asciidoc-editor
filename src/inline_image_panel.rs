@@ -1,5 +1,6 @@
 //! Image-specific controls embedded in the inline element form.
 
+use crate::i18n::{tr, ui};
 use leptos::prelude::*;
 
 use crate::inline_image::{InlineImageField, InlineImageProperties};
@@ -42,8 +43,8 @@ pub(crate) fn TemplateImageFrame(
     };
     Some(view! {
         <label>
-            "Template frame in Rich text"
-            <select aria-label="Template frame in Rich text"
+            {tr("Template frame in Rich text")}
+            <select aria-label=tr("Template frame in Rich text")
                 on:change=move |event| {
                     let selected = event_target_value(&event);
                     change.run((selected != current).then(|| FrameChange {
@@ -53,20 +54,20 @@ pub(crate) fn TemplateImageFrame(
                 }>
                 <option value="" selected=move || frame.with(|frame| {
                     frame.change.as_ref().is_some_and(|change| change.selected.is_empty())
-                })>"None"</option>
+                })>{tr("None")}</option>
                 {(selected() == "#multiple").then(|| view! {
-                    <option value="#multiple" selected=true disabled=true>"Multiple frames"</option>
+                    <option value="#multiple" selected=true disabled=true>{tr("Multiple frames")}</option>
                 })}
                 {choices.into_iter().map(|(role, label)| {
                     let key = role.clone();
                     let selected = selected.clone();
-                    view! { <option value=role selected=move || selected() == key>{label}</option> }
+                    view! { <option value=role selected=move || selected() == key>{ui(label)}</option> }
                 }).collect_view()}
             </select>
             <Show when=move || inherited && frame.with(|frame| frame.change.is_none())>
-                <small>"From a document attribute"</small>
+                <small>{tr("From a document attribute")}</small>
             </Show>
-            <small>"PDF uses the template’s print border."</small>
+            <small>{tr("PDF uses the template’s print border.")}</small>
         </label>
     })
 }
@@ -78,7 +79,7 @@ pub(crate) fn InlineImageFields(
 ) -> impl IntoView {
     view! {
         <details class="image-layout">
-            <summary class="button">"Image layout"</summary>
+            <summary class="button">{tr("Image layout")}</summary>
             <div class="image-layout-fields">
                 <InheritedImageInput properties field=InlineImageField::Width label="Width (px)" inputmode="numeric" />
                 <InheritedImageInput properties field=InlineImageField::Height label="Height (px)" inputmode="numeric" />
@@ -90,12 +91,12 @@ pub(crate) fn InlineImageFields(
                     read=|image| &image.scale write=|image, value| image.scale = value />
                 <InheritedImageInput properties field=InlineImageField::ScaledWidth label="Scaled width" placeholder="For example 25%" />
                 <label class="table-option">
-                    <input type="checkbox" aria-label="Thumbnail frame in HTML"
+                    <input type="checkbox" aria-label=tr("Thumbnail frame in HTML")
                         prop:checked=move || properties.with(|image| image.thumbnail)
                         on:change=move |event| properties.update(|image| image.thumbnail = event_target_checked(&event)) />
-                    "Thumbnail frame in HTML"
+                    {tr("Thumbnail frame in HTML")}
                     <Show when=move || properties.with(|image| image.thumbnail_inherited && image.thumbnail)>
-                        <small>"From a document attribute"</small>
+                        <small>{tr("From a document attribute")}</small>
                     </Show>
                 </label>
                 <TemplateImageFrame styles=styles
@@ -105,25 +106,25 @@ pub(crate) fn InlineImageFields(
                     image.shared_frame && !image.thumbnail || image.template_frame.copies_shared_role()
                 })>
                     <label class="table-option">
-                        <input type="checkbox" aria-label="Use current styles on this image"
+                        <input type="checkbox" aria-label=tr("Use current styles on this image")
                             prop:checked=move || properties.with(|image| image.use_current_placement_roles)
                             on:change=move |event| properties.update(|image| image.use_current_placement_roles = event_target_checked(&event)) />
-                        "Use current styles on this image"
-                        <small>"Keep the other styles here when changing the shared frame."</small>
+                        {tr("Use current styles on this image")}
+                        <small>{tr("Keep the other styles here when changing the shared frame.")}</small>
                     </label>
                 </Show>
                 <label>
-                    "Fit in PDF"
-                    <select aria-label="Fit in PDF"
+                    {tr("Fit in PDF")}
+                    <select aria-label=tr("Fit in PDF")
                         on:change=move |event| properties.update(|image| image.fit = event_target_value(&event))>
-                        <option value="" selected=move || properties.with(|image| image.fit.is_empty())>"Automatic"</option>
-                        <option value="line" selected=move || properties.with(|image| image.fit == "line")>"Fit to text line"</option>
-                        <option value="none" selected=move || properties.with(|image| image.fit == "none")>"Keep height"</option>
+                        <option value="" selected=move || properties.with(|image| image.fit.is_empty())>{tr("Automatic")}</option>
+                        <option value="line" selected=move || properties.with(|image| image.fit == "line")>{tr("Fit to text line")}</option>
+                        <option value="none" selected=move || properties.with(|image| image.fit == "none")>{tr("Keep height")}</option>
                         {move || {
                             let value = properties.with(|image| image.fit.clone());
                             (!matches!(value.as_str(), "" | "line" | "none")).then(|| {
                                 let label = value.clone();
-                                view! { <option value selected=true>{label}</option> }
+                                view! { <option value selected=true>{ui(label)}</option> }
                             })
                         }}
                     </select>
@@ -132,7 +133,7 @@ pub(crate) fn InlineImageFields(
             <button type="button" class="button"
                 disabled=move || properties.with(|image| *image == InlineImageProperties::default())
                 on:click=move |_| properties.update(InlineImageProperties::reset)>
-                "Reset image properties"
+                {tr("Reset image properties")}
             </button>
         </details>
     }
@@ -148,12 +149,12 @@ fn InheritedImageInput(
 ) -> impl IntoView {
     view! {
         <label>
-            {label}
-            <input type="text" inputmode=inputmode placeholder=placeholder aria-label=label
+            {tr(label)}
+            <input type="text" inputmode=inputmode placeholder=tr(placeholder) aria-label=ui(label)
                 prop:value=move || properties.with(|image| field.displayed(image).to_owned())
                 on:input=move |event| properties.update(|image| field.set(image, event_target_value(&event))) />
             <Show when=move || properties.with(|image| field.inherited(image).is_some())>
-                <small>"From a document attribute"</small>
+                <small>{tr("From a document attribute")}</small>
             </Show>
         </label>
     }
@@ -170,8 +171,8 @@ fn ImageInput(
 ) -> impl IntoView {
     view! {
         <label>
-            {label}
-            <input type="text" inputmode=inputmode placeholder=placeholder
+            {tr(label)}
+            <input type="text" inputmode=inputmode placeholder=tr(placeholder)
                 prop:value=move || properties.with(|image| read(image).clone())
                 on:input=move |event| properties.update(|image| write(image, event_target_value(&event))) />
         </label>

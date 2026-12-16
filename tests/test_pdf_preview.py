@@ -114,7 +114,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
                        {"values": {"page-columns": 9}}, {"path": "replace.yml"}):
             self.assertEqual(post({**request, **change})[0], 400, change)
         self.assertEqual(list(directory.iterdir()), [])
-        with patch.object(preview, "load_template_metadata", side_effect=lambda items, work: items):
+        with patch.object(preview, "load_template_metadata", side_effect=lambda items, work, ruby=None: items):
             status, _, result = post(request)
         self.assertEqual(status, 201, result)
         record = json.loads(result)
@@ -307,6 +307,30 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
             ):
                 self.assertEqual(request(invalid)[0], 400)
 
+    def test_repeated_canvas_refreshes_share_one_equation_conversion(self):
+        self.profile = replace(self.profile, libraries=("asciidoctor-mathematical",))
+        headers = {"Content-Type": "application/json"}
+        formula = {"source": "x", "notation": "latexmath", "layout": "inline"}
+
+        def request(**changes):
+            body = json.dumps({**formula, **changes})
+            status, _, data = self.request(server, "POST", preview.MATH_PATH, body, headers)
+            return status, json.loads(data).get("image")
+
+        results = ["first", "display", "ascii", preview.PreviewError("busy"), "retry", "new server"]
+        with patch.object(preview.Profile, "render_equation", side_effect=results) as render:
+            server = self.start_server()
+            for _ in range(3):
+                self.assertEqual(request(), (200, "first"))
+            render.assert_called_once_with(b"x", "latexmath", "inline")
+            self.assertEqual(request(layout="display"), (200, "display"))
+            self.assertEqual(request(layout="display", notation="asciimath"), (200, "ascii"))
+            change = dict(layout="display", notation="asciimath", source="y")
+            self.assertEqual(request(**change), (422, None))
+            self.assertEqual(request(**change), (200, "retry"))
+            server = self.start_server()
+            self.assertEqual(request(**change), (200, "new server"))
+
     def test_mathematical_profile_directs_generated_images_to_preview_output(self):
         profile = replace(self.profile, libraries=("asciidoctor-mathematical",))
         output = self.dist / "render.pdf"
@@ -400,6 +424,162 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.assertEqual(headers["Content-Type"], "application/pdf")
         self.assertTrue(body.startswith(b"%PDF-"))
         self.assertEqual(self.document.read_bytes(), self.original.encode("utf-8"))
+
+    def test_project_discovery_only_marks_the_hosted_editor(self):
+        index = self.dist / "index.html"
+        original = b'<!doctype html><html><head><title>Editor</title></head><body></body></html>'
+        index.write_bytes(original)
+        (self.dist / "other.html").write_bytes(original)
+        marker = b'<meta name="asciidoc-project" content="/api/project">'
+        for executable in (self.profile.executable, None):
+            self.profile = replace(self.profile, executable=executable)
+            server = self.start_server()
+            for url in ("/", "/index.html", "/?pdf-preview"):
+                with self.subTest(url=url, executable=executable):
+                    status, headers, body = self.request(server, "GET", url)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertEqual(body.count(marker), 1)
+                    self.assertIn(marker, body.partition(b"</head>")[0])
+                    self.assertEqual(int(headers["Content-Length"]), len(body))
+                    status, headers, data = self.request(server, "HEAD", url)
+                    self.assertEqual((status, data), (200, b""))
+                    self.assertEqual(int(headers["Content-Length"]), len(body))
+            self.assertEqual(self.request(server, "GET", "/other.html")[2], original)
+            self.assertEqual(index.read_bytes(), original)
+
+    def test_project_api_advertises_the_project_and_optional_publisher(self):
+        server = self.start_server()
+        status, _, body = self.request(server, "GET", "/api/project")
+        self.assertEqual(status, 200)
+        legacy = json.loads(self.request(server, "GET", preview.API_PATH)[2])
+        project = json.loads(body)
+        self.assertRegex(project.pop("draftId"), r"^[0-9a-f]{64}$")
+        self.assertEqual(project, {
+            **legacy, "projectName": "project", "projectBrowsing": True, "pdfPreview": True,
+            "assetsRoot": "/_ade-project/",
+        })
+        self.assertEqual(self.request(server, "GET", "/api/project",
+                                      headers={"Origin": "https://example.com"})[0], 403)
+        self.assertEqual(self.request(server, "GET", "/api/project?from=missing.adoc")[0], 400)
+
+    def test_project_draft_id_tracks_the_project_and_selected_document_only(self):
+        def open_document(server, query=""):
+            status, _, body = self.request(server, "GET", "/api/project" + query)
+            self.assertEqual(status, 200)
+            return json.loads(body)
+
+        published = open_document(self.start_server())
+        self.document.write_bytes(b"= Updated guide")
+        self.profile = preview.Profile(self.profile.root, self.profile.document, edit_project_files=True)
+        editable = open_document(self.start_server())
+        self.assertNotEqual(editable["id"], published["id"])
+        self.assertEqual(editable["draftId"], published["draftId"])
+
+        manual = self.profile.root / "manual.adoc"
+        manual.write_bytes(b"= Manual")
+        self.profile = replace(self.profile, document=manual)
+        server = self.start_server()
+        owner = open_document(server)
+        selected = open_document(server, "?" + urlencode({
+            "from": owner["document"], "include": published["document"],
+        }))
+        self.assertNotEqual(selected["draftId"], owner["draftId"])
+        self.assertEqual(selected["draftId"], published["draftId"])
+        self.assertEqual(selected["assetsRoot"], owner["assetsRoot"])
+        self.assertNotEqual(selected["baseUrl"], owner["baseUrl"])
+
+        other_root = self.profile.root.parent / "other" / self.profile.root.name
+        other = other_root / selected["document"]
+        other.parent.mkdir(parents=True)
+        other.write_bytes(self.document.read_bytes())
+        self.profile = replace(self.profile, root=other_root, document=other)
+        self.assertNotEqual(open_document(self.start_server())["draftId"], selected["draftId"])
+
+    def test_project_only_cli_skips_all_publishing_setup(self):
+        copies = self.dist.parent / "copies"
+        args = ["--project-root", str(self.profile.root), "--document", self.profile.relative_document,
+                "--dist", str(self.dist), "--port", "0", "--no-pdf", "--edit-project-files",
+                "--asciidoctor-pdf", "missing", "--working-directory", str(copies),
+                "--writer-templates", str(copies), "--template-directory", str(copies),
+                "--theme", "default", "--require", "asciidoctor-diagram"]
+        with patch.object(preview, "PreviewServer") as server, patch("builtins.print") as banner, \
+                patch.object(preview.shutil, "which", side_effect=AssertionError("converter lookup")), \
+                patch.object(preview.subprocess, "run", side_effect=AssertionError("publishing subprocess")):
+            server.return_value.__enter__.return_value.server_port = 1234
+            preview.main(args)
+        self.assertEqual(server.call_args.args, (
+            0, self.dist.resolve(), preview.Profile(self.profile.root, self.profile.document, edit_project_files=True),
+        ))
+        self.assertTrue(banner.call_args.args[0].endswith("http://127.0.0.1:1234/"))
+        self.assertFalse(copies.exists())
+
+    def test_project_only_host_opens_documents_and_assets_without_publishing(self):
+        self.profile = replace(self.profile, executable=None,
+                               libraries=("asciidoctor-diagram", "asciidoctor-mathematical"))
+        root = self.profile.root
+        (root / "manual.adoc").write_bytes(b"= Manual\n")
+        (root / "sample.js").write_bytes(b"example()")
+        (root / "figure.png").write_bytes(b"image")
+        server = self.start_server()
+        with patch.object(preview.subprocess, "run") as run:
+            status, _, body = self.request(server, "GET", "/api/project")
+            self.assertEqual(status, 200)
+            project = json.loads(body)
+            draft_id = project.pop("draftId")
+            self.assertEqual(project, {
+                "document": self.profile.relative_document, "id": self.profile.profile_id,
+                "source": self.original, "baseUrl": "/_ade-project/chapters/", "assetsRoot": "/_ade-project/",
+                "projectComposition": True, "projectBrowsing": True,
+                "projectName": "project", "pdfPreview": False,
+            })
+            query = urlencode({"from": project["document"], "include": "../manual.adoc"})
+            status, _, body = self.request(server, "GET", "/api/project?" + query)
+            self.assertEqual(status, 200)
+            manual = json.loads(body)
+            self.assertEqual(manual["source"], "= Manual\n")
+            self.assertNotEqual(manual["id"], project["id"])
+            self.assertNotEqual(manual["draftId"], draft_id)
+            self.assertFalse(manual["pdfPreview"])
+            self.assertEqual(self.request(server, "GET", manual["baseUrl"] + "figure.png")[2], b"image")
+            query = urlencode({"from": manual["document"], "include": "sample.js"})
+            self.assertEqual(self.request(server, "GET", "/api/project?" + query)[0], 404)
+            resource = self.request(server, "GET", "/api/project-resource?" + query)[2]
+            self.assertEqual(json.loads(resource), {"document": "sample.js", "source": "example()"})
+            self.assertEqual(self.request(server, "PUT", preview.PROJECT_FILE_PATH)[0], 403)
+            self.assertEqual(self.request(server, "GET", preview.API_PATH)[0], 404)
+            for path in (preview.API_PATH, preview.LEGACY_TITLE_PATH, preview.DIAGRAM_PATH,
+                         preview.MATH_PATH, preview.TEMPLATE_PATH):
+                status, _, _ = self.request(server, "POST", path, '{"source":"= Manual"}',
+                                            {"Content-Type": "application/json"})
+                self.assertEqual(status, 404, path)
+            run.assert_not_called()
+
+    def test_project_only_host_can_opt_in_to_saving_with_revision_guards(self):
+        self.profile = preview.Profile(self.profile.root, self.profile.document, edit_project_files=True)
+        server = self.start_server()
+        project = json.loads(self.request(server, "GET", "/api/project")[2])
+        self.assertTrue(project["projectEditing"])
+        self.assertFalse(project["pdfPreview"])
+        headers = {"Content-Type": "application/json"}
+        request = {"document": project["document"], "revision": project["revision"], "source": "= Draft"}
+        self.assertEqual(self.request(server, "PUT", preview.PROJECT_FILE_PATH, json.dumps(request), headers)[0], 200)
+        request["source"] = "= Stale"
+        self.assertEqual(self.request(server, "PUT", preview.PROJECT_FILE_PATH, json.dumps(request), headers)[0], 409)
+        self.assertEqual(self.document.read_bytes(), b"= Draft")
+
+    def test_project_only_profile_refuses_direct_renderer_calls(self):
+        project = preview.Profile(self.profile.root, self.profile.document)
+        with patch.object(preview.subprocess, "run") as run:
+            for operation, args in (
+                (project.render, (b"= Manual",)),
+                (project.render_equation, (b"a", "asciimath", "inline")),
+                (project.render_sequence, (b"A -> B",)),
+                (preview.prove_legacy_title, (project, b"Title\n=====", None)),
+            ):
+                with self.subTest(operation=operation.__name__), self.assertRaisesRegex(preview.PreviewError, "disabled"):
+                    operation(*args)
+            run.assert_not_called()
 
     def test_advertises_fixed_theme_metadata_without_adding_a_selectable_template(self):
         styles = ({"role": "service-action", "formatting": {"font_color": "146F4A"}},)
@@ -649,6 +829,44 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         self.assertEqual(self.request(server, "PUT", "/api/project-file", json.dumps(request), headers)[0], 409)
         self.assertEqual(topic.read_bytes(), changed.encode())
 
+    def test_read_only_proofs_follow_the_selected_project_document(self):
+        root = self.profile.root
+        (root / "topics").mkdir()
+        topic = root / "topics" / "guide.adoc"
+        topic.write_bytes(b"= Saved")
+        (root / "alias.adoc").symlink_to(topic)
+        (root / "linked").symlink_to(topic.parent, target_is_directory=True)
+        (root / "script.rb").write_bytes(b"example")
+        (root / ".hidden.adoc").write_bytes(b"= Hidden")
+        (root.parent / "other.adoc").write_bytes(b"= Outside")
+        server = self.start_server()
+        selected = "topics/guide.adoc"
+
+        def proof(path, **context):
+            payload = json.dumps({"source": "= Draft", **context})
+            return self.request(server, "POST", path, payload, {"Content-Type": "application/json"})
+
+        status, _, body = proof(preview.API_PATH, projectDocument=selected)
+        self.assertEqual(status, 200)
+        rendered = json.loads(body.removeprefix(b"%PDF-1.4\n"))
+        self.assertEqual(rendered["source"], "= Draft")
+        self.assertIn(f"docfile={topic}", rendered["args"])
+        self.assertEqual(rendered["args"][rendered["args"].index("--base-dir") + 1], str(topic.parent))
+        with patch.object(preview, "prove_legacy_title", return_value={"status": "none"}) as check:
+            status, _, _ = proof(preview.LEGACY_TITLE_PATH, projectDocument=selected, scope="headings")
+            self.assertEqual(status, 200)
+            check.assert_called_once_with(replace(self.profile, document=topic), b"= Draft", None, sections=True)
+        for path in (preview.API_PATH, preview.LEGACY_TITLE_PATH):
+            self.assertEqual(proof(path, file=selected)[0], 403)
+            self.assertEqual(proof(path, projectDocument=selected, file=selected)[0], 400)
+            self.assertEqual(proof(path, projectDocument=selected, document="../other.adoc")[0], 400)
+            for invalid in ("alias.adoc", "linked/guide.adoc", ".hidden.adoc", "script.rb",
+                            "../other.adoc", str(topic), "missing.adoc", "", None):
+                with self.subTest(path=path, invalid=invalid):
+                    self.assertEqual(proof(path, projectDocument=invalid)[0], 404)
+        self.assertEqual(topic.read_bytes(), b"= Saved")
+        self.assertEqual(self.document.read_bytes(), self.original.encode())
+
     def test_project_catalog_lists_only_regular_supported_files_and_contained_folders(self):
         root = self.profile.root
         topics = root / "topics"
@@ -656,6 +874,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         selected = topics / "Pump setup.adoc"
         selected.write_text("= Pump setup\n", encoding="utf-8")
         (topics / "unrelated.png").write_bytes(b"not an AsciiDoc topic")
+        (topics / "snippet.js").write_bytes(b"example()")
         (topics / ".incomplete.adoc").write_text("= Hidden\n", encoding="utf-8")
         outside = root.parent / "outside"
         outside.mkdir()
@@ -669,6 +888,13 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
 
         disabled = self.start_server()
         self.assertEqual(self.request(disabled, "GET", endpoint(""))[0], 403)
+        self.assertEqual(self.request(disabled, "GET", endpoint("") + "&resources=true")[0], 403)
+        picker = endpoint("topics") + "&documents=true"
+        self.assertEqual(self.request(disabled, "GET", picker, headers={"Origin": "https://example.com"})[0], 403)
+        self.assertEqual(self.request(disabled, "GET", picker + "&resources=true")[0], 400)
+        self.assertEqual(self.request(disabled, "GET", endpoint("") + "&documents=false")[0], 400)
+        self.assertEqual(self.request(disabled, "GET", endpoint("../outside") + "&documents=true")[0], 404)
+        self.assertEqual(self.request(disabled, "GET", endpoint("", "missing.adoc") + "&documents=true")[0], 404)
         self.profile = replace(self.profile, edit_project_files=True)
         server = self.start_server()
         code, _, payload = self.request(server, "GET", endpoint(""))
@@ -678,6 +904,7 @@ output.write_bytes(b"%PDF-1.4\\n" + json.dumps(data).encode("utf-8"))
         })
         code, _, payload = self.request(server, "GET", endpoint("topics"))
         self.assertEqual(code, 200)
+        self.assertEqual(self.request(disabled, "GET", picker)[::2], (code, payload))
         self.assertEqual(json.loads(payload), {"entries": [{
             "name": "Pump setup.adoc", "path": "topics/Pump setup.adoc", "target": "../topics/Pump setup.adoc",
         }]})

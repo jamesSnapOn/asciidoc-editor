@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function contentsActionsWorkflows({open, save, assertSaved, documentBytes, preview, publishedPdf, publishedPages, pdfLinkReport}) {
@@ -24,7 +25,7 @@ export function contentsActionsWorkflows({open, save, assertSaved, documentBytes
         const canvas = preview(page);
         const link = canvas.locator("#toc").getByRole("link", {name: "Inspection", exact: true});
         await canvas.getByText("Start here.", {exact: true}).click();
-        await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+        await chooseCommand(page, "insert", "Insert block…");
         const form = page.getByRole("form", {name: "Insert block", exact: true});
         await form.getByLabel("Block type", {exact: true}).selectOption({label: "Table of contents"});
         await form.getByRole("button", {name: "Insert", exact: true}).click();
@@ -58,7 +59,7 @@ export function contentsActionsWorkflows({open, save, assertSaved, documentBytes
         const header = controls.getByRole("checkbox", {name: "Hide printed header", exact: true});
         const footer = controls.getByRole("checkbox", {name: "Hide printed footer", exact: true});
         const openProperties = async () => {
-            await page.getByText("Outline", {exact: true}).click();
+            await page.locator(".dock-tabs").getByText("Outline", {exact: true}).click();
             await page.getByRole("button", {name: "Placed contents properties…", exact: true}).click();
         };
         await open(page, "placed-contents-settings", original, title);

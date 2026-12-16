@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function floatGroupWorkflows({open, save, assertSaved, documentBytes, preview, testPng, dragBetweenText}) {
@@ -40,7 +41,7 @@ export function floatGroupWorkflows({open, save, assertSaved, documentBytes, pre
         await verifyLayout(false);
         if (select) {
             await dragBetweenText(page, canvas.getByText(lead, { exact: true }), 0, body, note.length);
-            await page.getByRole("button", { name: "Group selected floats", exact: true }).click();
+            await chooseCommand(page, "document", "Group selected floats");
         } else {
             await image.click();
             await page.getByRole("button", { name: "Group with next block", exact: true }).click();

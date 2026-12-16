@@ -131,7 +131,10 @@ print(json.dumps(dict(vector=vector, fallback=fallback)))
             const canvas = preview(page);
             await canvas.getByRole("heading", {name: title, exact: true}).waitFor();
             const assemble = page.getByRole("button", {name: "Show included content", exact: true});
-            const references = page.getByRole("button", {name: "Show include references", exact: true});
+            const references = page.getByRole("button", {
+              name: "Show included refernces",
+              exact: true,
+            });
             if (await references.isVisible()) await references.click();
             await assemble.click();
             await references.waitFor();

@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function punctuationWorkflows({open, preview, save, assertSaved, documentBytes, selectText, publishedPages}) {
@@ -106,7 +107,7 @@ export function punctuationWorkflows({open, preview, save, assertSaved, document
             const authored = form.getByLabel("Authored attribute", {exact: true});
             const value = form.getByLabel("Value", {exact: true});
             const setVariant = async (enabled, visible) => {
-                await page.getByRole("button", {name: "Preview variant…", exact: true}).click();
+                await chooseCommand(page, "review", "Preview variant…");
                 if (enabled) {
                     await variant.getByLabel("training preview setting").selectOption("set");
                     await variant.getByRole("button", {name: "Apply preview settings", exact: true}).click();
@@ -289,7 +290,7 @@ export function punctuationWorkflows({open, preview, save, assertSaved, document
 
             const end = canvas.getByText("Record sample.", {exact: true});
             assert(await selectText(end, "sample", true));
-            await page.getByRole("button", {name: "Insert inline element…", exact: true}).click();
+            await chooseCommand(page, "insert", "Insert inline element…");
             const insert = page.getByRole("form", {name: "Insert inline element", exact: true});
             await insert.getByLabel("Element type", {exact: true}).selectOption({label: "Sequence counter"});
             await insert.getByLabel("Sequence name", {exact: true}).fill("lot");
@@ -332,7 +333,7 @@ export function punctuationWorkflows({open, preview, save, assertSaved, document
 
             const closing = canvas.getByText("Skip the closing test.", {exact: true});
             assert(await selectText(closing, "the closing test", true));
-            await page.getByRole("button", {name: "Insert inline element…", exact: true}).click();
+            await chooseCommand(page, "insert", "Insert inline element…");
             const insert = page.getByRole("form", {name: "Insert inline element", exact: true});
             await insert.getByLabel("Element type", {exact: true}).selectOption({label});
             await insert.getByLabel("Sequence name", {exact: true}).fill("lot");

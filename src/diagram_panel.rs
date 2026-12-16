@@ -1,5 +1,6 @@
 //! Visual form for named nodes and connections in local diagrams.
 
+use crate::i18n::{tr, ui};
 use leptos::prelude::*;
 use web_sys::KeyboardEvent;
 
@@ -43,7 +44,7 @@ pub(crate) fn DiagramPanel(
     let error = RwSignal::new(None::<String>);
 
     view! {
-        <form class="panel authoring-panel diagram-panel" aria-label=label node_ref=crate::authoring_panel::focus_panel()
+        <form class="panel authoring-panel diagram-panel" aria-label=ui(label) node_ref=crate::authoring_panel::focus_panel()
             on:submit=move |event| {
                 event.prevent_default();
                 match apply.run(settings.get_untracked()) {
@@ -60,32 +61,32 @@ pub(crate) fn DiagramPanel(
             }
         >
             <label>
-                "Title"
+                {tr("Title")}
                 <input type="text" data-panel-focus="" prop:value=move || settings.with(|value| value.title.clone())
                     on:input=move |event| settings.update(|value| value.title = event_target_value(&event)) />
             </label>
             {graph.then(|| view! {
                 <label>
-                    "Layout direction"
+                    {tr("Layout direction")}
                     <select on:change=move |event| {
                         if let Some(direction) = Direction::from_value(&event_target_value(&event)) {
                             settings.update(|value| value.direction = direction);
                         }
                     }>
                         {Direction::OPTIONS.into_iter().map(|(direction, code, label)| view! {
-                            <option value=code selected=move || settings.with(|value| value.direction == direction)>{label}</option>
+                            <option value=code selected=move || settings.with(|value| value.direction == direction)>{ui(label)}</option>
                         }).collect_view()}
                     </select>
                 </label>
             })}
             {graph.then(|| view! {
                 <fieldset class="authoring-body">
-                    <legend>"Groups"</legend>
+                    <legend>{tr("Groups")}</legend>
                     <For each=move || 0..settings.with(|value| value.groups.len()) key=|i| *i
                         children=move |index| view! {
                             <div class="authoring-actions">
                                 <label>
-                                    {format!("Group {} name", index + 1)}
+                                    {crate::i18n::ui(format!("Group {} name", index + 1))}
                                     <input type="text"
                                         prop:value=move || settings.with(|value| value.groups.get(index).map(|group| group.name.clone()).unwrap_or_default())
                                         on:input=move |event| settings.update(|value| {
@@ -95,26 +96,26 @@ pub(crate) fn DiagramPanel(
                                         }) />
                                 </label>
                                 <GroupParent settings=settings index=index />
-                                <button type="button" class="button" aria-label=format!("Remove group {}", index + 1)
+                                <button type="button" class="button" aria-label=crate::i18n::ui(format!("Remove group {}", index + 1))
                                     on:click=move |_| settings.update(|value| value.remove_group(index))>
-                                    "Remove group"
+                                    {tr("Remove group")}
                                 </button>
                             </div>
                         }
                     />
                     <button type="button" class="button"
                         on:click=move |_| settings.update(|value| value.groups.push(Default::default()))>
-                        "Add group"
+                        {tr("Add group")}
                     </button>
                 </fieldset>
             })}
             <fieldset class="authoring-body">
-                <legend>{members}</legend>
+                <legend>{ui(members)}</legend>
                 <For each=move || 0..settings.with(|value| value.members.len()) key=|i| *i
                     children=move |index| view! {
                         <div class="authoring-actions">
                             <label>
-                                {format!("{member} {}", index + 1)}
+                                {crate::i18n::ui(format!("{member} {}", index + 1))}
                                 <input type="text"
                                     prop:value=move || settings.with(|value| value.members.get(index).map(|member| member.name.clone()).unwrap_or_default())
                                     on:input=move |event| settings.update(|value| {
@@ -135,28 +136,28 @@ pub(crate) fn DiagramPanel(
                                 <NodeGroup settings index />
                             </Show>
                             <button type="button" class="button"
-                                aria-label=format!("{remove_member} {} and its {}", index + 1, connections.to_lowercase())
+                                aria-label=crate::i18n::ui(format!("{remove_member} {} and its {}", index + 1, connections.to_lowercase()))
                                 disabled=move || settings.with(|value| value.members.len() <= kind.minimum_members())
                                 on:click=move |_| settings.update(|value| value.remove_member(index))>
-                                {remove_member}
+                                {ui(remove_member)}
                             </button>
                         </div>
                     }
                 />
                 <button type="button" class="button"
                     on:click=move |_| settings.update(|value| value.members.push(Member::default()))>
-                    {add_member}
+                    {ui(add_member)}
                 </button>
             </fieldset>
             <fieldset class="authoring-body">
-                <legend>{connections}</legend>
+                <legend>{ui(connections)}</legend>
                 <For each=move || 0..settings.with(|value| value.connections.len()) key=|i| *i
                     children=move |index| view! {
                         <div class="authoring-actions">
                             <Endpoint settings index graph sending=true />
                             <Endpoint settings index graph sending=false />
                             <label>
-                                {format!("{connection} {}", index + 1)}
+                                {crate::i18n::ui(format!("{connection} {}", index + 1))}
                                 <input type="text"
                                     prop:value=move || settings.with(|value| value.connections.get(index).map(|message| message.text.clone()).unwrap_or_default())
                                     on:input=move |event| settings.update(|value| {
@@ -166,23 +167,23 @@ pub(crate) fn DiagramPanel(
                                     }) />
                             </label>
                             {(!graph).then(|| view! { <label>
-                                <input type="checkbox" aria-label=format!("Dashed reply for message {}", index + 1)
+                                <input type="checkbox" aria-label=crate::i18n::ui(format!("Dashed reply for message {}", index + 1))
                                     prop:checked=move || settings.with(|value| value.connections.get(index).is_some_and(|message| message.reply))
                                     on:change=move |event| settings.update(|value| {
                                         if let Some(message) = value.connections.get_mut(index) {
                                             message.reply = event_target_checked(&event);
                                         }
                                     }) />
-                                "Dashed reply"
+                                {tr("Dashed reply")}
                             </label> })}
                             {graph.then(|| view! { <GraphArrowFields settings=settings index=index /> })}
-                            <button type="button" class="button" aria-label=format!("{remove_connection} {}", index + 1)
+                            <button type="button" class="button" aria-label=crate::i18n::ui(format!("{remove_connection} {}", index + 1))
                                 on:click=move |_| settings.update(|value| {
                                     if index < value.connections.len() {
                                         value.connections.remove(index);
                                     }
                                 })>
-                                {remove_connection}
+                                {ui(remove_connection)}
                             </button>
                         </div>
                     }
@@ -191,14 +192,14 @@ pub(crate) fn DiagramPanel(
                     on:click=move |_| settings.update(|value| value.connections.push(Connection {
                         to: usize::from(value.members.len() > 1), ..Connection::default()
                     }))>
-                    {add_connection}
+                    {ui(add_connection)}
                 </button>
             </fieldset>
             <div class="authoring-actions">
-                <button class="button" type="submit">{action}</button>
-                <button class="button" type="button" on:click=move |_| cancel.run(())>"Cancel"</button>
+                <button class="button" type="submit">{ui(action)}</button>
+                <button class="button" type="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
             </div>
-            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{message}</p> })}
+            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }
@@ -206,8 +207,8 @@ pub(crate) fn DiagramPanel(
 #[component]
 fn SequenceParticipant(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
     view! {
-        <label>{format!("Kind for participant {}", index + 1)}
-            <select aria-label=format!("Kind for participant {}", index + 1)
+        <label>{crate::i18n::ui(format!("Kind for participant {}", index + 1))}
+            <select aria-label=crate::i18n::ui(format!("Kind for participant {}", index + 1))
                 on:change=move |event| settings.update(|diagram| {
                     if let Some(kind) = ParticipantKind::from_value(&event_target_value(&event))
                         && let Some(participant) = diagram.members.get_mut(index)
@@ -217,7 +218,7 @@ fn SequenceParticipant(settings: RwSignal<Diagram>, index: usize) -> impl IntoVi
                 })>
                 {ParticipantKind::OPTIONS.iter().map(|&(code, label)| view! {
                     <option value=code selected=move || settings.with(|value| value.members.get(index)
-                        .is_some_and(|member| member.participant.0 == code))>{label}</option>
+                        .is_some_and(|member| member.participant.0 == code))>{ui(label)}</option>
                 }).collect_view()}
             </select>
         </label>
@@ -244,9 +245,9 @@ fn GraphArrowFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView 
     };
     view! {
         <details>
-            <summary>"Line and arrowheads"</summary>
-            <label>{format!("Arrow ends for arrow {}", index + 1)}
-                <select aria-label=format!("Arrow ends for arrow {}", index + 1)
+            <summary>{tr("Line and arrowheads")}</summary>
+            <label>{crate::i18n::ui(format!("Arrow ends for arrow {}", index + 1))}
+                <select aria-label=crate::i18n::ui(format!("Arrow ends for arrow {}", index + 1))
                     on:change=move |event| settings.update(|value| {
                         if let Some(arrow) = value.connections.get_mut(index) {
                             arrow.appearance.ends = event_target_value(&event);
@@ -254,12 +255,12 @@ fn GraphArrowFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView 
                     })>
                     {ArrowStyle::ENDS.iter().map(|&(code, label)| view! {
                         <option value=code selected=move || settings.with(|value| value.connections.get(index)
-                            .is_some_and(|arrow| arrow.appearance.ends == code))>{label}</option>
+                            .is_some_and(|arrow| arrow.appearance.ends == code))>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>{format!("Line style for arrow {}", index + 1)}
-                <select aria-label=format!("Line style for arrow {}", index + 1)
+            <label>{crate::i18n::ui(format!("Line style for arrow {}", index + 1))}
+                <select aria-label=crate::i18n::ui(format!("Line style for arrow {}", index + 1))
                     on:change=move |event| settings.update(|value| {
                         if let Some(arrow) = value.connections.get_mut(index) {
                             arrow.appearance.line = event_target_value(&event);
@@ -267,15 +268,15 @@ fn GraphArrowFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView 
                     })>
                     {ArrowStyle::LINES.iter().map(|&(code, label)| view! {
                         <option value=code selected=move || settings.with(|value| value.connections.get(index)
-                            .is_some_and(|arrow| arrow.appearance.line == code))>{label}</option>
+                            .is_some_and(|arrow| arrow.appearance.line == code))>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
             <Show when=destination><ArrowShapes settings=settings index=index destination=true /></Show>
             <Show when=origin><ArrowShapes settings=settings index=index destination=false /></Show>
             <Show when=move || destination() || origin()>
-                <label>{format!("Arrowhead scale for arrow {}", index + 1)}
-                    <input type="text" inputmode="decimal" placeholder="Default"
+                <label>{crate::i18n::ui(format!("Arrowhead scale for arrow {}", index + 1))}
+                    <input type="text" inputmode="decimal" placeholder=tr("Default")
                         prop:value=move || settings.with(|value| value.connections.get(index)
                             .map(|arrow| arrow.appearance.scale.clone()).unwrap_or_default())
                         on:input=move |event| settings.update(|value| {
@@ -311,8 +312,8 @@ fn ArrowShapes(settings: RwSignal<Diagram>, index: usize, destination: bool) -> 
     view! {
         <For each=move || 0..(parts().len() + 1).min(ArrowStyle::MAX_PARTS) key=|piece| *piece
             children=move |piece| view! {
-                <label>{format!("{end} shape {} for arrow {}", piece + 1, index + 1)}
-                    <select aria-label=format!("{end} shape {} for arrow {}", piece + 1, index + 1)
+                <label>{crate::i18n::ui(format!("{end} shape {} for arrow {}", piece + 1, index + 1))}
+                    <select aria-label=crate::i18n::ui(format!("{end} shape {} for arrow {}", piece + 1, index + 1))
                         on:change=move |event| settings.update(|value| {
                             let Some(arrow) = value.connections.get_mut(index) else { return };
                             let parts = if destination { &mut arrow.appearance.destination } else { &mut arrow.appearance.origin };
@@ -328,7 +329,7 @@ fn ArrowShapes(settings: RwSignal<Diagram>, index: usize, destination: bool) -> 
                             {if piece == 0 { "Default" } else { "No additional shape" }}
                         </option>
                         {choices().into_iter().map(|(code, label)| view! {
-                            <option value=code selected=move || parts().get(piece).map(String::as_str) == Some(code)>{label}</option>
+                            <option value=code selected=move || parts().get(piece).map(String::as_str) == Some(code)>{ui(label)}</option>
                         }).collect_view()}
                     </select>
                 </label>
@@ -347,8 +348,8 @@ fn GroupParent(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
     };
     view! {
         <label>
-            {format!("Parent group for group {}", index + 1)}
-            <select aria-label=format!("Parent group for group {}", index + 1)
+            {crate::i18n::ui(format!("Parent group for group {}", index + 1))}
+            <select aria-label=crate::i18n::ui(format!("Parent group for group {}", index + 1))
                 on:change=move |event| {
                     let parent = event_target_value(&event).parse().ok();
                     settings.update(|value| {
@@ -361,7 +362,7 @@ fn GroupParent(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
                 }>
                 <option value="" selected=move || settings.with(|value|
                     value.groups.get(index).is_none_or(|group| group.parent.is_none())
-                )>"No parent group"</option>
+                )>{tr("No parent group")}</option>
                 <For each=parents key=|parent| *parent children=move |parent| view! {
                     <option value=parent selected=move || settings.with(|value|
                         value.groups.get(index).is_some_and(|group| group.parent == Some(parent))
@@ -376,8 +377,8 @@ fn GroupParent(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
 fn NodeGroup(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
     view! {
         <label>
-            {format!("Group for node {}", index + 1)}
-            <select aria-label=format!("Group for node {}", index + 1) on:change=move |event| {
+            {crate::i18n::ui(format!("Group for node {}", index + 1))}
+            <select aria-label=crate::i18n::ui(format!("Group for node {}", index + 1)) on:change=move |event| {
                 let group = event_target_value(&event).parse().ok();
                 settings.update(|value| {
                     if let Some(member) = value.members.get_mut(index) {
@@ -387,7 +388,7 @@ fn NodeGroup(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
             }>
                 <option value="" selected=move || settings.with(|value|
                     value.members.get(index).is_none_or(|member| member.group.is_none())
-                )>"No group"</option>
+                )>{tr("No group")}</option>
                 <For each=move || 0..settings.with(|value| value.groups.len()) key=|group| *group
                     children=move |group| view! {
                         <option value=group selected=move || settings.with(|value|
@@ -406,7 +407,7 @@ fn NodeGroup(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
 fn NodeShape(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
     view! {
         <label>
-            {format!("Shape for node {}", index + 1)}
+            {crate::i18n::ui(format!("Shape for node {}", index + 1))}
             <select on:change=move |event| {
                 if let Some(shape) = Shape::from_value(&event_target_value(&event)) {
                     settings.update(|value| {
@@ -420,7 +421,7 @@ fn NodeShape(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
                     <option value=shape.value() disabled=move || !shape.is_record() && settings.with(|value|
                         value.members.get(index).is_some_and(|member| !member.record.fields.is_empty() || !member.record.ports.is_empty()))
                         selected=move || settings.with(|value|
-                        value.members.get(index).is_some_and(|member| member.shape == shape))>{label}</option>
+                        value.members.get(index).is_some_and(|member| member.shape == shape))>{ui(label)}</option>
                 }).collect_view()}
             </select>
         </label>
@@ -435,9 +436,9 @@ fn RecordFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
     });
     view! {
         <fieldset class="authoring-body record-fields">
-            <legend>{format!("Record fields for node {node}")}</legend>
+            <legend>{crate::i18n::ui(format!("Record fields for node {node}"))}</legend>
             <label>
-                {format!("Field layout for node {node}")}
+                {crate::i18n::ui(format!("Field layout for node {node}"))}
                 <select on:change=move |event| {
                     let chosen = event_target_value(&event);
                     if let Some((layout, ..)) = RecordLayout::OPTIONS.into_iter()
@@ -473,7 +474,7 @@ fn RecordFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
                         format!("{}rem", depth.min(5))
                     })>
                         <label>
-                            {format!("Field {number} for node {node}")}
+                            {crate::i18n::ui(format!("Field {number} for node {node}"))}
                             <input type="text"
                                 prop:value=move || settings.with(|value| value.members.get(index)
                                     .and_then(|member| member.record.fields.get(field)).cloned().unwrap_or_default())
@@ -487,34 +488,34 @@ fn RecordFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
                         </label>
                         {[("earlier", -1isize), ("later", 1)].into_iter().map(|(direction, delta)| view! {
                             <button type="button" class="button"
-                                aria-label=format!("Move field {number} {direction} for node {node}")
+                                aria-label=crate::i18n::ui(format!("Move field {number} {direction} for node {node}"))
                                 disabled=move || field.checked_add_signed(delta).is_none_or(|next| next >= count())
                                 on:click=move |_| settings.update(|diagram| {
                                     if let Some(next) = number.checked_add_signed(delta) {
                                         diagram.move_field(index, number, Some(next));
                                     }
                                 })>
-                                {format!("Move {direction}")}
+                                {crate::i18n::ui(format!("Move {direction}"))}
                             </button>
                         }).collect_view()}
-                        <button type="button" class="button" aria-label=format!("Remove field {number} for node {node}")
+                        <button type="button" class="button" aria-label=crate::i18n::ui(format!("Remove field {number} for node {node}"))
                             disabled=move || settings.with(|value| value.field_connected(index, Some(number)))
-                            on:click=move |_| settings.update(|value| value.move_field(index, number, None))>"Remove field"</button>
+                            on:click=move |_| settings.update(|value| value.move_field(index, number, None))>{tr("Remove field")}</button>
                         <RecordFieldTools settings index position=number />
                     </div>
                 }
             } />
-            <button type="button" class="button" aria-label=format!("Add field for node {node}")
+            <button type="button" class="button" aria-label=crate::i18n::ui(format!("Add field for node {node}"))
                 on:click=move |_| settings.update(|value| {
                     if let Some(member) = value.members.get_mut(index) {
                         member.record.fields.push(String::new());
                     }
-                })>"Add field"</button>
+                })>{tr("Add field")}</button>
             <Show when=move || count() != 0>
                 <button type="button" class="button"
-                    aria-label=format!("Combine fields into node {node} name")
+                    aria-label=crate::i18n::ui(format!("Combine fields into node {node} name"))
                     disabled=move || settings.with(|value| value.field_connected(index, None))
-                    title="Keep the text in one label to choose a different shape"
+                    title=tr("Keep the text in one label to choose a different shape")
                     on:click=move |_| settings.update(|value| {
                         if let Some(member) = value.members.get_mut(index) {
                             member.name = std::iter::once(&member.name)
@@ -524,7 +525,7 @@ fn RecordFields(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
                                 .collect::<Vec<_>>().join(" · ");
                             member.record = Default::default();
                         }
-                    })>"Combine fields into name"</button>
+                    })>{tr("Combine fields into name")}</button>
             </Show>
         </fieldset>
     }
@@ -540,29 +541,29 @@ fn RecordFieldTools(settings: RwSignal<Diagram>, index: usize, position: usize) 
     view! {
         <div class="authoring-actions">
             <button type="button" class="button"
-                aria-label=format!("Group {field} with next for node {node}")
-                title="Group these adjacent fields and turn their layout by a quarter turn"
+                aria-label=crate::i18n::ui(format!("Group {field} with next for node {node}"))
+                title=tr("Group these adjacent fields and turn their layout by a quarter turn")
                 disabled=move || settings.with(|diagram| diagram.members.get(index)
                     .is_none_or(|member| !member.record.can_group(position)))
                 on:click=move |_| settings.update(|diagram| {
                     if let Some(member) = diagram.members.get_mut(index) {
                         member.record.group_next(position);
                     }
-                })>"Group with next"</button>
+                })>{tr("Group with next")}</button>
             <button type="button" class="button"
-                aria-label=format!("Ungroup {field} for node {node}")
+                aria-label=crate::i18n::ui(format!("Ungroup {field} for node {node}"))
                 disabled=move || depth() == 0
                 on:click=move |_| settings.update(|diagram| {
                     if let Some(member) = diagram.members.get_mut(index) {
                         member.record.ungroup(position);
                     }
-                })>"Ungroup"</button>
+                })>{tr("Ungroup")}</button>
             <Show when=move || depth() != 0>
-                <small>{move || format!("Group level {}", depth())}</small>
+                <small>{move || crate::i18n::text(format!("Group level {}", depth()))}</small>
             </Show>
             <label>
-                {format!("Connection name for {field} of node {node}")}
-                <input type="text" placeholder="Automatic when linked"
+                {crate::i18n::ui(format!("Connection name for {field} of node {node}"))}
+                <input type="text" placeholder=tr("Automatic when linked")
                     prop:value=move || settings.with(|diagram| diagram.members.get(index)
                         .and_then(|member| member.record.ports.get(&position))
                         .map(|port| port.name.clone()).unwrap_or_default())
@@ -581,7 +582,7 @@ fn RecordFieldTools(settings: RwSignal<Diagram>, index: usize, position: usize) 
                     }) />
             </label>
             <Show when=connected>
-                <small>"An arrow uses this field. Redirect the arrow before removing the field."</small>
+                <small>{tr("An arrow uses this field. Redirect the arrow before removing the field.")}</small>
             </Show>
         </div>
     }
@@ -591,10 +592,10 @@ fn RecordFieldTools(settings: RwSignal<Diagram>, index: usize, position: usize) 
 fn GraphNodeAppearance(settings: RwSignal<Diagram>, index: usize) -> impl IntoView {
     view! {
         <details>
-            <summary>{format!("Appearance for node {}", index + 1)}</summary>
+            <summary>{crate::i18n::ui(format!("Appearance for node {}", index + 1))}</summary>
             {crate::diagram_node::Appearance::styles().map(|(code, label)| view! {
                 <label>
-                    <input type="checkbox" aria-label=format!("{label} for node {}", index + 1)
+                    <input type="checkbox" aria-label=crate::i18n::ui(format!("{label} for node {}", index + 1))
                         prop:checked=move || settings.with(|diagram| diagram.members.get(index)
                             .is_some_and(|node| node.appearance.styles.iter().any(|style| style == code)))
                         on:change=move |event| settings.update(|diagram| {
@@ -606,16 +607,16 @@ fn GraphNodeAppearance(settings: RwSignal<Diagram>, index: usize) -> impl IntoVi
                                 }
                             }
                         }) />
-                    {label}
+                    {ui(label)}
                 </label>
             }).collect_view()}
             <GraphNodeColor settings index field="color" label="Outline color" default="#000000" />
             <GraphNodeColor settings index field="fillcolor" label="Fill color" default="#d3d3d3" />
             <GraphNodeColor settings index field="fontcolor" label="Text color" default="#000000" />
             <label>
-                "Outline width in points"
-                <input type="text" inputmode="decimal" placeholder="Default"
-                    aria-label=format!("Outline width in points for node {}", index + 1)
+                {tr("Outline width in points")}
+                <input type="text" inputmode="decimal" placeholder=tr("Default")
+                    aria-label=crate::i18n::ui(format!("Outline width in points for node {}", index + 1))
                     prop:value=move || settings.with(|diagram| diagram.members.get(index)
                         .map(|node| node.appearance.width.clone()).unwrap_or_default())
                     on:input=move |event| settings.update(|diagram| {
@@ -649,8 +650,8 @@ fn GraphNodeColor(
     }).unwrap_or_default()));
     view! {
         <label>
-            {label}
-            <input type="color" aria-label=format!("{label} for node {}", index + 1)
+            {ui(label)}
+            <input type="color" aria-label=crate::i18n::ui(format!("{label} for node {}", index + 1))
                 prop:value=move || current.with(|color| if color.is_empty() { default.to_owned() } else { color.clone() })
                 on:input=move |event| settings.update(|diagram| {
                     if let Some(node) = diagram.members.get_mut(index) {
@@ -658,14 +659,14 @@ fn GraphNodeColor(
                     }
                 }) />
         </label>
-        <button type="button" class="button" aria-label=format!("Reset {label} for node {}", index + 1)
+        <button type="button" class="button" aria-label=crate::i18n::ui(format!("Reset {label} for node {}", index + 1))
             disabled=move || current.with(String::is_empty)
             on:click=move |_| settings.update(|diagram| {
                 if let Some(node) = diagram.members.get_mut(index) {
                     value(&mut node.appearance, field).clear();
                 }
             })>
-            "Default"
+            {tr("Default")}
         </button>
     }
 }
@@ -686,8 +687,8 @@ fn Endpoint(
     let name = format!("{label} for {connection} {}", index + 1);
     view! {
         <label>
-            {label}
-            <select aria-label=name
+            {ui(label)}
+            <select aria-label=ui(name)
                 on:change=move |event| {
                     let Ok(participant) = event_target_value(&event).parse() else { return };
                     settings.update(|value| {
@@ -729,16 +730,16 @@ fn Endpoint(
                     } else {
                         format!("Field {position} — {text}")
                     };
-                    view! { <option value=position.to_string() selected=selected == Some(position)>{caption}</option> }
+                    view! { <option value=position.to_string() selected=selected == Some(position)>{ui(caption)}</option> }
                 }).collect_view();
             Some(view! {
                 <label>
-                    {format!("{label} field for arrow {}", index + 1)}
+                    {crate::i18n::ui(format!("{label} field for arrow {}", index + 1))}
                     <select on:change=move |event| {
                         let position = event_target_value(&event).parse::<usize>().ok();
                         settings.update(|diagram| diagram.set_endpoint_field(index, sending, position));
                     }>
-                        <option value="" selected=selected.is_none()>"Whole node"</option>
+                        <option value="" selected=selected.is_none()>{tr("Whole node")}</option>
                         {choices}
                     </select>
                 </label>

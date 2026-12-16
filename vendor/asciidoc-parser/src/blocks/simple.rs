@@ -446,9 +446,9 @@ fn parse_lines<'src>(
         }
 
         // A leading line comment sitting directly above a line that begins a
-        // new block — block metadata (a `.Title`, or a `[...]`
-        // attribute list or `[[...]]` anchor) or a block delimiter (a
-        // delimited block or a table), media, TOC or an admonition — must not absorb that line as
+        // new block — a document attribute, block metadata (a `.Title`,
+        // `[...]` attribute list or `[[...]]` anchor), a block or table
+        // delimiter, media, TOC or an admonition — must not absorb that line as
         // paragraph content. Terminate the comment-only block here so
         // the following line gets a fresh dispatch and can attach as
         // metadata to (or open) the block it decorates. Without this,
@@ -465,7 +465,8 @@ fn parse_lines<'src>(
             && skipped_comment_line
             && filtered_lines.is_empty()
             && style == SimpleBlockStyle::Paragraph
-            && (block_title_text(line).is_some()
+            && (super::block::starts_document_attribute(line)
+                || block_title_text(line).is_some()
                 || MediaBlock::starts_macro(line.data())
                 || line.starts_with("toc::")
                 || super::admonition::starts_with_admonition_label(line)

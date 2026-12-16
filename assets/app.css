@@ -172,6 +172,7 @@
  * override, its sheet being adopted after the page's.
  */
 :where(.asciidoc-editor) {
+  position: relative;
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -186,7 +187,6 @@
  * than over the page.
  */
 .asciidoc-editor {
-  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -348,22 +348,6 @@
 }
 .asciidoc-editor .image-panel .image-field { flex: 1 1 10rem; }
 .asciidoc-editor .image-panel input[type="text"] { min-width: 0; width: 100%; }
-.asciidoc-editor .project-image-chooser > [role="group"] {
-  position: fixed;
-  z-index: 12;
-  inset-block-start: clamp(2rem, 22vh, 14rem);
-  inset-inline: 1rem;
-  margin-inline: auto;
-  width: min(27rem, calc(100vw - 2rem));
-  max-height: 45vh;
-  overflow: auto;
-  box-sizing: border-box;
-  background: var(--_ade-bg);
-  border: 1px solid var(--_ade-border);
-  border-radius: var(--_ade-radius);
-  padding: 0.6rem;
-  box-shadow: 0 0.3rem 0.8rem #0005;
-}
 .asciidoc-editor .project-image-chooser .authoring-actions { flex-wrap: wrap; }
 .asciidoc-editor :is(.image-position, .image-file) { align-self: center; }
 .asciidoc-editor .image-position { color: var(--_ade-fg-dim); }

@@ -1,0 +1,8 @@
+Check the label on the *{product}* unit.
+
+* Station: {station}
+* Guide: {guide-number}
+
+ifdef::portable[]
+Keep the carrying case.
+endif::[]

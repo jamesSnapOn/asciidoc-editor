@@ -20,6 +20,7 @@ const PROJECT_FILE_ICON: &str = "data-preview-project-file-icon";
 pub(crate) struct ProjectIconFiles {
     pub(crate) owner: String,
     base: String,
+    assets_root: String,
     folder: String,
     extension: String,
 }
@@ -30,6 +31,7 @@ impl ProjectIconFiles {
         document: &web_sys::Document,
         owner: String,
         name: &str,
+        assets_root: &str,
     ) -> Option<Self> {
         if !crate::inline_icon::valid_name_part(name) {
             return None;
@@ -39,8 +41,8 @@ impl ProjectIconFiles {
             .ok()
             .flatten()?;
         let source = icon.get_attribute(PROJECT_FILE_ICON)?;
-        let base = project_icon_base(&document.base_uri().ok().flatten()?)?;
-        let path = resolve_project_icon(&source, &base)?.pathname();
+        let base = project_icon_base(&document.base_uri().ok().flatten()?, assets_root)?;
+        let path = resolve_project_icon(&source, &base, assets_root)?.pathname();
         let (folder, filename) = path.rsplit_once('/')?;
         let extension = filename.strip_prefix(name)?.strip_prefix('.')?;
         if extension.is_empty() || !extension.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
@@ -49,6 +51,7 @@ impl ProjectIconFiles {
         Some(Self {
             owner,
             base: base.href(),
+            assets_root: assets_root.into(),
             folder: folder.into(),
             extension: extension.into(),
         })
@@ -61,8 +64,8 @@ impl ProjectIconFiles {
                 self.extension
             )
         };
-        let base = project_icon_base(&self.base).ok_or_else(choose_current)?;
-        let path = resolve_project_icon(selected, &base)
+        let base = project_icon_base(&self.base, &self.assets_root).ok_or_else(choose_current)?;
+        let path = resolve_project_icon(selected, &base, &self.assets_root)
             .ok_or_else(choose_current)?
             .pathname();
         let (folder, filename) = path.rsplit_once('/').ok_or_else(choose_current)?;
@@ -304,6 +307,7 @@ pub(crate) fn set_canvas_media(
     html: &str,
     images: Vec<ImagePreview>,
     playback: Vec<PlaybackPreview>,
+    assets_root: Option<&str>,
 ) {
     let has_file_icons = html.contains("<span class=\"icon") && html.contains("<img");
     if images.is_empty() && playback.is_empty() && !html.contains("<object") && !has_file_icons {
@@ -327,7 +331,8 @@ pub(crate) fn set_canvas_media(
     }
     let base = document.base_uri().ok().flatten().unwrap_or_default();
     if has_file_icons && let Ok(icons) = fragment.query_selector_all("span.icon img") {
-        let project_base = project_icon_base(&base);
+        let project_base =
+            assets_root.and_then(|root| Some((root, project_icon_base(&base, root)?)));
         for index in 0..icons.length() {
             let Some(node) = icons.item(index) else {
                 continue;
@@ -336,7 +341,7 @@ pub(crate) fn set_canvas_media(
             let source = image.get_attribute("src").unwrap_or_default();
             if project_base
                 .as_ref()
-                .and_then(|base| resolve_project_icon(&source, base))
+                .and_then(|(root, base)| resolve_project_icon(&source, base, root))
                 .is_some()
             {
                 let _ = image.set_attribute(PROJECT_FILE_ICON, &source);
@@ -484,20 +489,20 @@ pub(crate) fn settle_project_icon_files(content: &Element) {
     }
 }
 
-fn project_icon_base(base: &str) -> Option<Url> {
+fn project_icon_base(base: &str, root: &str) -> Option<Url> {
     let origin = web_sys::window()?.location().origin().ok()?;
     Url::new(base)
         .ok()
-        .filter(|url| url.origin() == origin && url.pathname().starts_with("/_ade-project/"))
+        .filter(|url| url.origin() == origin && url.pathname().starts_with(root))
 }
 
-fn resolve_project_icon(source: &str, base: &Url) -> Option<Url> {
+fn resolve_project_icon(source: &str, base: &Url, root: &str) -> Option<Url> {
     if source.is_empty() {
         return None;
     }
     Url::new_with_base(source, &base.href())
         .ok()
-        .filter(|url| url.origin() == base.origin() && url.pathname().starts_with("/_ade-project/"))
+        .filter(|url| url.origin() == base.origin() && url.pathname().starts_with(root))
 }
 
 fn show_file_icon_fallback(image: &HtmlImageElement) {

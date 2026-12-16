@@ -324,6 +324,7 @@ impl LocalAction {
             Self::EditPlainPassthrough(_) => ("Edit plain passthrough", "Alt+Enter", "✎"),
             Self::EditDescriptionLayout(_) => ("Edit description list layout", "Alt+Enter", "✎"),
         };
+        let label = crate::i18n::action(label);
         let _ = button.set_attribute("aria-label", label);
         let _ = button.set_attribute("title", &format!("{label} ({shortcut})"));
         button.set_text_content(Some(icon));
@@ -374,7 +375,11 @@ fn action_target(element: &Element) -> Option<Element> {
 }
 
 /// Bind parsed include references, leaving authored links with the same role alone.
-pub(crate) fn mark_include_links(content: &Element) {
+pub(crate) fn mark_include_links(
+    content: &Element,
+    rich: bool,
+    resolve: impl Fn(usize) -> Option<String>,
+) {
     let Ok(containers) = content.query_selector_all("div[data-edit-includes]") else {
         return;
     };
@@ -390,7 +395,9 @@ pub(crate) fn mark_include_links(content: &Element) {
         if container.class_list().contains("listingblock")
             || container.class_list().contains("literalblock")
         {
-            mark_listing_include(container, &lines);
+            if rich {
+                mark_listing_include(container, &lines);
+            }
             continue;
         }
         let Ok(links) = container.query_selector_all("p a.include[href]") else {
@@ -401,12 +408,25 @@ pub(crate) fn mark_include_links(content: &Element) {
             continue;
         }
         for (index, line) in lines.into_iter().enumerate() {
-            if !line.is_empty()
-                && let Some(link) = links.item(index as u32)
-            {
-                let _ = link
-                    .unchecked_ref::<Element>()
-                    .set_attribute(EDIT_INCLUDE, line);
+            let (Ok(number), Some(node)) = (line.parse(), links.item(index as u32)) else {
+                continue;
+            };
+            let link = node.unchecked_ref::<Element>();
+            if rich {
+                let _ = link.set_attribute(EDIT_INCLUDE, line);
+            }
+            // Only synthetic includes get a route. Ordinary authored links
+            // with role=include have no line marker, even in the same block.
+            if let Some(url) = resolve(number) {
+                // Copy Link and the browser's Open Link command use href
+                // directly. This anchor is a generated placeholder, so the
+                // directive and its attribute spelling stay in the source.
+                let _ = link.set_attribute("href", &url);
+                let _ = link.set_attribute("target", "_blank");
+                let _ = link.set_attribute("rel", "noopener");
+                let _ = link.set_attribute(PROJECT_REFERENCE, &url);
+            } else {
+                let _ = link.set_attribute("data-include-unavailable", "");
             }
         }
     }
@@ -481,10 +501,27 @@ fn mark_mixed_listing(host: &Element, text: &str, proof: &str, lines: &str) -> O
     Some(())
 }
 
+// Update the editor's controls without regenerating the document or losing the caret.
+pub(crate) fn localize(document: &Document, swedish: bool) {
+    if let Some(root) = document.document_element() {
+        let _ = root.set_attribute("data-ade-language", if swedish { "sv" } else { "en" });
+    }
+    for (selector, attribute, english) in [
+        ("#ade-preview-resize", "aria-label", "Resize image"),
+        ("#ade-preview-resize", "title", "Drag to resize. Press Enter for image dimensions."),
+        ("[data-edit-generated-contents]", "aria-label", "Table of contents"),
+        ("#content > .document-details", "aria-label", "Document details"),
+    ] {
+        if let Ok(Some(control)) = document.query_selector(selector) {
+            let _ = control.set_attribute(attribute, if swedish { crate::i18n::lookup(english) } else { english });
+        }
+    }
+}
+
 fn bind_listing_reference(reference: &Element, line: &str, target: &str) {
     let _ = reference.set_attribute(EDIT_INCLUDE, line);
     let _ = reference.set_attribute("tabindex", "0");
-    let _ = reference.set_attribute("aria-label", &format!("Included file {target}"));
+    let _ = reference.set_attribute("aria-label", &crate::i18n::action("Included file {}").replace("{}", target));
     let _ = reference.set_attribute("aria-keyshortcuts", "Alt+Enter");
 }
 
@@ -532,8 +569,8 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
     grip.set_id(RESIZE_ID);
     grip.set_text_content(Some("↘"));
     let _ = grip.set_attribute("type", "button");
-    let _ = grip.set_attribute("aria-label", "Resize image");
-    let _ = grip.set_attribute("title", "Drag to resize. Press Enter for image dimensions.");
+    let _ = grip.set_attribute("aria-label", crate::i18n::action("Resize image"));
+    let _ = grip.set_attribute("title", crate::i18n::action("Drag to resize. Press Enter for image dimensions."));
     outline.set_id(RESIZE_OUTLINE_ID);
     let _ = outline.set_attribute("aria-hidden", "true");
     for element in [&grip, &outline] {
@@ -568,15 +605,29 @@ pub fn attach(document: &Document, run: impl Fn(LocalAction) + 'static) {
         mouse_down.forget();
     }
 
-    for event_name in ["mouseover", "focusin"] {
+    // The space between an inline object and its pencil belongs to the
+    // underlying paragraph (or list, table, etc.). Keep the current action
+    // while crossing it, without putting a click target over adjacent text.
+    let crossing = Rc::new(Cell::new(false));
+    for event_name in ["mouseover", "mousemove", "focusin"] {
         let overlay = Rc::clone(&overlay);
+        let crossing = Rc::clone(&crossing);
         wysiwyg::listen(document, event_name, move |event: Event| {
+            // Leaving the gap within the same paragraph won't fire mouseover.
+            // Only track pointer motion during that short transition.
+            let was_crossing = crossing.replace(false);
+            if event_name == "mousemove" && (!was_crossing || overlay.button.hidden()) {
+                return;
+            }
             let Some(target) = event_element(&event) else {
                 return;
             };
             if matches!(target.id().as_str(), OVERLAY_ID | RESIZE_ID)
                 || overlay.drag.borrow().is_some()
             {
+                overlay.cancel_hide();
+            } else if event_name != "focusin" && overlay.in_button_gap(event.unchecked_ref()) {
+                crossing.set(true);
                 overlay.cancel_hide();
             } else if let Some(target) = action_target(&target)
                 && let Some(action) = LocalAction::for_target(&target)
@@ -749,7 +800,7 @@ pub(crate) fn mark_contents(content: &Element, id: &str) {
     let _ = toc.set_attribute("data-edit-generated-contents", "");
     let _ = toc.set_attribute("tabindex", "0");
     let _ = toc.set_attribute("role", "navigation");
-    let _ = toc.set_attribute("aria-label", "Table of contents");
+    let _ = toc.set_attribute("aria-label", crate::i18n::action("Table of contents"));
     let _ = toc.set_attribute("aria-keyshortcuts", "Alt+Shift+Enter");
 }
 
@@ -763,6 +814,33 @@ struct Overlay {
 }
 
 impl Overlay {
+    fn in_button_gap(&self, event: &MouseEvent) -> bool {
+        if self.button.hidden() {
+            return false;
+        }
+        let button = self.button.get_bounding_client_rect();
+        let x = f64::from(event.client_x());
+        let y = f64::from(event.client_y());
+        // Mouse coordinates are integral, but layout edges can be fractional.
+        let gap = BUTTON_GAP + 1.0;
+        if x < button.left() - gap
+            || x > button.right() + gap
+            || y < button.top() - 1.0
+            || y > button.bottom() + 1.0
+        {
+            return false;
+        }
+        let Some(target) = self.current_target() else {
+            return false;
+        };
+        let rect = target.get_bounding_client_rect();
+        if rect.right() <= button.left() {
+            x >= rect.right() - 1.0 && x <= button.left() + 1.0
+        } else {
+            x <= rect.left() + 1.0 && x >= button.right() - 1.0
+        }
+    }
+
     fn current_target(&self) -> Option<Element> {
         self.target
             .borrow()
@@ -1049,7 +1127,7 @@ pub fn mark(content: &Element, entries: &toc::Entries, links: &link_edit::Links)
     if let Ok(Some(details)) = content.query_selector(":scope > .document-details") {
         let _ = details.set_attribute("tabindex", "0");
         let _ = details.set_attribute("role", "group");
-        let _ = details.set_attribute("aria-label", "Document details");
+        let _ = details.set_attribute("aria-label", crate::i18n::action("Document details"));
         let _ = details.set_attribute("aria-keyshortcuts", "Alt+Enter");
     }
 
@@ -1074,16 +1152,31 @@ pub fn mark(content: &Element, entries: &toc::Entries, links: &link_edit::Links)
 
 /// Routes native cross-document references through the project preview while
 /// keeping the converter's authored href available to serialization and export.
-pub(crate) fn mark_project_references(content: &Element, owner: &str, actions: &[Control]) {
-    let Ok(items) = content.query_selector_all(LINK_SELECTOR) else { return };
+pub(crate) fn mark_project_references(
+    resources: &crate::project::Resources,
+    content: &Element,
+    owner: &str,
+    actions: &[Control],
+) {
+    let Ok(items) = content.query_selector_all(LINK_SELECTOR) else {
+        return;
+    };
     for index in 0..items.length() {
-        let Some(node) = items.item(index) else { continue };
+        let Some(node) = items.item(index) else {
+            continue;
+        };
         let anchor: Element = node.unchecked_into();
-        let Some(Control { action: Action::EditInline(edit), .. }) =
-            link_index(&anchor).and_then(|index| actions.get(index))
-        else { continue };
-        if edit.is_cross_reference() && !edit.href().starts_with('#')
-            && let Some(url) = crate::project_link_panel::reference_url(owner, edit.target())
+        let Some(Control {
+            action: Action::EditInline(edit),
+            ..
+        }) = link_index(&anchor).and_then(|index| actions.get(index))
+        else {
+            continue;
+        };
+        if edit.is_cross_reference()
+            && !edit.href().starts_with('#')
+            && let Some(url) =
+                crate::project_link_panel::reference_url(resources, owner, edit.target())
         {
             let _ = anchor.set_attribute(PROJECT_REFERENCE, &url);
         }

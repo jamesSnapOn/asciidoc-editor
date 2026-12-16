@@ -1,5 +1,6 @@
 //! Named styles defined by the active Asciidoctor PDF theme.
 
+use crate::i18n::{tr, ui};
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
@@ -481,13 +482,21 @@ pub(crate) fn NamedStylePanel(
     let chosen = RwSignal::new(first.clone());
     let applied = RwSignal::new(first);
     let error = RwSignal::new(None::<String>);
+    let style_label = |style: &NamedStyle| {
+        let label = style.label();
+        if STANDARD_ROLES.iter().any(|(role, ..)| *role == style.role) {
+            ui(label).into_any()
+        } else {
+            label.into_any()
+        }
+    };
     let attached = initial.into_iter().filter_map(|role| {
-        let label = styles.iter().find(|style| style.role == role)?.label();
+        let label = style_label(styles.iter().find(|style| style.role == role)?);
         let selected = role.clone();
         Some(view! { <option value=role selected=move || applied.with(|old| *old == selected)>{label}</option> })
     }).collect_view();
     let controls = styles.into_iter().filter(|style| style.supports(scope)).map(|style| {
-        let label = style.label();
+        let label = style_label(&style);
         let value = style.role;
         let selected = value.clone();
         view! { <option value=value selected=move || chosen.with(|current| *current == selected)>{label}</option> }
@@ -498,7 +507,7 @@ pub(crate) fn NamedStylePanel(
         "Paragraph style"
     };
     view! {
-        <form class="panel image-panel" aria-label="Named style" node_ref=crate::authoring_panel::focus_panel()
+        <form class="panel image-panel" aria-label=tr("Named style") node_ref=crate::authoring_panel::focus_panel()
             on:submit=move |event| {
                 event.prevent_default();
                 match apply.run((applied.get_untracked(), chosen.get_untracked())) {
@@ -513,26 +522,26 @@ pub(crate) fn NamedStylePanel(
                 }
             }>
             {(!attached.is_empty()).then(|| view! {
-                <label>"Applied style"
-                    <select aria-label="Applied style" on:change=move |event| {
+                <label>{tr("Applied style")}
+                    <select aria-label=tr("Applied style") on:change=move |event| {
                         let role = event_target_value(&event);
                         applied.set(role.clone());
                         chosen.set(role);
                     }>
                         {attached}
-                        <option value="" selected=move || applied.with(String::is_empty)>"Add another style"</option>
+                        <option value="" selected=move || applied.with(String::is_empty)>{tr("Add another style")}</option>
                     </select>
                 </label>
             })}
             <label>{label}
-                <select data-panel-focus="" aria-label=label on:change=move |event| chosen.set(event_target_value(&event))>
-                    <option value="" selected=move || chosen.with(String::is_empty)>"Use template default"</option>
+                <select data-panel-focus="" aria-label=ui(label) on:change=move |event| chosen.set(event_target_value(&event))>
+                    <option value="" selected=move || chosen.with(String::is_empty)>{tr("Use template default")}</option>
                     {controls}
                 </select>
             </label>
-            <button type="submit" class="button">"Apply named style"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            <button type="submit" class="button">{tr("Apply named style")}</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }

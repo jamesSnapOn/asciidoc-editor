@@ -132,9 +132,9 @@ cat > pkg/package.json <<JSON
 }
 JSON
 
-# npm shows the README on the package page, and the licence must travel with
-# the code it covers.
-cp README.md LICENSE pkg/
+# npm readers need the web API guide. The repository README covers the desktop app.
+cp docs/embedding.md pkg/README.md
+cp LICENSE pkg/
 mkdir -p pkg/licenses/asciidoc-parser pkg/licenses/font-awesome \
   pkg/licenses/foundation-icons pkg/licenses/paymentfont
 cp vendor/asciidoc-parser/LICENSE-MIT vendor/asciidoc-parser/LICENSE-APACHE \

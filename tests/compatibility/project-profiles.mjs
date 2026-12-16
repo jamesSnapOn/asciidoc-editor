@@ -7,6 +7,7 @@ import {fileURLToPath} from "node:url";
 
 const projects = {
     "project-content": ["", "font-tasks"],
+    "publication-context": [""],
     "root-project-save": [""],
     "comment-project": [""],
     "include-file-picker": ["", "inspect", "attribute", "attribute inspect", "read-only"],

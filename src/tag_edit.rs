@@ -1,5 +1,6 @@
 //! Source-backed operations on named regions used by include filters.
 
+use crate::i18n::tr;
 use leptos::{html, prelude::*};
 use web_sys::KeyboardEvent;
 
@@ -203,7 +204,7 @@ pub(crate) fn TagPanel(
         Err(message) => error.set(Some(message)),
     };
     view! {
-        <form class="panel image-panel" aria-label=title
+        <form class="panel image-panel" aria-label=tr(title)
             on:submit=move |event| {
                 event.prevent_default();
                 submit(Some(name.get_untracked()));
@@ -215,20 +216,20 @@ pub(crate) fn TagPanel(
                 }
             }>
             <label>
-                "Tag name"
+                {tr("Tag name")}
                 <input node_ref=field prop:value=move || name.get() required
                     on:input=move |event| name.set(event_target_value(&event)) />
             </label>
             <button type="submit" class="button">
-                {if editing { "Apply tag changes" } else { "Add reuse tag" }}
+                {tr(if editing { "Apply tag changes" } else { "Add reuse tag" })}
             </button>
             {editing.then(|| view! {
                 <button type="button" class="button danger" on:click=move |_| submit(None)>
-                    "Remove reuse tag"
+                    {tr("Remove reuse tag")}
                 </button>
             })}
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <span role="alert">{message}</span> })}
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <span role="alert">{crate::i18n::ui(message)}</span> })}
         </form>
     }
 }

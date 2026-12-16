@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {extractPdfText} from "./pdf-text.mjs";
 
@@ -93,7 +94,7 @@ export function hashHeadingWorkflows({open, save, assertSaved, preview, selectTe
         await open(page, "relevel-reordered-hash-heading", reordered, revisedHeading);
         const child = canvas.getByRole("heading", { level: 3, name: "Verify the wiring", exact: true });
         await child.click();
-        await page.getByRole("button", { name: "H1", exact: true }).click();
+        await chooseCommand(page, "style", { title: "Heading (== in AsciiDoc)" });
         const promotedFirst = revisedFirst.replace("### Verify the wiring [[wiring]] ###", "## Verify the wiring [[wiring]] ##");
         const promoted = bytes(revisedHeading, second, promotedFirst);
         assertSaved("the H1 button promotes the hash title, both markers and its anchor", promoted, await save(page));
@@ -105,7 +106,7 @@ export function hashHeadingWorkflows({open, save, assertSaved, preview, selectTe
         await child.waitFor();
 
         await section.click();
-        await page.getByRole("button", { name: "H3", exact: true }).click();
+        await chooseCommand(page, "style", { title: "Heading (==== in AsciiDoc)" });
         await page.getByText("This level would change the heading hierarchy or a link target.", { exact: true }).waitFor();
         assertSaved("refuse a depth that would detach the existing child", reordered, await save(page));
 
@@ -131,7 +132,7 @@ export function hashHeadingWorkflows({open, save, assertSaved, preview, selectTe
         await open(page, "author-deep-section-levels", original, heading);
         const canvas = preview(page);
         await canvas.getByText("Bracket seating", { exact: true }).click();
-        await page.getByRole("button", { name: "H4", exact: true }).click();
+        await chooseCommand(page, "style", { title: "Heading (===== in AsciiDoc)" });
         await canvas.getByRole("heading", { level: 5, name: "Bracket seating", exact: true }).waitFor();
         assertSaved("the H4 control authors a fourth-level section", bytes(fourth), await save(page));
         await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
@@ -140,7 +141,7 @@ export function hashHeadingWorkflows({open, save, assertSaved, preview, selectTe
         assertSaved("redo the fourth-level section", bytes(fourth), await save(page));
 
         await canvas.getByText("Verify the torque", { exact: true }).click();
-        await page.getByRole("button", { name: "H5", exact: true }).click();
+        await chooseCommand(page, "style", { title: "Heading (====== in AsciiDoc)" });
         await canvas.getByRole("heading", { level: 6, name: "Verify the torque", exact: true }).waitFor();
         const saved = await save(page);
         assertSaved("the H5 control authors the deepest legal section", bytes(fifth), saved);

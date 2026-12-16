@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -43,7 +43,7 @@ try {
     await page.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
     const copies = canvas(page).locator(`p[data-included-text=${JSON.stringify(ownerFile)}]`).getByText("Owner paragraph.", {exact: true});
     const visibleExcerpt = canvas(page).locator(`p[data-included-text=${JSON.stringify(excerptFile)}]`).getByText("Visible excerpt paragraph.", {exact: true});
-    const review = () => page.getByRole("button", {name: "Review comments…", exact: true}).click();
+    const review = () => chooseCommand(page, "review", "Review comments…");
     const form = page.getByRole("form", {name: "Review comments", exact: true});
     const text = form.getByLabel("Comment text", {exact: true});
     const choose = name => form.getByRole("button", {name, exact: true}).click();

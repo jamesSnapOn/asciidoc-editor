@@ -153,6 +153,19 @@ pub(crate) enum BlockParseOutcome<'src> {
     NoMatch,
 }
 
+/// Check the first line only. Parsing the value during lookahead could
+/// evaluate a counter twice. Attribute::parse validates the full entry.
+pub(super) fn starts_document_attribute(line: Span<'_>) -> bool {
+    let Some((name, value)) = line
+        .data()
+        .strip_prefix(':')
+        .and_then(|s| s.split_once(':'))
+    else {
+        return false;
+    };
+    !name.is_empty() && (value.is_empty() || value.starts_with([' ', '\t']))
+}
+
 impl<'src> Block<'src> {
     /// Parse a block of any type and return a `Block` that describes it.
     ///
@@ -339,8 +352,7 @@ impl<'src> Block<'src> {
 
         // Look for document attributes first since these don't support block
         // metadata.
-        if first_line.starts_with(':')
-            && (first_line.ends_with(':') || first_line.contains(": "))
+        if starts_document_attribute(first_line)
             && let Some(attr) = Attribute::parse(source, parser)
         {
             let mut warnings: Vec<Warning<'src>> = vec![];

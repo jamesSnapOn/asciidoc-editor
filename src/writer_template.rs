@@ -1,5 +1,6 @@
 //! Create a separate PDF theme from a publisher's catalog. The service
 //! supplies display labels and valid choices, including the inherited base.
+use crate::i18n::{tr, ui};
 use crate::pdf_preview;
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -91,7 +92,7 @@ pub(crate) fn TemplateCopy(
                 error.set(None);
                 editing.set(true);
             }>
-                "Customize template…"
+                {tr("Customize template…")}
             </button>
         </Show>
         <Show when=move || editing.get()>
@@ -103,9 +104,9 @@ pub(crate) fn TemplateCopy(
                         cancel();
                     }
                 }>
-                <legend>"Save a template copy"</legend>
-                <p class="document-panel-note">"Unchanged settings use the original template. The copy stays in your template library even if you cancel this document."</p>
-                <label>"New template name"
+                <legend>{tr("Save a template copy")}</legend>
+                <p class="document-panel-note">{tr("Unchanged settings use the original template. The copy stays in your template library even if you cancel this document.")}</p>
+                <label>{tr("New template name")}
                     <input type="text" prop:value=name
                         on:input=move |event| name.set(event_target_value(&event)) />
                 </label>
@@ -113,9 +114,9 @@ pub(crate) fn TemplateCopy(
                     let page = section[0].section == "Page layout";
                     view! {
                         <details open=page>
-                            <summary>{section[0].section.clone()}</summary>
+                            <summary>{ui(&section[0].section)}</summary>
                             {matches!(section[0].section.as_str(), "Header" | "Footer").then(|| view! {
-                                <p class="document-panel-note">"Choose a height if the original template leaves no space for this area."</p>
+                                <p class="document-panel-note">{tr("Choose a height if the original template leaves no space for this area.")}</p>
                             })}
                             <div class="document-layout-fields">
                                 {section.iter().cloned().map(|field| {
@@ -123,7 +124,7 @@ pub(crate) fn TemplateCopy(
                                     let columns = key.starts_with("page-column");
                                     let selected = values.with_untracked(|all| all.get(&key).cloned().unwrap_or_default());
                                     view! {
-                                        <label>{field.label}
+                                        <label>{ui(field.label)}
                                             <select disabled=move || columns && book.get()
                                                 on:change=move |event| {
                                                     let choice = event_target_value(&event);
@@ -135,9 +136,9 @@ pub(crate) fn TemplateCopy(
                                                         }
                                                     });
                                                 }>
-                                                <option value="" selected=selected.is_empty()>"Use original"</option>
+                                                <option value="" selected=selected.is_empty()>{tr("Use original")}</option>
                                                 {field.choices.into_iter().map(|choice| view! {
-                                                    <option selected=choice.value == selected value=choice.value>{choice.label}</option>
+                                                    <option selected=choice.value == selected value=choice.value>{ui(choice.label)}</option>
                                                 }).collect_view()}
                                             </select>
                                         </label>
@@ -145,16 +146,16 @@ pub(crate) fn TemplateCopy(
                                 }).collect_view()}
                             </div>
                             <Show when=move || page && book.get()>
-                                <span class="document-panel-note">"The PDF publisher uses one column for books."</span>
+                                <span class="document-panel-note">{tr("The PDF publisher uses one column for books.")}</span>
                             </Show>
                         </details>
                     }
                 }).collect_view())}
-                {move || error.get().map(|message| view! {<p class="authoring-error" role="alert">{message}</p>})}
+                {move || error.get().map(|message| view! {<p class="authoring-error" role="alert">{ui(message)}</p>})}
                 <button class="button" type="button" on:click=move |_| save()>
-                    {move || if busy.get() { "Saving…" } else { "Save template copy" }}
+                    {move || crate::i18n::text(if busy.get() { "Saving…" } else { "Save template copy" })}
                 </button>
-                <button class="button" type="button" on:click=move |_| cancel()>"Discard template changes"</button>
+                <button class="button" type="button" on:click=move |_| cancel()>{tr("Discard template changes")}</button>
             </fieldset>
         </Show>
     }

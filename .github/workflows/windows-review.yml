@@ -1,0 +1,152 @@
+name: Windows writer review
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "1"
+      RUST_TEST_THREADS: "1"
+      RAYON_NUM_THREADS: "1"
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install WebAssembly target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Install Trunk 0.21.14
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'trunk.zip'
+          $tools = Join-Path $env:RUNNER_TEMP 'trunk'
+          Invoke-WebRequest -Uri 'https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-pc-windows-msvc.zip' -OutFile $archive
+          $expected = 'cd6ac15b9daff0365e5695036791ef2ce3c63f61c014f5a8c532363266e4569c'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected checksum for the Trunk release.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $tools
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+
+      - name: Test native Windows project files, startup and packaging
+        run: |
+          python -B -m unittest discover -s tests -p 'test_*project.py' -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tests -p test_build_review.py -v
+
+      - name: Build the portable app with a synthetic project
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:RUNNER_TEMP 'Sample project'
+          foreach ($dir in 'Documents', 'topics', '_media', '_themes') {
+            New-Item -ItemType Directory -Path (Join-Path $project $dir) | Out-Null
+          }
+          @'
+          = Field guide
+          :doctype: book
+          :toc:
+          :product: Sample meter
+          :pdf-themesdir: ../_themes
+          :pdf-theme: field-theme.yml
+
+          include::../topics/setup.adoc[]
+          '@ | Set-Content -LiteralPath (Join-Path $project 'Documents/Guide.asc') -Encoding utf8NoBOM
+          @'
+          == Setup
+
+          Inspect the label on the {product}.
+
+          image::../_media/label.svg[Meter label]
+          '@ | Set-Content -LiteralPath (Join-Path $project 'topics/setup.adoc') -Encoding utf8NoBOM
+          @'
+          <svg xmlns="http://www.w3.org/2000/svg" width="72" height="48">
+            <rect width="72" height="48" fill="#08786a"/>
+          </svg>
+          '@ | Set-Content -LiteralPath (Join-Path $project '_media/label.svg') -Encoding utf8NoBOM
+          @'
+          extends: default
+          base:
+            font-size: 11
+          '@ | Set-Content -LiteralPath (Join-Path $project '_themes/field-theme.yml') -Encoding utf8NoBOM
+          python tools/build-review.py --windows --project-root $project --document Documents/Guide.asc --template-directory _themes
+
+      - name: Verify the extracted project, include, image, template and PDF service
+        shell: python {0}
+        timeout-minutes: 3
+        run: |
+          import json, os, subprocess
+          from pathlib import Path
+          from urllib.request import build_opener, HTTPCookieProcessor, Request
+          from zipfile import ZipFile
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          # A reference to the original input folder must fail after relocation.
+          (temp / "Sample project").rename(temp / "Moved input")
+          folder = temp / "Writer review"
+          with ZipFile("target/review/AsciiDoc Editor Windows x64.zip") as archive:
+              archive.extractall(folder)
+          runtime = folder / "runtime"
+          # Use the same startup pipe and private session as the native host.
+          cmd = [runtime / "python/python.exe", "-B", "-X", "utf8", "tools/pdf-preview.py", "--portable"]
+          with subprocess.Popen(cmd, cwd=runtime, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as service:
+              client = build_opener(HTTPCookieProcessor())
+              url = service.stdout.readline().decode().strip()
+              assert url.startswith("http://127.0.0.1:"), "The portable project service failed to start."
+              with client.open(url, timeout=30) as start:
+                  base = start.url
+              with client.open(base + "api/project") as response:
+                  project = json.load(response)
+              assert project["document"] == "Documents/Guide.asc"
+              assert project["projectEditing"] and project["composeOnOpen"] and project["pdfPreview"]
+              theme, = project["templates"]
+              assert theme["theme"] == "field-theme.yml" and not theme.get("diagnostic"), theme
+              with client.open(base + "api/project?from=Documents/Guide.asc&include=../topics/setup.adoc") as response:
+                  assert "image::../_media/label.svg" in json.load(response)["source"]
+              with client.open(base + "_ade-project/_media/label.svg") as response:
+                  assert b"<svg" in response.read()
+              data = json.dumps({"source": project["source"]}).encode()
+              request = Request(base + "api/pdf-preview", data, {"Content-Type": "application/json"})
+              with client.open(request, timeout=60) as response:
+                  assert response.read().startswith(b"%PDF-")
+                  assert not response.headers.get("X-AsciiDoc-Publishing-Diagnostics"), response.headers
+          assert service.returncode == 0
+
+      - name: Launch the extracted Tauri app and wait for the project to open
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'Writer review'
+          $exe = Join-Path $folder 'AsciiDoc Editor.exe'
+          $app = Start-Process -FilePath $exe -WorkingDirectory $folder -PassThru
+          try {
+            # The editor changes the title only after loading the project.
+            $timer = [System.Diagnostics.Stopwatch]::StartNew()
+            do {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw "Editor exited during startup with code $($app.ExitCode)." }
+              if ($timer.Elapsed.TotalSeconds -ge 60) {
+                throw "Editor did not finish loading. Last window title was '$($app.MainWindowTitle)'."
+              }
+            } until ($app.MainWindowTitle.EndsWith(' — AsciiDoc Editor', [StringComparison]::Ordinal))
+          } finally {
+            if (!$app.HasExited) {
+              [void]$app.CloseMainWindow()
+              if (!$app.WaitForExit(5000)) { $app.Kill() }
+            }
+            $app.Dispose()
+          }
+
+      - name: Save the verified portable ZIP with this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          archive: false
+          if-no-files-found: error
+          path: target/review/AsciiDoc Editor Windows x64.zip

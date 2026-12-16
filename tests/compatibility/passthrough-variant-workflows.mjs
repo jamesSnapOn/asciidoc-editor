@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function passthroughVariantWorkflows({open, preview, save, assertSaved, documentBytes, selectText, publishedPages}) {
@@ -77,7 +78,7 @@ export function passthroughVariantWorkflows({open, preview, save, assertSaved, d
             const form = page.getByRole("form", {name: "Insert inline element", exact: true});
             const selectForm = async (paragraph, text, mode) => {
                 assert(await selectText(paragraph, text, true));
-                await page.getByRole("button", {name: "Insert inline element…", exact: true}).click();
+                await chooseCommand(page, "insert", "Insert inline element…");
                 await form.getByLabel("Element type", {exact: true}).selectOption({label: "Literal text"});
                 await handling(form).selectOption(mode);
             };

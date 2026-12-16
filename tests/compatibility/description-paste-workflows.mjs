@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function descriptionPasteWorkflows({open, preview, save, assertSaved, documentBytes, selectText, dispatchPaste, publishedPages}) {
@@ -408,7 +409,7 @@ export function descriptionPasteWorkflows({open, preview, save, assertSaved, doc
             await open(page, "insert-description-term-punctuation", original, title);
             const canvas = preview(page);
             await canvas.getByText(introduction, {exact: true}).click();
-            await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+            await chooseCommand(page, "insert", "Insert block…");
             const insert = page.getByRole("form", {name: "Insert block", exact: true});
             await insert.getByLabel("Block type", {exact: true}).selectOption({label: "Description list"});
             await insert.getByLabel("Term", {exact: true}).fill("Pressure:");

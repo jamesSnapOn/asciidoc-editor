@@ -1,0 +1,18 @@
+[package]
+name = "asciidoc-editor-review"
+version = "0.2.0"
+description = "AsciiDoc Editor - Writer Review"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[profile.release]
+debug = false
+strip = "symbols"

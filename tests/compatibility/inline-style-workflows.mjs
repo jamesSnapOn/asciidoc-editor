@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function inlineStyleWorkflows({open, save, assertSaved, documentBytes, preview, selectText, publishedPages}) {
@@ -62,7 +63,7 @@ export function inlineStyleWorkflows({open, save, assertSaved, documentBytes, pr
             if (test.command.includes("(ctrl+")) {
                 await page.getByTitle(test.command, {exact: true}).click();
             } else {
-                await page.getByText("More text styles", {exact: true}).click();
+                await page.getByTitle("More text styles", {exact: true}).click();
                 await page.getByRole("button", {name: test.command, exact: true}).click();
             }
             const saved = await save(page);
@@ -105,7 +106,7 @@ export function inlineStyleWorkflows({open, save, assertSaved, documentBytes, pr
                     return;
                 }
                 const button = page.getByRole("button", {name: command, exact: true});
-                if (!await button.isVisible()) await page.getByText("More text styles", {exact: true}).click();
+                if (!await button.isVisible()) await page.getByTitle("More text styles", {exact: true}).click();
                 await button.click();
             };
             const canvas = preview(page);
@@ -259,7 +260,7 @@ export function inlineStyleWorkflows({open, save, assertSaved, documentBytes, pr
             assert(await selectText(link, "with", true), "select the literal word between repeated values");
             await page.keyboard.insertText("against");
             assertSaved("preserve the two independent fields", bytes("against"), await save(page));
-            await page.getByRole("button", {name: "Document attributes", exact: true}).click();
+            await chooseCommand(page, "document", "Document attributes");
             const form = page.getByRole("form", {name: "Document attributes", exact: true});
             await form.getByLabel("Name", {exact: true}).fill("alternate");
             await form.getByLabel("Value", {exact: true}).fill("Series 5");

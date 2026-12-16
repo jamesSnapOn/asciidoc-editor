@@ -1,6 +1,7 @@
 //! Source-backed plain-text passthrough blocks. Raw markup keeps the renderer's
 //! ordinary opaque path.
 
+use crate::i18n::{tr, ui};
 use std::ops::Range;
 
 use asciidoc_parser::{
@@ -323,11 +324,11 @@ pub(crate) fn PlainPassthroughPanel(
         }
         Part::Attribute {source, value} => {
             let name = source.trim_matches(['{', '}']).to_owned();
-            view! { <p>"Document field "{name}" shows "{value}</p> }.into_any()
+            view! { <p>{tr("Document field ")}{name}{tr(" shows ")}{value}</p> }.into_any()
         }
     }).collect_view();
     view! {
-        <form class="panel authoring-panel" aria-label="Plain passthrough"
+        <form node_ref=crate::authoring_panel::focus_panel() class="panel authoring-panel" aria-label=tr("Plain passthrough")
             on:submit=move |event| {
                 event.prevent_default();
                 match apply.run(fields.get_untracked()) {
@@ -341,13 +342,13 @@ pub(crate) fn PlainPassthroughPanel(
                     cancel.run(());
                 }
             }>
-            <p>{mode}</p>
+            <p>{ui(mode)}</p>
             {editors}
             <div class="authoring-actions">
-                <button type="submit" class="button">"Apply changes"</button>
-                <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
+                <button type="submit" class="button">{tr("Apply changes")}</button>
+                <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
             </div>
-            {move || error.get().map(|message| view! { <p role="alert" class="authoring-error">{message}</p> })}
+            {move || error.get().map(|message| view! { <p role="alert" class="authoring-error">{ui(message)}</p> })}
         </form>
     }
 }

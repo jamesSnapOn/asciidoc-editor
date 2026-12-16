@@ -7,3 +7,6 @@
 rustc-ice-*.txt
 .direnv/
 __pycache__/
+
+/src-tauri/target/
+/src-tauri/gen/

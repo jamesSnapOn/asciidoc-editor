@@ -27,7 +27,7 @@ Antora resolves includes, cross-references and images using its component, versi
 
 Keep authoring commands and property forms outside the rendered document. With the viewport and styles held fixed, selecting a link or opening its form should leave the positions and dimensions of rendered content unchanged. A section insertion should update the document through ordinary section syntax and let the existing template and TOC settings determine its appearance.
 
-The canvas uses the editor's HTML5 renderer. The optional [local PDF preview](../README.md#previewing-a-publishing-theme-locally) renders the current draft with Asciidoctor PDF using a configured entry and publishing working directory. To verify a publishing profile, use its converter version, theme, fonts, assets, includes and project root. Compare the resulting pages with a direct publishing run for layout, page numbers, running headers and footers, and TOC entries. [Applying an Asciidoctor PDF theme](https://docs.asciidoctor.org/pdf-converter/latest/theme/apply-theme/)
+The canvas uses the editor's HTML5 renderer. The optional [local PDF preview](development.md#previewing-a-publishing-theme-locally) renders the current draft with Asciidoctor PDF using a configured entry and publishing working directory. To verify a publishing profile, use its converter version, theme, fonts, assets, includes and project root. Compare the resulting pages with a direct publishing run for layout, page numbers, running headers and footers, and TOC entries. [Applying an Asciidoctor PDF theme](https://docs.asciidoctor.org/pdf-converter/latest/theme/apply-theme/)
 
 ## What the editor can promise and test
 

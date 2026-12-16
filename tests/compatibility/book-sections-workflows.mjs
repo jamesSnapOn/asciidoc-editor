@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 const bookMatter = ["Acknowledgments", "Dedication", "Colophon"];
@@ -21,7 +22,7 @@ async function applyStyle(form, style) {
 }
 
 async function openAddSection(page) {
-    await page.getByRole("button", { name: "Add section", exact: true }).click();
+    await chooseCommand(page, "insert", "Add section");
     return page.locator("form.link-panel");
 }
 
@@ -104,7 +105,7 @@ export function bookSectionsWorkflows({open, save, assertSaved, documentBytes, p
             }
             assert(await bounded("checking the final selection",
                 end.evaluate(el => el.contains(el.ownerDocument.getSelection().getRangeAt(0).endContainer))));
-            await page.getByRole("button", {name: "Keep selection together in PDF", exact: true}).click();
+            await chooseCommand(page, "document", "Keep selection together in PDF");
             await canvas.locator(".openblock").getByText(last, {exact: true}).waitFor();
             assertSaved("include each selected block across the scroll", bytes("[%unbreakable]\n--\n" + selected + "\n--"), await save(page));
             await page.getByTitle("Undo (ctrl+Z)", {exact: true}).click();
@@ -183,7 +184,7 @@ export function bookSectionsWorkflows({open, save, assertSaved, documentBytes, p
                     await dragBetweenText(page, first, 3, end, 6);
                     assert(await end.evaluate(el => el.contains(el.ownerDocument.getSelection().getRangeAt(0).endContainer)),
                         "the selection extends through the list into the final paragraph");
-                    await page.getByRole("button", {name: "Keep selection together in PDF", exact: true}).click();
+                    await chooseCommand(page, "document", "Keep selection together in PDF");
                 } else {
                     await first.click();
                     await page.getByText("Organize block", {exact: true}).click();

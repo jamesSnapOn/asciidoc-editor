@@ -44,7 +44,10 @@ try {
     const form = page.getByRole("form", {name: "Edit include", exact: true});
     const indentation = form.getByLabel("Content indentation", {exact: true});
     const show = page.getByRole("button", {name: "Show included content", exact: true});
-    const hide = page.getByRole("button", {name: "Show include references", exact: true});
+    const hide = page.getByRole("button", {
+      name: "Show included refernces",
+      exact: true,
+    });
     const hidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const open = async () => {
         await canvas(page).locator("a[data-edit-include]").press("Alt+Enter");

@@ -1,5 +1,6 @@
 //! Source-backed bibliography anchors and same-document citations.
 
+use crate::i18n::{tr, ui};
 use std::{collections::BTreeMap, ops::Range, sync::LazyLock};
 
 use asciidoc_parser::{
@@ -526,7 +527,7 @@ pub(crate) fn BibliographyPanel(
     let label = RwSignal::new(initial.label);
     let error = RwSignal::new(None::<String>);
     view! {
-        <form class="panel image-panel" aria-label="Bibliography entry"
+        <form node_ref=crate::authoring_panel::focus_panel() class="panel image-panel" aria-label=tr("Bibliography entry")
             on:submit=move |event| {
                 event.prevent_default();
                 match apply.run(BibliographyEntry { id: id.get_untracked(), label: label.get_untracked() }) {
@@ -540,19 +541,19 @@ pub(crate) fn BibliographyPanel(
                     cancel.run(());
                 }
             }>
-            <label>"Citation ID"
+            <label>{tr("Citation ID")}
                 <input type="text" autofocus placeholder="service-guide"
                     prop:value=move || id.get()
                     on:input=move |event| id.set(event_target_value(&event)) />
             </label>
-            <label>"Display label"
-                <input type="text" placeholder="Uses the citation ID when blank"
+            <label>{tr("Display label")}
+                <input type="text" placeholder=tr("Uses the citation ID when blank")
                     prop:value=move || label.get()
                     on:input=move |event| label.set(event_target_value(&event)) />
             </label>
-            <button type="submit" class="button">"Apply bibliography entry"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            <button type="submit" class="button">{tr("Apply bibliography entry")}</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }

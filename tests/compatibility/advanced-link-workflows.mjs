@@ -649,7 +649,7 @@ export function advancedLinkWorkflows({open, save, assertSaved, documentBytes, p
         const link = canvas.getByRole("link", { name: "inside deep", exact: true });
         const clear = async () => {
             const command = page.getByRole("button", { name: "Clear formatting", exact: true });
-            if (!(await command.isVisible())) await page.getByText("More text styles", { exact: true }).click();
+            if (!(await command.isVisible())) await page.getByTitle("More text styles", { exact: true }).click();
             await command.click();
         };
 

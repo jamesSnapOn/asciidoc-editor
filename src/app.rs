@@ -1,5 +1,6 @@
-//! Split-pane editor: highlighted source on the left, live preview on the right.
+//! Desktop authoring workspace with optional split source and preview.
 
+use crate::i18n::{tr, ui};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use leptos::{html, prelude::*};
@@ -11,6 +12,7 @@ use web_sys::{
 };
 
 use crate::{
+    command_menu, editor_icon::icon,
     authoring_panel::{
         AttributeAction, BlockPropertiesPanel, CalloutsPanel, CellPropertiesPanel,
         DescriptionLayoutPanel, DescriptionTermPanel, DocumentAttributesPanel,
@@ -38,7 +40,7 @@ use crate::{
     paragraph_style_panel::ParagraphStylePanel,
     pdf_preview,
     preview_variant::{self, PreviewVariantPanel},
-    project_images,
+    project, project_images,
     project_link_panel::ProjectLinkFields,
     publishing_layout::{self, PublishingLayoutPanel},
     render, section_edit, section_styles, source,
@@ -62,14 +64,12 @@ enum Step {
 pub(crate) struct PdfPreview {
     pub endpoint: String,
     pub document: Option<String>,
-    pub initial_anchor: Option<String>,
+    pub local_proofs: bool,
+    pub proof_file: Option<pdf_preview::ProofFile>,
     pub theme: Option<String>,
     pub templates: Vec<pdf_preview::Template>,
     pub fixed_styles: Vec<named_styles::NamedStyle>,
     pub fixed_running_fields: Vec<String>,
-    pub project_editing: bool,
-    pub project_composition: bool,
-    pub project_revision: Option<String>,
     pub diagram_preview: bool,
     pub graphviz_preview: bool,
     pub mathematical_preview: bool,
@@ -266,13 +266,6 @@ const ADMONITION_ICONS: [(&str, &str); 5] = [
     ("CAUTION", "\u{1f525}"),
 ];
 
-fn icon_for(label: &str) -> &'static str {
-    ADMONITION_ICONS
-        .iter()
-        .find(|(name, _)| *name == label)
-        .map_or("\u{2139}\u{fe0f}", |(_, icon)| icon)
-}
-
 /// Re-rendering on every keystroke is wasteful; this is short enough to feel live.
 const RENDER_DEBOUNCE: Duration = Duration::from_millis(150);
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -336,6 +329,7 @@ body{margin:0;padding:1.25rem 1.5rem;min-height:100%;box-sizing:border-box;curso
 ::highlight(asciidoc-code-lines){background-color:color-mix(in srgb,#f3bd20 32%,transparent)}
 #content div[style="page-break-after: always;"]{margin-block:1.2em;border-top:1px dashed var(--ade-preview-border,#bbb);text-align:center}
 #content div[style="page-break-after: always;"]::before{content:"Page break";font:small system-ui;color:var(--ade-preview-muted,#555)}
+:root[data-ade-language="sv"] #content div[style="page-break-after: always;"]::before{content:"Sidbrytning"}
 /*
  * What can be edited, and what is being edited. An image is focusable without
  * being an editing host, so it gets none of the ring a browser draws around
@@ -448,8 +442,10 @@ pub fn App(
     base: Option<String>,
     toolbar: Toolbar,
     pdf_preview: Option<PdfPreview>,
+    project: Option<project::Project>,
 ) -> impl IntoView {
     let line_endings = StoredValue::new_local(line_endings);
+    let desktop = use_context::<crate::preferences::Preferences>().is_some();
     let file_text =
         move |text: String| line_endings.with_value(|layout| layout.borrow().restore(text));
     let mode = RwSignal::new(if rich { Mode::Rich } else { Mode::Source });
@@ -467,12 +463,38 @@ pub fn App(
     let link_actions = RwSignal::new(Vec::<link_controls::Control>::new());
     let preview_source = StoredValue::new(String::new());
     let preview_mode = StoredValue::new(None::<Mode>);
-    let outline = RwSignal::new(Vec::<(usize, usize, String)>::new());
+    let outline = RwSignal::new(Vec::<(u32, usize, String)>::new());
     let templates = StoredValue::new(document_templates(pdf_preview.as_ref()));
     let active_styles = RwSignal::new(Vec::<named_styles::NamedStyle>::new());
-    let bound_document = pdf_preview
+    let bound_document = project
         .as_ref()
-        .and_then(|profile| profile.document.clone());
+        .map(|p| p.document.clone())
+        .or_else(|| pdf_preview.as_ref()?.document.clone());
+    let owner_path = StoredValue::new(project.as_ref().map(|p| p.document.clone()));
+    let resources: crate::include_panel::ProjectContext =
+        StoredValue::new_local(project.as_ref().map(|p| p.resources.clone()));
+    provide_context(resources);
+    let assets_root = StoredValue::new(project.as_ref().and_then(|p| p.assets_root.clone()));
+    let has_catalog = project
+        .as_ref()
+        .is_some_and(|p| p.resources.catalog.is_some());
+    let can_navigate = project
+        .as_ref()
+        .is_some_and(|p| p.resources.navigation.is_some());
+    let browse_includes = has_catalog && project.as_ref().is_some_and(|p| p.browse_includes);
+    let browse_documents = has_catalog
+        && can_navigate
+        && toolbar.shows(Item::Open)
+        && project.as_ref().is_some_and(|p| p.browse_documents);
+    let project_name = StoredValue::new(project.as_ref().map(|p| p.name.clone()));
+    let project_button = NodeRef::<html::Button>::new();
+    let browsing_documents = RwSignal::new(false);
+    let close_browser = move |()| {
+        browsing_documents.set(false);
+        if let Some(button) = project_button.get_untracked() {
+            let _ = button.focus();
+        }
+    };
     let original_filename = StoredValue::new(
         bound_document
             .as_deref()
@@ -480,17 +502,16 @@ pub fn App(
             .unwrap_or("document.adoc")
             .to_string(),
     );
-    let project_editing = pdf_preview
+    let project_editing = project
         .as_ref()
-        .is_some_and(|profile| profile.project_editing);
-    let project_composition = pdf_preview
+        .is_some_and(|p| p.resources.writer.is_some());
+    let project_composition = project.is_some();
+    let project_revision = RwSignal::new(project.as_ref().and_then(|p| p.revision.clone()));
+    let writable_root = project_revision.with_untracked(Option::is_some);
+    let verify_topic = pdf_preview
         .as_ref()
-        .is_some_and(|profile| profile.project_composition || profile.project_editing);
-    let project_revision = RwSignal::new(
-        pdf_preview
-            .as_ref()
-            .and_then(|profile| profile.project_revision.clone()),
-    );
+        .filter(|profile| profile.local_proofs)
+        .map(|_| pdf_preview::check_topic as crate::legacy_title::CheckTopic);
     let diagram_preview = pdf_preview
         .as_ref()
         .is_some_and(|profile| profile.diagram_preview);
@@ -500,9 +521,8 @@ pub fn App(
     let mathematical_preview = pdf_preview
         .as_ref()
         .is_some_and(|profile| profile.mathematical_preview);
-    let initial_project_anchor = StoredValue::new(
-        pdf_preview.as_ref().and_then(|profile| profile.initial_anchor.clone()),
-    );
+    let initial_project_anchor =
+        StoredValue::new(project.as_ref().and_then(|p| p.initial_anchor.clone()));
     let canvas_math = StoredValue::new_local(equation_edit::CanvasMath::default());
     let composition = StoredValue::new(
         bound_document
@@ -510,8 +530,9 @@ pub fn App(
             .filter(|_| project_composition)
             .map(include_edit::compose::Composition::new),
     );
+    let compose_on_open = project.as_ref().is_some_and(|p| p.compose_on_open);
     let composed = RwSignal::new(project_composition
-        && (!project_editing || initial_project_anchor.get_value().is_some()));
+        && (compose_on_open || !writable_root || initial_project_anchor.get_value().is_some()));
     let included_edits = RwSignal::new(false);
     let included_targets = StoredValue::new(Vec::<include_edit::compose::OwnedLine>::new());
     let active_included_item = RwSignal::new(None::<include_edit::compose::OwnedLine>);
@@ -564,11 +585,7 @@ pub fn App(
         };
         let draft = source.get_untracked();
         let filename = local_filename.get_untracked();
-        let file = pdf_profile.with_value(|profile| {
-            let profile = profile.as_ref()?;
-            profile.project_revision.as_ref()?;
-            profile.document.clone()
-        });
+        let file = pdf_profile.with_value(|profile| profile.as_ref()?.proof_file.clone());
         pdf_source.set(Some(draft.clone()));
         let overrides = variant_overrides
             .with_untracked(|overrides| preview_variant::for_document(overrides, &draft));
@@ -579,7 +596,7 @@ pub fn App(
                 &endpoint,
                 &draft,
                 filename.as_deref(),
-                file.as_deref(),
+                file.as_ref(),
                 &overrides,
             )
             .await;
@@ -599,6 +616,18 @@ pub fn App(
     let textarea = NodeRef::<html::Textarea>::new();
     let overlay = NodeRef::<html::Pre>::new();
     let frame = NodeRef::<html::Iframe>::new();
+    if let Some(prefs) = use_context::<crate::preferences::Preferences>() {
+        Effect::new(move |_| {
+            if preview_ready.get() && let Some(document) = preview_document(frame) {
+                link_controls::localize(&document, prefs.swedish.get());
+            }
+        });
+    }
+    let bar = NodeRef::<html::Div>::new();
+    command_menu::attach(bar);
+    let dock_closed = RwSignal::new(!toolbar.shows(Item::Headings));
+    let outline_active = RwSignal::new(toolbar.shows(Item::Headings));
+    let filename = move || local_filename.get().unwrap_or_else(|| original_filename.get_value());
     let link_destination = NodeRef::<html::Input>::new();
     let link_picker = NodeRef::<html::Select>::new();
     let local_link_targets = RwSignal::new(Vec::<crate::reference_targets::Destination>::new());
@@ -609,10 +638,10 @@ pub fn App(
     let initial_generated_link_text = StoredValue::new(false);
     let reference_text_style = RwSignal::new(String::new());
     let project_link_owner = Signal::derive(move || {
-        if !project_editing || local_filename.with(Option::is_some) {
+        if !browse_includes || local_filename.with(Option::is_some) {
             return None;
         }
-        pdf_profile.with_value(|profile| profile.as_ref()?.document.clone())
+        owner_path.get_value()
     });
     let link_behavior = RwSignal::new(link_edit::LinkBehavior::default());
     let document_title = NodeRef::<html::Input>::new();
@@ -620,10 +649,10 @@ pub fn App(
     let choose_image = NodeRef::<html::Button>::new();
     let browse_project_image = NodeRef::<html::Button>::new();
     let project_image_owner = Signal::derive(move || {
-        if !project_composition {
+        if !has_catalog {
             return None;
         }
-        pdf_profile.with_value(|profile| profile.as_ref()?.document.clone())
+        owner_path.get_value()
     });
     follow_color_scheme(frame);
 
@@ -631,6 +660,9 @@ pub fn App(
     let settings_source = StoredValue::new(String::new());
     let settings_legacy = RwSignal::new(crate::legacy_title::Check::Regular);
     let settings_possible_legacy_title = RwSignal::new(false);
+    let can_edit_settings = move || {
+        settings_legacy.with(|check| !check.requires_title_conversion(settings_possible_legacy_title.get()))
+    };
     let settings_check = StoredValue::new(0_u64);
     let settings_title = RwSignal::new(String::new());
     let settings_subtitle = RwSignal::new(String::new());
@@ -758,6 +790,7 @@ pub fn App(
     let diagram_panel = RwSignal::new(None::<(bool, diagram_edit::Diagram)>);
     let diagram_origin = StoredValue::new(None::<(String, Option<usize>, Option<usize>)>);
     let close_block_properties = move || {
+        browsing_documents.set(false);
         block_panel.set(None);
         block_origin.set_value(None);
         delete_retarget.set(None);
@@ -842,15 +875,17 @@ pub fn App(
         let Some(revision) = project_revision.get_untracked() else {
             return;
         };
-        let Some(file) = pdf_profile.with_value(|profile| profile.as_ref()?.document.clone())
-        else {
+        let Some(file) = owner_path.get_value() else {
             return;
         };
         let text = source.get_untracked();
         let published = file_text(text.clone());
+        let Some(writer) = resources.get_value().and_then(|r| r.writer) else {
+            return;
+        };
         project_saving.set(true);
         spawn_local(async move {
-            let result = pdf_preview::save_project_file(&file, &revision, &published).await;
+            let result = writer.save(&file, &revision, &published).await;
             if project_saving
                 .try_update(|saving| *saving = false)
                 .is_some()
@@ -945,6 +980,13 @@ pub fn App(
     let depth = RwSignal::new((0usize, 0usize));
 
     let render_timer = StoredValue::new(None::<TimeoutHandle>);
+    // Removing an embedded editor invalidates its history signals. Cancel
+    // pending UI work but leave the independent draft write intact.
+    on_cleanup(move || {
+        if let Some(handle) = render_timer.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+    });
     let save_timer = StoredValue::new(None::<TimeoutHandle>);
     let draft_revision = StoredValue::new(0_u64);
     let draft_status = RwSignal::new(
@@ -1011,6 +1053,10 @@ pub fn App(
             .ok(),
         );
 
+        if project_composition && local_filename.with_untracked(Option::is_some) {
+            // An imported file must never replace a managed document's autosave.
+            return;
+        }
         if let Some(handle) = save_timer.get_value() {
             handle.clear();
         }
@@ -1055,6 +1101,9 @@ pub fn App(
                 active.unchecked_ref::<HtmlElement>().is_content_editable()
                     || link_controls::has_focus(&active)
                     || active.has_attribute(wysiwyg::TASK_CHECKBOX)
+                    // Included tasks own their undo history and have a distinct
+                    // marker. A delayed heading check must not replace their focus.
+                    || active.has_attribute(include_edit::compose::INCLUDED_TASK)
                     || active.has_attribute(include_edit::compose::INCLUDED_CODE)
             })
         {
@@ -1098,6 +1147,27 @@ pub fn App(
         carry_theme(frame);
 
         if let Some(content) = preview_content(frame) {
+            // Opening an assembled project can take several include passes.
+            // Wait for nested attributes before the browser starts fetching
+            // media or exposes a partially assembled document for editing.
+            if compose_on_open && !content.has_attribute("data-editor-rendered")
+                && let Some(owner) = owner.as_ref()
+                && owner.has_queued_includes()
+                && let Some(ports) = resources.get_value()
+            {
+                content.set_inner_html(r#"<p role="status"></p>"#);
+                if let Some(status) = content.first_element_child() {
+                    status.set_text_content(Some(crate::i18n::action("Loading included content…")));
+                }
+                owner.load(
+                    ports,
+                    None,
+                    move || local_filename.try_with_untracked(Option::is_none) == Some(true),
+                    move || included_changed.update(|value| *value += 1),
+                    || {},
+                );
+                return;
+            }
             if let Some(document) = content.owner_document() {
                 link_controls::hide(&document);
                 let (themed, layout_css) = pdf_profile.with_value(|profile| {
@@ -1127,7 +1197,9 @@ pub fn App(
                 }
                 active_styles.set(styles);
             }
-            media_properties::set_canvas_media(&content, &preview.html, preview.images, preview.playback);
+            media_properties::set_canvas_media(
+                &content, &preview.html, preview.images, preview.playback, assets_root.get_value().as_deref(),
+            );
 
             if rich {
                 wysiwyg::mark_editable(
@@ -1138,13 +1210,17 @@ pub fn App(
                     &preview.lists,
                     &preview.verbatim,
                 );
-                link_controls::mark_include_links(&content);
-                if let Some(owner) = owner.as_ref() {
+                if let Some(owner) = owner.as_ref()
+                    && let Some(ports) = resources.get_value()
+                {
                     heading_refresh_pending.set_value(false);
                     if project_editing {
                         owner.decorate(&content, &preview.owned, included_edits, included_changed);
                     }
                     owner.load(
+                        ports,
+                        verify_topic,
+                        move || local_filename.try_with_untracked(Option::is_none) == Some(true),
                         move || included_changed.update(|value| *value += 1),
                         move || {
                             heading_refresh_pending.set_value(true);
@@ -1152,6 +1228,16 @@ pub fn App(
                         },
                     );
                 }
+            }
+            if !preview.include_targets.is_empty() {
+                let project = local_filename
+                    .with_untracked(Option::is_none)
+                    .then(|| resources.get_value().zip(owner_path.get_value()))
+                    .flatten();
+                link_controls::mark_include_links(&content, rich, |line| {
+                    let (ports, owner) = project.as_ref()?;
+                    ports.url(owner, preview.include_targets.get(&line)?)
+                });
             }
             preview.verbatim.decorate_line_formatting(&content);
             if rich {
@@ -1172,10 +1258,12 @@ pub fn App(
                     }
                 }
                 let actions = link_controls::mark(&content, &preview.toc_entries, &preview.links);
-                if project_composition && local_filename.with_untracked(Option::is_none)
-                    && let Some(owner) = pdf_profile.with_value(|profile| profile.as_ref()?.document.clone())
+                if project_composition
+                    && local_filename.with_untracked(Option::is_none)
+                    && let Some(owner) = owner_path.get_value()
+                    && let Some(ports) = resources.get_value()
                 {
-                    link_controls::mark_project_references(&content, &owner, &actions);
+                    link_controls::mark_project_references(&ports, &content, &owner, &actions);
                 }
                 link_controls::mark_inline_elements(&content);
                 if mathematical_preview {
@@ -1187,12 +1275,20 @@ pub fn App(
             };
             toc_title.set_value(preview.toc_title);
             has_placed_contents.set(preview.has_placed_contents);
+            if rich && outline_active.get_untracked() {
+                outline.set(navigation_headings(&content));
+            }
             link_actions.set(actions);
             rendered_link_targets.set_value(preview.reference_targets);
             preview_source.set_value(src);
             preview_mode.set_value(Some(mode.get_untracked()));
             media_properties::settle_project_icon_files(&content);
             let _ = content.set_attribute("data-editor-rendered", "");
+            // Give each project window its own document name once it has rendered.
+            if project_composition && let Some(document) = window().document() {
+                let name = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
+                document.set_title(&format!("{name} — AsciiDoc Editor"));
+            }
 
             if let Some(line) = focus_line {
                 focus_block(frame, &content, line);
@@ -1496,19 +1592,21 @@ pub fn App(
         if panel == DocumentPanel::Settings
             && (possible_legacy_title || crate::legacy_title::needs_section_check(&current))
         {
-            let profile = pdf_profile.with_value(Clone::clone);
+            let profile = pdf_profile
+                .with_value(Clone::clone)
+                .filter(|p| p.local_proofs);
             match (check, profile) {
                 (Some(check), Some(profile)) => {
                     settings_legacy.set(crate::legacy_title::Check::Pending);
                     let filename = local_filename.get_untracked();
-                    let file = profile.project_revision.and(profile.document);
+                    let file = profile.proof_file;
                     let draft = current.clone();
                     let publishing_text = file_text(draft.clone());
                     spawn_local(async move {
                         let result = pdf_preview::legacy_headings(
                             &publishing_text,
                             filename.as_deref(),
-                            file.as_deref(),
+                            file.as_ref(),
                         )
                         .await;
                         if settings_check.try_get_value() == Some(check)
@@ -1668,6 +1766,21 @@ pub fn App(
         Ok(())
     };
 
+    let can_replace_document = move || {
+        if included_saving.get_untracked() || project_saving.get_untracked() {
+            notice.set(Some(
+                "Wait for the project save to finish before changing documents.".into(),
+            ));
+            return false;
+        }
+        if included_edits.get_untracked() {
+            notice.set(Some(
+                "Save or undo the included edits before changing documents.".into(),
+            ));
+            return false;
+        }
+        true
+    };
     let replace_document = move |text: String, filename: String, is_saved: bool| {
         variant_overrides.set(preview_variant::Overrides::new());
         // History belongs to the current document. An undo in the new draft
@@ -1823,6 +1936,7 @@ pub fn App(
             }
         };
 
+        if panel == DocumentPanel::New && !can_replace_document() { return; }
         close_document_panel();
         match panel {
             DocumentPanel::New => {
@@ -3547,10 +3661,10 @@ pub fn App(
             )
         };
         let lookup_owner = (|| {
-            if !project_editing || local_filename.with_untracked(Option::is_some) {
+            if !(browse_includes || can_navigate) || local_filename.with_untracked(Option::is_some) {
                 return None;
             }
-            pdf_profile.with_value(|profile| profile.as_ref()?.document.clone())
+            owner_path.get_value()
         })();
         let resolved_target = lookup_owner
             .as_ref()
@@ -4669,28 +4783,51 @@ pub fn App(
             return repairs;
         };
         let origin = project_url.origin();
+        let Some(root) = assets_root.get_value() else {
+            return repairs;
+        };
         let figure = "div.imageblock[data-edit-image][data-edit-line]";
         let inline = "[data-edit-inline-macro]";
-        let Ok(images) = document.query_selector_all(&format!("{figure} > .content img, {inline} img")) else {
+        let Ok(images) =
+            document.query_selector_all(&format!("{figure} > .content img, {inline} img"))
+        else {
             return repairs;
         };
         for index in 0..images.length() {
-            let Some(node) = images.item(index) else { continue };
+            let Some(node) = images.item(index) else {
+                continue;
+            };
             let image: Element = node.unchecked_into();
-            let Some(src) = image.get_attribute("src") else { continue };
-            let Some(resolved) = web_sys::Url::new_with_base(&src, &base).ok() else { continue };
+            let Some(src) = image.get_attribute("src") else {
+                continue;
+            };
+            let Some(resolved) = web_sys::Url::new_with_base(&src, &base).ok() else {
+                continue;
+            };
             if resolved.origin() != origin {
                 continue;
             }
-            let Some(path) = js_sys::decode_uri_component(&resolved.pathname()).ok().and_then(|path| path.as_string()) else { continue };
-            let Some(relative) = path.strip_prefix("/_ade-project/") else { continue };
-            if !warnings.iter().any(|path| std::path::Path::new(path).ends_with(relative)) {
+            let path = resolved.pathname();
+            let Some(relative) = path
+                .strip_prefix(&root)
+                .and_then(|path| js_sys::decode_uri_component(path).ok()?.as_string())
+            else {
+                continue;
+            };
+            if !warnings
+                .iter()
+                .any(|path| std::path::Path::new(path).ends_with(&relative))
+            {
                 continue;
             }
             let target = if let Some(block) = image.closest(figure).ok().flatten() {
-                block.get_attribute("data-edit-line")
+                block
+                    .get_attribute("data-edit-line")
                     .and_then(|line| line.parse().ok())
-                    .filter(|&line| source.with_untracked(|current| source::image_layout(current, line).is_some()))
+                    .filter(|&line| {
+                        source
+                            .with_untracked(|current| source::image_layout(current, line).is_some())
+                    })
                     .map(MissingImageTarget::Figure)
             } else {
                 image.closest(inline).ok().flatten().and_then(|token| {
@@ -5086,7 +5223,7 @@ pub fn App(
             );
             return;
         }
-        let prompt = format!("Delete ‘{}’ and all its contents?", deletion.title);
+        let prompt = crate::i18n::action("Delete ‘{}’ and all its contents?").replace("{}", &deletion.title);
         if window().confirm_with_message(&prompt).unwrap_or(false)
             && source.with_untracked(|current| current == &previous)
         {
@@ -5327,7 +5464,7 @@ pub fn App(
                 return;
             }
         };
-        let prompt = format!("Delete ‘{}’ and all its contents?", edit.title);
+        let prompt = crate::i18n::action("Delete ‘{}’ and all its contents?").replace("{}", &edit.title);
         if window().confirm_with_message(&prompt).unwrap_or(false) {
             match workspace.delete_owned_section(edit) {
                 Ok(()) => {
@@ -5656,7 +5793,8 @@ pub fn App(
                 .is_some_and(|element| {
                     // Settling a main-document edit can coincide with focus
                     // moving into a child file. Keep its live caret intact.
-                    (current_mode == Mode::Rich && element.has_attribute("data-included-text"))
+                    (current_mode == Mode::Rich && (element.has_attribute("data-included-text")
+                        || element.has_attribute(include_edit::compose::INCLUDED_TASK)))
                         || element.has_attribute(wysiwyg::TOC_TITLE) || link_controls::has_focus(&element)
                 })
         {
@@ -5706,7 +5844,7 @@ pub fn App(
         if let Some(document) = preview_document(frame)
             && let Some(content) = document.get_element_by_id("content")
         {
-            attach_preview_clicks(&document, textarea, source, mode);
+            attach_preview_clicks(&document, textarea, source, mode, notice);
             let described = document.clone();
             wysiwyg::listen(&document, "focusin", move |_: Event| {
                 active_description_entry.set(described.active_element().as_ref().and_then(
@@ -5770,8 +5908,15 @@ pub fn App(
                 }).into_js_value();
                 let _ = document.add_event_listener_with_callback_and_bool("keydown", keys.unchecked_ref(), true);
             }
+            wysiwyg::listen(&document, "mousedown", move |_: MouseEvent| {
+                command_menu::leave(bar);
+            });
+            wysiwyg::listen(&document, "focusin", move |_: Event| {
+                command_menu::leave(bar);
+                outline_active.set(false);
+            });
             wysiwyg::listen(&document, "keydown", move |event: KeyboardEvent| {
-                if dismiss_image_on_escape(&event) {
+                if command_menu::from_canvas(bar, &event) || dismiss_image_on_escape(&event) {
                     event.stop_immediate_propagation();
                 }
             });
@@ -5897,1382 +6042,1469 @@ pub fn App(
     });
 
     view! {
-        // Every button is one the page may have left out (`toolbar`); the
-        // separators and groups follow what is left.
         <Show when=move || !toolbar.is_empty(is_rich())>
-        <div class="toolbar" class:pdf-hidden=pdf_open role="toolbar" aria-label="Formatting">
-            {toolbar.shows(Item::Brand).then(|| view! { <span class="brand">"AsciiDoc"</span> })}
-
-            {toolbar.shows(Item::Mode).then(|| view! {
-                <div class="modes">
-                    <button
-                        class="button"
-                        class:active=move || mode.get() == Mode::Rich
-                        on:click=move |_| mode.set(Mode::Rich)
-                    >
-                        "Rich text"
-                    </button>
-                    <button
-                        class="button"
-                        class:active=move || mode.get() == Mode::Source
+        <div class="toolbar workspace-bar" class:pdf-hidden=pdf_open role="toolbar" aria-label=tr("Formatting") aria-keyshortcuts="Alt+F10"
+            node_ref=bar on:click=move |event| command_menu::click(bar, event)
+            on:keydown=move |event| command_menu::key(bar, event)
+        >
+            <div class="file-row">
+                {toolbar.shows(Item::Brand).then(|| view! {
+                    {(!browse_documents).then(|| view! {
+                        <span class="brand"><span class="brand-mark">{icon("brand")}</span>"AsciiDoc"</span>
+                    })}
+                })}
+                {browse_documents.then(|| view! {
+                    <button class="button project-browser" type="button" node_ref=project_button
+                        title=tr("Open project document") aria-label=tr("Open project document")
+                        aria-expanded=move || browsing_documents.get().to_string()
                         on:click=move |_| {
-                            if link_panel.get_untracked() {
-                                close_link_panel();
-                            }
-                            close_insert_block();
-                            close_document_panel();
-                            mode.set(Mode::Source);
-                        }
-                    >
-                        "Source"
+                            if browsing_documents.get_untracked() { close_browser(()); }
+                            else { prepare_block_panel(); browsing_documents.set(true); }
+                        }>
+                        {icon("folder")}<span>{project_name.get_value()}</span>{icon("chevron")}
                     </button>
-                </div>
-            })}
-
-            <Show when=move || mode.get() == Mode::Rich>
-                {toolbar.separator_before(Group::Format, true).then(|| view! { <span class="separator"></span> })}
-                {toolbar.shows_group(Group::Format, true).then(|| view! {
-                <div class="tools">
-                    {toolbar.shows(Item::Bold).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Bold (ctrl+B)"
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_format("bold")
-                        >
-                            <b>"B"</b>
-                        </button>
-                    })}
-                    {toolbar.shows(Item::Italic).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Italic (ctrl+I)"
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_format("italic")
-                        >
-                            <i>"I"</i>
-                        </button>
-                    })}
-                    {toolbar.shows(Item::Link).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Insert a link"
-                            disabled=move || {
-                                !editing.get().is_some_and(|block| wysiwyg::takes_links(block.kind))
-                            }
-                            class:active=move || link_panel.get()
-                                && editable_links.with(Vec::is_empty) && link_action.get().is_none()
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| open_link_panel()
-                        >
-                            "🔗"
-                        </button>
-                        <button
-                            class="button"
-                            disabled=move || link_actions.with(Vec::is_empty)
-                            class:active=move || link_panel.get() && !editable_links.with(Vec::is_empty)
-                            on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| open_existing_links(None)
-                        >
-                            "Edit link"
-                        </button>
-                    })}
-                    {toolbar.shows(Item::Code).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Monospace (ctrl+E)"
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_format("code")
-                        >
-                            <code>"<>"</code>
-                        </button>
-                    })}
-                    {toolbar.shows(Item::TextStyles).then(|| view! {
-                        <details class="text-style-menu">
-                            <summary class="button" on:mousedown=|event| event.prevent_default()>"More text styles"</summary>
-                            <div class="text-style-actions">
-                                {[
-                                    ("Superscript", "superscript"),
-                                    ("Subscript", "subscript"),
-                                    ("Highlight", "highlight"),
-                                    ("Underline", "underline"),
-                                    ("Strikethrough", "strikeThrough"),
-                                    ("Clear formatting", "removeFormat"),
-                                ].into_iter().map(|(label, command)| view! {
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |event: MouseEvent| {
-                                            if let Some(menu) = event.current_target()
-                                                .and_then(|target| target.dyn_into::<Element>().ok())
-                                                .and_then(|button| button.closest(".text-style-menu").ok().flatten())
-                                            {
-                                                let _ = menu.remove_attribute("open");
-                                            }
-                                            apply_format(command);
-                                        }
-                                    >{label}</button>
-                                }).collect_view()}
-                            </div>
-                        </details>
-                    })}
-                </div>
                 })}
-
-                {toolbar.separator_before(Group::Lists, true).then(|| view! { <span class="separator"></span> })}
-                {toolbar.shows_group(Group::Lists, true).then(|| view! {
-                <div class="tools">
-                    {toolbar.shows(Item::BulletList).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Bulleted list"
-                            disabled=move || {
-                                editing
-                                    .get()
-                                    .is_some_and(|block| {
-                                        matches!(
-                                            block.kind,
-                                            wysiwyg::Kind::Title
-                                                | wysiwyg::Kind::Admonition(_)
-                                                | wysiwyg::Kind::Table { .. }
-                                                | wysiwyg::Kind::Image
-                                                | wysiwyg::Kind::Attribution(_)
-                                                | wysiwyg::Kind::Verbatim
-                                        )
-                                    })
-                            }
-                            class:active=move || {
-                                editing.get().map(|block| block.kind)
-                                    == Some(wysiwyg::Kind::List { ordered: false })
-                            }
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_list(false)
-                        >
-                            "•"
-                        </button>
-                    })}
-                    {toolbar.shows(Item::Admonition).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Admonition"
-                            disabled=move || {
-                                !matches!(
-                                    editing.get().map(|block| block.kind),
-                                    Some(wysiwyg::Kind::Body) | Some(wysiwyg::Kind::Admonition(_))
-                                )
-                            }
-                            class:active=move || {
-                                matches!(
-                                    editing.get().map(|block| block.kind),
-                                    Some(wysiwyg::Kind::Admonition(_))
-                                )
-                            }
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_admonition(Some("NOTE"))
-                        >
-                            {icon_for("NOTE")}
-                        </button>
-                    })}
-                    {toolbar.shows(Item::NumberedList).then(|| view! {
-                        <button
-                            class="button icon"
-                            title="Numbered list"
-                            disabled=move || {
-                                editing
-                                    .get()
-                                    .is_some_and(|block| {
-                                        matches!(
-                                            block.kind,
-                                            wysiwyg::Kind::Title
-                                                | wysiwyg::Kind::Admonition(_)
-                                                | wysiwyg::Kind::Table { .. }
-                                                | wysiwyg::Kind::Image
-                                                | wysiwyg::Kind::Attribution(_)
-                                                | wysiwyg::Kind::Verbatim
-                                        )
-                                    })
-                            }
-                            class:active=move || {
-                                editing.get().map(|block| block.kind)
-                                    == Some(wysiwyg::Kind::List { ordered: true })
-                            }
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_list(true)
-                        >
-                            "1."
-                        </button>
-                    })}
-                </div>
+                {toolbar.shows(Item::Brand).then(|| view! {
+                    <span class="file-name" title=filename>{filename}</span>
                 })}
-
-                {toolbar.separator_before(Group::Blocks, true).then(|| view! { <span class="separator"></span> })}
-                {toolbar.shows_group(Group::Blocks, true).then(|| view! {
-                <div class="tools">
-                    {toolbar.shows(Item::Body).then(|| view! {
+                <div class="spacer"></div>
+                {toolbar.shows(Item::Mode).then(|| view! {
+                    <div class="modes" role="group" aria-label=tr("Editing mode")>
                         <button
                             class="button"
-                            title="Body text"
-                            disabled=move || {
-                                editing.get().is_some_and(|block| {
-                                    matches!(
-                                        block.kind,
-                                        wysiwyg::Kind::List { .. }
-                                            | wysiwyg::Kind::Title
-                                            | wysiwyg::Kind::Admonition(_)
-                                            | wysiwyg::Kind::Table { .. }
-                                            | wysiwyg::Kind::Image
-                                                | wysiwyg::Kind::Attribution(_)
-                                                | wysiwyg::Kind::Verbatim
-                                    )
-                                })
-                            }
-                            class:active=move || {
-                                editing.get().map(|block| block.kind) == Some(wysiwyg::Kind::Body)
-                            }
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_level(None)
+                            aria-pressed=move || is_rich().to_string()
+                            class:active=is_rich
+                            on:click=move |_| mode.set(Mode::Rich)
                         >
-                            "Body"
+                            {tr("Rich text")}
                         </button>
-                    })}
-                    {toolbar.shows(Item::Quote).then(|| view! {
                         <button
                             class="button"
-                            title="Quote block"
-                            disabled=move || editing.get().is_none()
-                            class:active=move || {
-                                editing.get().and_then(|block| block.inside) == Some("quote")
-                            }
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_wrapper("quote")
-                        >
-                            "Quote"
-                        </button>
-                    })}
-                    {toolbar.shows(Item::CodeBlock).then(|| view! {
-                        <button
-                            class="button"
-                            title="Code block"
-                            disabled=move || editing.get().is_none()
-                            class:active=move || {
-                                editing.get().and_then(|block| block.inside) == Some("source")
-                            }
-                            on:mousedown=|ev| ev.prevent_default()
-                            on:click=move |_| apply_wrapper("source")
-                        >
-                            "Code"
-                        </button>
-                    })}
-                    {toolbar.shows(Item::Headings).then(|| HEADINGS
-                        .iter()
-                        .map(|(label, level)| {
-                            view! {
-                                <button
-                                    class="button"
-                                    title=format!("Heading ({} in AsciiDoc)", "=".repeat(*level))
-                                    disabled=move || {
-                                        editing.get().is_some_and(|block| {
-                                            matches!(
-                                                block.kind,
-                                                wysiwyg::Kind::List { .. }
-                                                    | wysiwyg::Kind::Title
-                                                    | wysiwyg::Kind::Admonition(_)
-                                                    | wysiwyg::Kind::Table { .. }
-                                                    | wysiwyg::Kind::Image
-                                            | wysiwyg::Kind::Attribution(_)
-                                            | wysiwyg::Kind::Verbatim
-                                            )
-                                        })
-                                    }
-                                    class:active=move || {
-                                        editing.get().map(|block| block.kind)
-                                            == Some(wysiwyg::Kind::Heading(*level))
-                                    }
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_level(Some(*level))
-                                >
-                                    {*label}
-                                </button>
-                            }
-                        })
-                        .collect_view())}
-                    {toolbar.shows(Item::Headings).then(|| view! {
-                        <button
-                            class="button"
-                            class:active=move || link_panel.get()
-                                && matches!(link_action.get(), Some(link_controls::Action::AddSection))
-                            on:click=move |_| open_section_panel()
-                        >
-                            "Add section"
-                        </button>
-                        <details class="text-style-menu">
-                            <summary class="button" on:click=move |_| {
-                                outline.set(preview_content(frame).map(|content| document_outline(&content)).unwrap_or_default());
-                            }>"Outline"</summary>
-                            <nav class="text-style-actions outline-actions" aria-label="Document outline">
-                                <Show when=move || has_placed_contents.get()>
-                                    <button type="button" class="button"
-                                        on:click=move |event| {
-                                            let button: HtmlElement = event_target(&event);
-                                            if let Ok(Some(outline)) = button.closest("details") {
-                                                let _ = outline.remove_attribute("open");
-                                            }
-                                            open_placed_contents();
-                                        }>"Placed contents properties…"</button>
-                                </Show>
-                                {move || outline.with(|headings| if headings.is_empty() {
-                                    view! { <span>"No headings yet."</span> }.into_any()
-                                } else {
-                                    headings.iter().map(|(line, depth, label)| {
-                                        let (line, depth, label) = (*line, *depth, label.clone());
-                                        view! {
-                                            <button type="button" class="button" style:margin-inline-start=format!("{}rem", depth.saturating_sub(2) as f64 * 0.7)
-                                                on:click=move |event| {
-                                                    let button: HtmlElement = event_target(&event);
-                                                    if let Ok(Some(outline)) = button.closest("details") {
-                                                        let _ = outline.remove_attribute("open");
-                                                    }
-                                                    if let Some(content) = preview_content(frame) {
-                                                        focus_block(frame, &content, line);
-                                                    }
-                                                }
-                                            >{label}</button>
-                                        }
-                                    }).collect_view().into_any()
-                                })}
-                            </nav>
-                        </details>
-                    })}
-                </div>
-                })}
-            </Show>
-
-            <Show when=move || toolbar.separator_before(Group::History, is_rich())>
-                <span class="separator"></span>
-            </Show>
-            {toolbar.shows(Item::Undo).then(|| view! {
-                <button
-                    class="button icon"
-                    title="Undo (ctrl+Z)"
-                    disabled=move || depth.get().0 == 0 && !typing_pending()
-                    on:mousedown=|ev| ev.prevent_default()
-                    on:click=move |_| travel(true)
-                >
-                    "↶"
-                </button>
-            })}
-            {toolbar.shows(Item::Redo).then(|| view! {
-                <button
-                    class="button icon"
-                    title="Redo (ctrl+shift+Z)"
-                    disabled=move || depth.get().1 == 0 || typing_pending()
-                    on:mousedown=|ev| ev.prevent_default()
-                    on:click=move |_| travel(false)
-                >
-                    "↷"
-                </button>
-            })}
-
-            <Show when=move || toolbar.separator_before(Group::Insert, is_rich())>
-                <span class="separator"></span>
-            </Show>
-            {toolbar.shows(Item::Table).then(|| view! {
-                <button
-                    class="button icon"
-                    title="Insert a table"
-                    on:mousedown=|ev| ev.prevent_default()
-                    on:click=move |_| insert_below(source::NEW_TABLE)
-                >
-                    "▦"
-                </button>
-            })}
-            {toolbar.shows(Item::Rule).then(|| view! {
-                <button
-                    class="button icon"
-                    title="Insert a thematic break"
-                    on:mousedown=|ev| ev.prevent_default()
-                    on:click=move |_| insert_below(source::RULE)
-                >
-                    "—"
-                </button>
-            })}
-            {toolbar.shows(Item::PageBreak).then(|| view! {
-                <button class="button" title="Insert a page break after the current block"
-                    on:mousedown=|event| event.prevent_default()
-                    on:click=move |_| insert_page_break()
-                >"Page break"</button>
-                <Show when=is_rich>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        title="Keep the selected blocks on the same page when they fit"
-                        on:click=move |_| keep_blocks_together(None)
-                    >"Keep selection together in PDF"</button>
-                </Show>
-            })}
-            {toolbar.shows(Item::Image).then(|| view! {
-                <button
-                    class="button icon"
-                    title="Insert an image"
-                    on:mousedown=|ev| ev.prevent_default()
-                    class:active=move || image_panel.get()
-                    on:click=move |_| {
-                        if image_panel.get_untracked() {
-                            close_image_panel();
-                        } else {
-                            open_image_panel(false);
-                        }
-                    }
-                >
-                    "🖼"
-                </button>
-                <Show when=is_rich>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| group_selected_floats()
-                    >"Group selected floats"</button>
-                </Show>
-            })}
-            {toolbar.shows(Item::InsertBlock).then(|| view! {
-                <Show when=is_rich>
-                    <button class="button" class:active=move || insert_block_panel.get()
-                        on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| {
-                            if insert_block_panel.get_untracked() { close_insert_block(); } else { open_insert_block(InsertBlockTarget::Document); }
-                        }
-                    >"Insert block…"</button>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_include(None)
-                    >"Include file…"</button>
-                </Show>
-            })}
-            {toolbar.shows(Item::InlineElement).then(|| view! {
-                <Show when=is_rich>
-                    <Show when=move || active_styles.with(|styles| styles.iter().any(|style| style.supports(named_styles::Scope::Phrase)))>
-                        <button class="button"
-                            disabled=move || !editing.get().is_some_and(|block| wysiwyg::takes_inline_markup(block.kind))
-                            on:mousedown=|event| event.prevent_default()
+                            aria-pressed=move || (!is_rich()).to_string()
+                            class:active=move || mode.get() == Mode::Source
                             on:click=move |_| {
-                                if let Some(target) = preview_document(frame).and_then(|document| named_styles::capture_inline(&document)) {
-                                    open_named_style(NamedStyleTarget::Phrase(target));
-                                } else {
-                                    notice.set(Some("Select text or place the caret in a styled phrase.".into()));
-                                }
-                            }
-                        >"Phrase style…"</button>
-                    </Show>
-                    <button class="button" class:active=move || inline_panel.with(Option::is_some)
-                        disabled=move || !editing.get().is_some_and(|block| wysiwyg::takes_inline_markup(block.kind))
-                        on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_inline()
-                    >"Insert inline element…"</button>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_equation(None)
-                    >"Insert equation…"</button>
-                    {diagram_preview.then(|| view! {
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| open_diagram(None, diagram_edit::Kind::PlantUml)
-                        >"Insert sequence diagram…"</button>
-                    })}
-                    {graphviz_preview.then(|| view! {
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| open_diagram(None, diagram_edit::Kind::Graphviz)
-                        >"Insert directed diagram…"</button>
-                    })}
-                </Show>
-            })}
-
-            <div class="spacer"></div>
-            {toolbar.shows(Item::NewDocument).then(|| view! {
-                <button class="button" on:click=move |_| open_document_panel(DocumentPanel::New)>
-                    "New document"
-                </button>
-            })}
-            {toolbar.shows(Item::DocumentSettings).then(|| view! {
-                <button class="button" on:click=move |_| open_document_panel(DocumentPanel::Settings)>
-                    "Document settings"
-                </button>
-                <Show when=is_rich>
-                    <button class="button" class:active=move || publishing_panel.with(Option::is_some)
-                        on:click=move |_| {
-                            if publishing_panel.with_untracked(Option::is_some) {
-                                close_publishing();
-                            } else {
-                                open_publishing(None);
-                            }
-                        }
-                    >"PDF publishing layout…"</button>
-                </Show>
-            })}
-            {toolbar.shows(Item::DocumentAttributes).then(|| view! {
-                <button class="button" class:active=move || attributes_open.get()
-                    on:click=move |_| if attributes_open.get_untracked() && attributes_line.get_untracked().is_none() {
-                        close_attributes();
-                    } else { open_attributes(None); }
-                >"Document attributes"</button>
-                <Show when=is_rich>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_group_condition()>"Condition on selected blocks…"</button>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| {
-                            if let Some((first, last)) = preview_document(frame)
-                                .and_then(|document| wysiwyg::selected_block_lines(&document))
-                            {
-                                open_tag(first, Some(last), false);
-                            } else {
-                                notice.set(Some("Select text across neighboring blocks first.".into()));
-                            }
-                        }>"Tag selected blocks…"</button>
-                    <button class="button" class:active=move || comment_panel.with(Option::is_some)
-                        on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_review_comments()>"Review comments…"</button>
-                </Show>
-                <Show when=move || is_rich() && source.with(|text| ["ifdef::", "ifndef::", "ifeval::"].into_iter().any(|directive| text.contains(directive)))>
-                    <button class="button" on:click=move |_| open_inactive_conditions()>"Content conditions…"</button>
-                    <button class="button" class:active=move || variant_overrides.with(|overrides| !overrides.is_empty())
-                        on:click=move |_| open_preview_variant()>"Preview variant…"</button>
-                </Show>
-            })}
-            {toolbar.shows(Item::FindReplace).then(|| view! {
-                <Show when=is_rich>
-                    <button class="button" class:active=move || find_open.get()
-                        on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| if find_open.get_untracked() { close_find(); } else { open_find(); }
-                    >"Find and replace…"</button>
-                </Show>
-            })}
-            <Show when=move || toolbar.shows(Item::Open)>
-                <label class="button">
-                    "Open"
-                    <input
-                        type="file"
-                        accept=".adoc,.asciidoc,.asc,.txt"
-                        on:change=move |ev| {
-                            let input: HtmlInputElement = event_target(&ev);
-                            if let Some(file) = input.files().and_then(|f| f.get(0)) {
                                 if link_panel.get_untracked() {
                                     close_link_panel();
                                 }
+                                close_insert_block();
                                 close_document_panel();
-                                let name = file.name();
-                                storage::read_file(&file, move |text| {
-                                    let blank = text.trim().is_empty();
-                                    replace_document(text, name.clone(), true);
-                                    if blank && mode.get_untracked() == Mode::Rich
-                                        && let Some(document) = preview_document(frame)
-                                    {
-                                        source.with_untracked(|src| wysiwyg::focus_document_body(&document, src));
-                                    }
-                                });
+                                mode.set(Mode::Source);
                             }
-                        }
-                    />
-                </label>
-            </Show>
-            {toolbar.shows(Item::SaveAdoc).then(|| view! {
-                <button
-                    class="button"
-                    on:mousedown=|event: MouseEvent| {
-                        if event.button() == 0 {
-                            event.prevent_default();
-                        }
-                    }
-                    on:click=move |_| {
-                        let filename = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
-                        let text = source.get_untracked();
-                        if storage::download(&filename, "text/plain;charset=utf-8", &file_text(text.clone())).is_some() {
-                            if !project_file_open() {
-                                saved_source.set(Some(text));
-                            }
-                            notice.set(None);
-                        } else {
-                            notice.set(Some("Could not start the download. Try Save .adoc again.".into()));
-                        }
-                    }
-                >
-                    "Save .adoc"
-                </button>
-            })}
-            <Show when=move || project_composition && is_rich() && local_filename.with(Option::is_none)
-                && source.with(|text| text.contains("include::"))>
-                <button class="button" class:active=move || composed.get()
-                    on:click=move |_| {
-                        composed.update(|enabled| *enabled = !*enabled);
-                        rerender(None);
-                    }>
-                    {move || if composed.get() { "Show include references" } else { "Show included content" }}
-                </button>
-            </Show>
-            <Show when=move || included_edits.get() || included_saving.get()>
-                <button class="button" disabled=move || included_saving.get() on:click=move |_| {
-                    let Some(workspace) = composition.get_value() else { return };
-                    if included_saving.get_untracked() { return }
-                    included_saving.set(true);
-                    spawn_local(async move {
-                        for (path, revision, text) in workspace.pending_saves() {
-                            match pdf_preview::save_project_file(&path, &revision, &text).await {
-                                Ok(revision) => workspace.saved(&path, revision, text),
-                                Err(error) => {
-                                    notice.set(Some(format!("{path}. {error}")));
-                                    included_saving.set(false);
-                                    return;
+                        >
+                            {tr("Source")}
+                        </button>
+                    </div>
+                })}
+                <div class="file-actions tools">
+                    {toolbar.shows(Item::NewDocument).then(|| view! {
+                        <button class="button" title=tr("New document") aria-label=tr("New document") on:click=move |_| open_document_panel(DocumentPanel::New)>
+                            {icon("file-plus")}<span>{tr("New document")}</span>
+                        </button>
+                    })}
+                    <Show when=move || toolbar.shows(Item::Open)>
+                        <label class="button" title=tr("Open a document") tabindex="0" role="button" aria-label=tr("Open")
+                            on:keydown=move |event: KeyboardEvent| {
+                                if matches!(event.key().as_str(), "Enter" | " ") {
+                                    event.prevent_default();
+                                    let label: HtmlElement = event_target(&event);
+                                    label.click();
                                 }
-                            }
-                        }
-                        included_edits.set(!workspace.pending_saves().is_empty());
-                        included_saving.set(false);
-                        notice.set(Some("Included edits saved.".into()));
-                    });
-                }>{move || if included_saving.get() { "Saving included edits…" } else { "Save included edits" }}</button>
-            </Show>
-            <Show when=project_file_open>
-                <button class="button" disabled=move || project_saving.get() || !modified()
-                    on:click=move |_| save_project()>
-                    {move || if project_saving.get() { "Saving to project…" } else { "Save to project" }}
-                </button>
-            </Show>
-            {toolbar.shows(Item::ExportHtml).then(|| view! {
-                <button
-                    class="button"
-                    on:click=move |_| {
-                        let html = render::render_standalone(&source.get_untracked());
-                        storage::download("document.html", "text/html", &html);
-                    }
-                >
-                    "Export .html"
-                </button>
-            })}
-            {toolbar.shows(Item::PdfPreview).then(|| view! {
-                <button class="button" on:click=move |_| {
-                    close_link_panel();
-                    close_document_panel();
-                    image_panel.set(false);
-                    render_pdf();
-                }>
-                    "PDF preview"
-                </button>
-            })}
-        </div>
-        </Show>
-
-        <Show when=move || mode.get() == Mode::Rich>
-            <div class="toolbar context" class:pdf-hidden=pdf_open role="toolbar" aria-label="This block">
-                <Show when=move || active_included_code.get()>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_callouts()
-                    >"Callouts"</button>
-                </Show>
-                <Show when=move || active_included_paragraph.get()>
-                    <details class="block-actions">
-                        <summary on:mousedown=|event| event.prevent_default()>"Organize block"</summary>
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| move_included_paragraph(block_edit::BlockDirection::Up)
-                        >"Move block up"</button>
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| move_included_paragraph(block_edit::BlockDirection::Down)
-                        >"Move block down"</button>
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| duplicate_included_paragraph()
-                        >"Duplicate paragraph"</button>
-                    </details>
-                </Show>
-                <Show when=move || active_included_section.get()>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| move_included_section(section_edit::SectionDirection::Up)
-                    >"Move section up"</button>
-                    <button class="button" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| move_included_section(section_edit::SectionDirection::Down)
-                    >"Move section down"</button>
-                    <button class="button danger" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| {
-                            if let Some(active) = preview_document(frame).and_then(|document| document.active_element()) {
-                                delete_included_section(active);
-                            }
-                        }
-                    >"Delete section"</button>
-                </Show>
-                <Show when=move || !active_included_code.get() && !active_included_paragraph.get() && !active_included_section.get()>
-                {move || match (active_description_entry.get(), active_included_item.get(), editing.get()) {
-                    (Some((selection, alternate)), _, _) => view! {
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| open_insert_block(InsertBlockTarget::ListItem)
-                        >"Insert in definition…"</button>
-                        <button class="button" on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| open_image_panel(true)
-                        >"Insert image in definition…"</button>
-                        {[
-                            ("Insert entry before", list_edit::DescriptionInsertion::Before),
-                            ("Insert entry after", list_edit::DescriptionInsertion::After),
-                            ("Add alternate term", list_edit::DescriptionInsertion::AlternateTerm),
-                        ].into_iter().map(|(label, placement)| view! {
-                            <button class="button" on:mousedown=|event| event.prevent_default()
-                                on:click=move |_| open_description_entry(selection, placement)
-                            >{label}</button>
-                        }).collect_view()}
-                        {[
-                            ("Move entry up", false),
-                            ("Move entry down", true),
-                        ].into_iter().map(|(label, down)| view! {
-                            <button class="button" on:mousedown=|event| event.prevent_default()
-                                on:click=move |_| {
-                                    if let Err(message) = edit_description_entry(selection, list_edit::DescriptionAction::Move { down }) {
-                                        notice.set(Some(message));
+                            }>
+                            {icon("folder")}<span>{tr("Open")}</span>
+                            <input
+                                type="file"
+                                accept=".adoc,.asciidoc,.asc,.txt"
+                                on:change=move |ev| {
+                                    let input: HtmlInputElement = event_target(&ev);
+                                    if let Some(file) = input.files().and_then(|f| f.get(0)) {
+                                        if link_panel.get_untracked() {
+                                            close_link_panel();
+                                        }
+                                        close_document_panel();
+                                        let name = file.name();
+                                        storage::read_file(&file, move |text| {
+                                            if !can_replace_document() { return; }
+                                            let blank = text.trim().is_empty();
+                                            replace_document(text, name.clone(), true);
+                                            if blank && mode.get_untracked() == Mode::Rich
+                                                && let Some(document) = preview_document(frame)
+                                            {
+                                                source.with_untracked(|src| wysiwyg::focus_document_body(&document, src));
+                                            }
+                                        });
                                     }
                                 }
-                            >{label}</button>
-                        }).collect_view()}
-                        <button class="button" on:mousedown=|event| event.prevent_default()
+                            />
+                        </label>
+                    </Show>
+                    {toolbar.shows(Item::ExportHtml).then(|| view! {
+                        <button
+                            class="button icon" aria-label=tr("Export .html") title=tr("Export .html")
                             on:click=move |_| {
-                                if let Err(message) = edit_description_entry(selection, list_edit::DescriptionAction::Delete) {
-                                    notice.set(Some(message));
-                                }
+                                let html = render::render_standalone(&source.get_untracked());
+                                storage::download("document.html", "text/html", &html);
                             }
-                        >"Delete entry"</button>
-                        {alternate.then(|| view! {
-                            <button class="button" on:mousedown=|event| event.prevent_default()
-                                on:click=move |_| {
-                                    if let Err(message) = edit_description_entry(selection, list_edit::DescriptionAction::DeleteAlternateTerm) {
-                                        notice.set(Some(message));
+                        >
+                            {icon("export")}
+                        </button>
+                    })}
+                    <Show when=move || project_composition && is_rich() && local_filename.with(Option::is_none)
+                        && source.with(|text| text.contains("include::"))>
+                        <button class="button" class:active=move || composed.get()
+                            on:click=move |_| {
+                                if !composed.get_untracked() && let Some(workspace) = composition.get_value() {
+                                    workspace.retry_missing();
+                                }
+                                composed.update(|enabled| *enabled = !*enabled);
+                                rerender(None);
+                            }>
+                            {move || crate::i18n::text(if composed.get() { "Show included refernces" } else { "Show included content" })}
+                        </button>
+                    </Show>
+                    <Show when=move || included_edits.get() || included_saving.get()>
+                        <button class="button" disabled=move || included_saving.get() on:click=move |_| {
+                            let Some(workspace) = composition.get_value() else { return };
+                            if included_saving.get_untracked() { return }
+                            let Some(writer) = resources.get_value().and_then(|r| r.writer) else { return };
+                            included_saving.set(true);
+                            spawn_local(async move {
+                                for (path, revision, text) in workspace.pending_saves() {
+                                    if included_saving.try_get_untracked() != Some(true) { return }
+                                    let result = writer.save(&path, &revision, &text).await;
+                                    if included_saving.try_get_untracked() != Some(true) { return }
+                                    match result {
+                                        Ok(revision) => workspace.saved(&path, revision, text),
+                                        Err(error) => {
+                                            notice.set(Some(format!("{path}. {error}")));
+                                            included_saving.set(false);
+                                            return;
+                                        }
                                     }
                                 }
-                            >"Delete alternate term"</button>
-                        })}
-                    }.into_any(),
-                    (None, Some(location), _) => view! {
-                        {[
-                            ("Insert item before", list_edit::ListAction::InsertBefore),
-                            ("Insert item after", list_edit::ListAction::InsertAfter),
-                            ("Move item up", list_edit::ListAction::Up),
-                            ("Move item down", list_edit::ListAction::Down),
-                        ].into_iter().map(|(label, action)| {
-                            let location = location.clone();
-                            view! {
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| edit_included_list_item(location.clone(), action)
-                                >{label}</button>
+                                included_edits.set(!workspace.pending_saves().is_empty());
+                                included_saving.set(false);
+                                notice.set(Some(if included_edits.get_untracked() {
+                                    "Saved the submitted edits. Newer included edits are still pending."
+                                } else { "Included edits saved." }.into()));
+                            });
+                        }>{move || crate::i18n::text(if included_saving.get() { "Saving included edits…" } else { "Save included edits" })}</button>
+                    </Show>
+                    <Show when=project_file_open>
+                        <button class="button" disabled=move || project_saving.get() || !modified()
+                            on:click=move |_| save_project()>
+                            {move || crate::i18n::text(if project_saving.get() { "Saving to project…" } else { "Save to project" })}
+                        </button>
+                    </Show>
+                    {toolbar.shows(Item::SaveAdoc).then(|| view! {
+                        <button
+                            class="button save-copy" title=tr("Save .adoc") aria-label=tr("Save .adoc")
+                            on:mousedown=|event: MouseEvent| {
+                                if event.button() == 0 {
+                                    event.prevent_default();
+                                }
                             }
-                        }).collect_view()}
-                    }.into_any(),
-                    (None, None, None) => {
-                        view! {
-                            <span class="hint">"Click any block to edit it"</span>
-                        }
-                            .into_any()
-                    }
-                    (None, None, Some(block)) => {
-                        let titled = block.title_line.is_some();
-                        let is_title = block.kind == wysiwyg::Kind::Title;
-                        let is_list = matches!(block.kind, wysiwyg::Kind::List { .. });
-                        let structural_list = is_list || (block.kind == wysiwyg::Kind::ListItemText && preview_document(frame)
-                            .is_some_and(|document| wysiwyg::selected_list_item(&document).is_some()));
-                        let bibliography_item = structural_list && preview_document(frame)
-                            .and_then(|document| document.active_element())
-                            .and_then(|element| element.closest("ul.bibliography").ok().flatten())
-                            .is_some();
-                        let is_admonition = matches!(block.kind, wysiwyg::Kind::Admonition(_));
-                        let is_table = matches!(block.kind, wysiwyg::Kind::Table { .. });
-                        let compound_list = is_table && preview_document(frame)
-                            .is_some_and(|document| wysiwyg::has_compound_data_list_item(&document));
-                        let editable_table = is_table && preview_document(frame)
-                            .is_some_and(|document| wysiwyg::has_table_shape(&document));
-                        let table_cell = is_table.then(|| preview_document(frame))
-                            .flatten()
-                            .and_then(|document| wysiwyg::table_selection(&document));
-                        let table_range_start = table_cell
-                            .map(|(line, row, cell)| table_structure::TableRange {
-                                line, anchor: (row, cell), end: (row, cell),
-                            })
-                            .and_then(|range| source.with_untracked(|src| {
-                                table_structure::table_range_can_merge(src, range)
-                                    .map(|can_merge| (range, can_merge))
-                            }));
-                        let (table_actions, data_rows_selected) = table_cell
-                            .map(|(line, row, cell)| source.with_untracked(|src| table_structure::available_actions(src, line, row, cell)))
-                            .unwrap_or_default();
-                        let source_rows = [table_structure::TableAction::InsertRowBefore, table_structure::TableAction::InsertRowAfter]
-                            .iter().any(|action| table_actions.contains(action));
-                        let insert_in_cell = is_table && preview_document(frame)
-                            .and_then(|document| wysiwyg::table_selection(&document))
-                            .is_some_and(|(line, row, cell)| source.with_untracked(|src| {
-                                table_structure::cell_block_insertion_mode(src, line, row, cell).is_some()
-                            }));
-                        let data_table_line = is_table.then(|| preview_document(frame))
-                            .flatten().and_then(|document| wysiwyg::table_source_line(&document));
-                        let convertible_data = data_table_line
-                            .is_some_and(|line| source.with_untracked(|src| table_structure::can_convert_data_table(src, line)));
-                        let repeated_cells_can_be_independent = !editable_table && data_table_line.is_some_and(|line| {
-                            source.with_untracked(|src| table_structure::make_repeated_cells_independent(src, line).is_some())
-                        });
-                        let final_row_completion = data_table_line
-                            .and_then(|line| source.with_untracked(|src| table_structure::final_data_row_status(src, line)));
-                        let cell_block_menu = preview_document(frame).and_then(|document| {
-                            wysiwyg::owning_table_cells(&document).find_map(|selection @ (line, row, cell)| {
-                                let choices = source.with_untracked(|src| table_structure::cell_blocks(src, line, row, cell));
-                                choices.iter().any(|choice| choice.delete || choice.move_up || choice.move_down)
-                                    .then_some((selection, choices))
-                            })
-                        });
-                        let source_columns = table_actions.contains(&table_structure::TableAction::InsertColumnAfter);
-                        let is_image = block.kind == wysiwyg::Kind::Image;
-                        let can_group_figure = is_image && source.with_untracked(|src| source::image_layout(src, block.line)
-                            .is_some_and(|layout| matches!(layout.float.as_str(), "left" | "right")))
-                            && preview_document(frame).and_then(|document| document.active_element())
-                                .is_some_and(|image| image.closest(".openblock.float-group").ok().flatten().is_none());
-                        let is_media = matches!(block.kind, wysiwyg::Kind::Media { .. });
-                        let is_equation = block.kind == wysiwyg::Kind::Equation;
-                        let paragraph_style_available = matches!(block.kind, wysiwyg::Kind::Body | wysiwyg::Kind::Verbatim)
-                            && source.with_untracked(|src| paragraph_style::read(src, block.line).is_ok());
-                        let section_style = if matches!(block.kind, wysiwyg::Kind::Heading(_)) {
-                            source.with_untracked(|src| section_styles::read(src, block.line).map(|section| section.style))
-                        } else { None };
-                        let is_section = section_style != Some(section_styles::SectionStyle::Discrete)
-                            && (section_style.is_some() || matches!(block.kind, wysiwyg::Kind::Heading(level) if level > 1));
-                        let wrapper_line = preview_document(frame).and_then(|document| wysiwyg::containing_block_line(&document));
-                        let wrapper_properties = wrapper_line.filter(|line| {
-                            source.with_untracked(|src| block_properties::read(src, *line).is_ok())
-                        });
-                        let style_container = wrapper_line.filter(|line| {
-                            source.with_untracked(|src| container_styles::read(src, *line).is_some())
-                        });
-                        let unwrap_available = style_container.is_some_and(|line| {
-                            source.with_untracked(|src| container_styles::can_unwrap(src, line))
-                        });
-                        let keep_credit_available = !unwrap_available && style_container.is_some_and(|line| {
-                            source.with_untracked(|src| container_styles::unwrap_keep_quote_credit(src, line).is_ok())
-                        });
-                        let keep_title_available = !unwrap_available && style_container.is_some_and(|line| {
-                            source.with_untracked(|src| container_styles::unwrap_keep_title(src, line).is_ok())
-                        });
-                        let block_line = match block.kind {
-                            wysiwyg::Kind::Body | wysiwyg::Kind::Break { .. } | wysiwyg::Kind::Verbatim
-                            | wysiwyg::Kind::Admonition(_) | wysiwyg::Kind::Image | wysiwyg::Kind::Media { .. } | wysiwyg::Kind::Equation | wysiwyg::Kind::Diagram | wysiwyg::Kind::List { .. } => Some(block.line),
-                            wysiwyg::Kind::Table { .. } => preview_document(frame).and_then(|document| wysiwyg::table_source_line(&document)),
-                            _ => None,
-                        };
-                        let fixed_columns = block.kind
-                            == wysiwyg::Kind::Table {
-                                fixed_columns: true,
-                            };
-                        let condition_line = block_line.filter(|line| {
-                            source.with_untracked(|src| conditional_edit::read(src, *line).is_ok())
-                        });
-                        // A heading is a title already; AsciiDoc gives it none.
-                        let takes_title = !matches!(block.kind, wysiwyg::Kind::Heading(_) | wysiwyg::Kind::Break { .. } | wysiwyg::Kind::ListItemText);
-                        view! {
-                            <span class="chip">{describe(block.kind)}</span>
-
-                            <Show when=move || block.kind == (wysiwyg::Kind::Break { page: true })>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_page_break_style(block.line)
-                                >"Page break properties"</button>
-                            </Show>
-
-                            <Show when=move || paragraph_style_available>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_paragraph_style(block.line)
-                                >"Paragraph properties"</button>
-                            </Show>
-
-                            <Show when=move || section_style.is_some()>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_section_style(block.line)
-                                >"Section properties"</button>
-                            </Show>
-                            <Show when=move || is_section>
-                                {[
-                                    section_edit::SectionPlacement::Before,
-                                    section_edit::SectionPlacement::After,
-                                    section_edit::SectionPlacement::Child,
-                                ].into_iter().map(|placement| view! {
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| open_section_at(block.line, placement)
-                                    >{placement.label()}</button>
-                                }).collect_view()}
-                                <Show when=move || section_style != Some(section_styles::SectionStyle::BookPart)>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| choose_section_parent(block.line)
-                                    >"Move into section…"</button>
-                                </Show>
-                                <Show when=move || matches!(block.kind, wysiwyg::Kind::Heading(level) if level > 2)>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| promote_section(block.line)
-                                    >"Promote section"</button>
-                                </Show>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| move_section(block.line, section_edit::SectionDirection::Up)
-                                >"Move section up"</button>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| move_section(block.line, section_edit::SectionDirection::Down)
-                                >"Move section down"</button>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_tag(block.line, None, true)
-                                >"Section reuse tag…"</button>
-                                <button class="button danger" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| delete_section(block.line)
-                                >"Delete section"</button>
-                            </Show>
-                            {block_line.map(|line| view! {
-                                <details class="block-actions">
-                                    <summary on:mousedown=|event| event.prevent_default()>"Organize block"</summary>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| move_block(line, block_edit::BlockDirection::Up)
-                                    >"Move block up"</button>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| move_block(line, block_edit::BlockDirection::Down)
-                                    >"Move block down"</button>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| duplicate_block(line)
-                                    >"Duplicate block"</button>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        title="Keep this block and the following block on the same page when they fit"
-                                        on:click=move |_| keep_blocks_together(Some(line))
-                                    >"Keep with next block in PDF"</button>
-                                    <button class="button danger" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| delete_block(line)
-                                    >{format!("Delete {}", describe(block.kind).to_lowercase())}</button>
-                                    <Show when=move || condition_line == Some(line)>
-                                        <button class="button" on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| open_condition(line)
-                                        >"Content condition"</button>
-                                    </Show>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| open_tag(line, None, false)
-                                    >"Reuse tag…"</button>
-                                </details>
-                            })}
-                            {wrapper_line.map(|line| view! {
-                                <details class="block-actions">
-                                    <summary on:mousedown=|event| event.prevent_default()>"Organize container"</summary>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| move_block(line, block_edit::BlockDirection::Up)
-                                    >"Move container up"</button>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| move_block(line, block_edit::BlockDirection::Down)
-                                    >"Move container down"</button>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| duplicate_block(line)
-                                    >"Duplicate container"</button>
-                                    <Show when=move || unwrap_available>
-                                        <button class="button" on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| unwrap_container(line, block.line, false)
-                                        >"Remove wrapper"</button>
-                                    </Show>
-                                    <Show when=move || keep_title_available>
-                                        <button class="button" on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| unwrap_container(line, block.line, true)
-                                        >"Remove wrapper and keep title"</button>
-                                    </Show>
-                                    <Show when=move || keep_credit_available>
-                                        <button class="button" on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| open_keep_quote_credit(line, block.line)
-                                        >"Remove quote wrapper and keep credit…"</button>
-                                    </Show>
-                                    <button class="button danger" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| delete_block(line)
-                                    >"Delete container"</button>
-                                </details>
-                            })}
-                            {style_container.map(|line| view! {
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_container_style(line, block.line)
-                                >"Container style"</button>
-                            })}
-
-                            <Show when=move || takes_title>
-                                <button
-                                    class="button"
-                                    title=if titled { "Remove the block title" } else { "Add a block title" }
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_title(!titled)
-                                >
-                                    {if titled { "Remove title" } else { "Add title" }}
-                                </button>
-                            </Show>
-                            <Show when=move || takes_title && !is_image && !is_table && !is_media && !is_equation>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_block_properties(block.line)
-                                >"Block properties"</button>
-                            </Show>
-                            <Show when=move || block.kind == wysiwyg::Kind::Body>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_attributes(Some(block.line))
-                                >"Attributes before paragraph…"</button>
-                            </Show>
-                            <Show when=move || block.kind == wysiwyg::Kind::Body && active_styles.with(|styles| styles.iter().any(|style| style.supports(named_styles::Scope::Paragraph)))>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_named_style(NamedStyleTarget::Paragraph(block.line))
-                                >"Named paragraph style…"</button>
-                            </Show>
-                            <Show when=move || structural_list>
-                                <Show when=move || bibliography_item>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| open_bibliography(None)
-                                    >"Bibliography entry"</button>
-                                </Show>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_list_properties()
-                                >"List properties"</button>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_insert_block(InsertBlockTarget::ListItem)
-                                >"Insert in list item…"</button>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_image_panel(true)
-                                >"Insert image in list item…"</button>
-                            </Show>
-                            <Show when=move || block.kind == wysiwyg::Kind::Verbatim>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_callouts()
-                                >"Callouts"</button>
-                            </Show>
-                            {wrapper_properties.map(|line| view! {
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_block_properties(line)
-                                >"Container properties"</button>
-                            })}
-
-                            <Show when=move || is_admonition>
-                                <span class="separator"></span>
-                                {ADMONITION_ICONS
+                            on:click=move |_| {
+                                let filename = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
+                                let text = source.get_untracked();
+                                if storage::download(&filename, "text/plain;charset=utf-8", &file_text(text.clone())).is_some() {
+                                    if !project_file_open() {
+                                        saved_source.set(Some(text));
+                                    }
+                                    notice.set(None);
+                                } else {
+                                    notice.set(Some("Could not start the download. Try Save .adoc again.".into()));
+                                }
+                            }
+                        >
+                            {icon("save")}{tr("Save .adoc")}
+                        </button>
+                    })}
+                    {toolbar.shows(Item::PdfPreview).then(|| view! {
+                        <button class="button preview-action" on:click=move |_| {
+                            close_link_panel();
+                            close_document_panel();
+                            image_panel.set(false);
+                            render_pdf();
+                        }>
+                            {icon("preview")}{tr("PDF preview")}
+                        </button>
+                    })}
+                </div>
+                {desktop.then(|| view! { <crate::preferences::PreferencesMenu /> })}
+            </div>
+            <div class="command-row">
+                <div class="tools history-tools">
+                    {toolbar.shows(Item::Undo).then(|| view! {
+                        <button
+                            class="button icon"
+                            title=tr("Undo (ctrl+Z)")
+                            disabled=move || depth.get().0 == 0 && !typing_pending()
+                            on:mousedown=|ev| ev.prevent_default()
+                            on:click=move |_| travel(true)
+                        >
+                            {icon("undo")}
+                        </button>
+                    })}
+                    {toolbar.shows(Item::Redo).then(|| view! {
+                        <button
+                            class="button icon"
+                            title=tr("Redo (ctrl+shift+Z)")
+                            disabled=move || depth.get().1 == 0 || typing_pending()
+                            on:mousedown=|ev| ev.prevent_default()
+                            on:click=move |_| travel(false)
+                        >
+                            {icon("redo")}
+                        </button>
+                    })}
+                </div>
+                <Show when=is_rich>
+                    <Show when=move || toolbar.shows_group(Group::Blocks, true)
+                        || (toolbar.shows(Item::InlineElement) && active_styles.with(|styles| styles.iter().any(|style| style.supports(named_styles::Scope::Phrase))))>
+                        <details class="command-menu" data-command-menu="style">
+                            <summary class="button" title=tr("Paragraph and heading styles") on:mousedown=|event| event.prevent_default()>
+                                <span>{move || crate::i18n::text(match editing.get().map(|b| b.kind) {
+                                    Some(wysiwyg::Kind::Title | wysiwyg::Kind::Heading(1)) => "Title".to_string(),
+                                    Some(wysiwyg::Kind::Heading(level)) => format!("Heading {}", level - 1),
+                                    Some(block) => describe(block),
+                                    _ => "Paragraph".to_string(),
+                                })}</span>{icon("chevron")}
+                            </summary>
+                            <div class="command-list">
+                                {toolbar.shows(Item::Body).then(|| view! {
+                                    <button
+                                        class="button"
+                                        title=tr("Body text")
+                                        disabled=move || {
+                                            editing.get().is_some_and(|block| {
+                                                matches!(
+                                                    block.kind,
+                                                    wysiwyg::Kind::List { .. }
+                                                        | wysiwyg::Kind::Title
+                                                        | wysiwyg::Kind::Admonition(_)
+                                                        | wysiwyg::Kind::Table { .. }
+                                                        | wysiwyg::Kind::Image
+                                                            | wysiwyg::Kind::Attribution(_)
+                                                            | wysiwyg::Kind::Verbatim
+                                                )
+                                            })
+                                        }
+                                        class:active=move || {
+                                            editing.get().map(|block| block.kind) == Some(wysiwyg::Kind::Body)
+                                        }
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_level(None)
+                                    >
+                                        {icon("paragraph")}{tr("Body")}
+                                    </button>
+                                })}
+                                {toolbar.shows(Item::Headings).then(|| HEADINGS
                                     .iter()
-                                    .map(|(label, icon)| {
+                                    .map(|(label, level)| {
                                         view! {
                                             <button
-                                                class="button icon"
-                                                title=*label
+                                                class="button"
+                                                title=ui(format!("Heading ({} in AsciiDoc)", "=".repeat(*level)))
+                                                disabled=move || {
+                                                    editing.get().is_some_and(|block| {
+                                                        matches!(
+                                                            block.kind,
+                                                            wysiwyg::Kind::List { .. }
+                                                                | wysiwyg::Kind::Title
+                                                                | wysiwyg::Kind::Admonition(_)
+                                                                | wysiwyg::Kind::Table { .. }
+                                                                | wysiwyg::Kind::Image
+                                                        | wysiwyg::Kind::Attribution(_)
+                                                        | wysiwyg::Kind::Verbatim
+                                                        )
+                                                    })
+                                                }
                                                 class:active=move || {
                                                     editing.get().map(|block| block.kind)
-                                                        == Some(wysiwyg::Kind::Admonition(label))
+                                                        == Some(wysiwyg::Kind::Heading(*level))
                                                 }
                                                 on:mousedown=|ev| ev.prevent_default()
-                                                on:click=move |_| apply_admonition(Some(label))
+                                                on:click=move |_| apply_level(Some(*level))
                                             >
-                                                {*icon}
+                                                <span class="style-key">{*label}</span>{ui(format!("Heading {}", *level - 1))}
                                             </button>
                                         }
                                     })
-                                    .collect_view()}
-                                <button
-                                    class="button"
-                                    title="Turn this back into an ordinary paragraph"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_admonition(None)
-                                >
-                                    "Remove"
-                                </button>
-                            </Show>
-
-                            <Show when=move || is_image>
-                                <span class="separator"></span>
-                                <Show when=move || can_group_figure>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| group_floats(block.line, None)
-                                    >"Group with next block"</button>
-                                </Show>
-                                <button
-                                    class="button"
-                                    title="Point this image somewhere else, or describe it differently"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| edit_image(block.line)
-                                >
-                                    "Edit image"
-                                </button>
-                                <button
-                                    class="button danger"
-                                    title="Delete this image"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| drop_image()
-                                >
-                                    "Remove"
-                                </button>
-                            </Show>
-                            <Show when=move || is_media>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| edit_media(block.line)
-                                >"Edit media"</button>
-                            </Show>
-                            <Show when=move || is_equation>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_equation(Some(block.line))
-                                >"Edit equation"</button>
-                            </Show>
-
-                            <Show when=move || is_table>
-                                {final_row_completion.map(|status| {
-                                    let reason = status.err();
-                                    view! {
-                                        <button class="button" disabled=reason.is_some()
-                                            title=reason.unwrap_or("Show the existing values and fill the remaining cells")
-                                            on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| complete_final_data_row()
-                                        >"Complete final row"</button>
-                                        {reason.map(|reason| view! { <span class="hint">{reason}</span> })}
-                                    }
+                                    .collect_view())}
+                                {toolbar.shows(Item::Quote).then(|| view! {
+                                    <button
+                                        class="button"
+                                        title=tr("Quote block")
+                                        disabled=move || editing.get().is_none()
+                                        class:active=move || {
+                                            editing.get().and_then(|block| block.inside) == Some("quote")
+                                        }
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_wrapper("quote")
+                                    >
+                                        {icon("quote")}{tr("Quote")}
+                                    </button>
                                 })}
-                                <Show when=move || convertible_data>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| convert_data_table()
-                                    >"Convert to editable table"</button>
-                                </Show>
-                                <Show when=move || repeated_cells_can_be_independent>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        title="Keep the table layout and make each repeated cell editable on its own"
-                                        on:click=move |_| make_repeated_cells_independent()
-                                    >"Make repeated cells independent"</button>
-                                </Show>
-                                <Show when=move || insert_in_cell>
-                                    <button class="button" on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| open_insert_block(InsertBlockTarget::TableCell)
-                                    >"Insert in table cell…"</button>
-                                </Show>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| {
-                                        if let Some(line) = preview_document(frame).and_then(|document| wysiwyg::table_source_line(&document)) {
-                                            open_table_properties(line);
+                                {toolbar.shows(Item::CodeBlock).then(|| view! {
+                                    <button
+                                        class="button"
+                                        title=tr("Code block")
+                                        disabled=move || editing.get().is_none()
+                                        class:active=move || {
+                                            editing.get().and_then(|block| block.inside) == Some("source")
                                         }
-                                    }
-                                >"Table properties"</button>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| open_cell_properties()
-                                >"Cell properties"</button>
-                                {table_range_start.map(|(start, can_merge)| view! {
-                                    <button class="button"
-                                        data-table-range-control=""
-                                        class:active=move || table_range.get().is_some()
-                                        aria-pressed=move || table_range.get().is_some().to_string()
-                                        title=if can_merge {
-                                            "Select cells with Shift and arrow keys or Shift-click. Press Enter to merge, Delete to clear, or Escape to cancel."
-                                        } else {
-                                            "Select cells with Shift and arrow keys or Shift-click. Paste data, press Delete to clear, or press Escape to cancel."
-                                        }
-                                        on:mousedown=|event| event.prevent_default()
-                                        on:click=move |_| select_table_cells(start)
-                                    >"Select cells"</button>
-                                    <Show when=move || table_range.get().is_some_and(|range| range.anchor != range.end)>
-                                        <Show when=move || can_merge>
-                                            <button class="button" data-table-range-control=""
-                                                on:mousedown=|event| event.prevent_default()
-                                                on:click=move |_| edit_selected_table_cells(table_structure::TableRangeAction::Merge)
-                                            >"Merge selected cells"</button>
-                                        </Show>
-                                        <button class="button" data-table-range-control=""
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_wrapper("source")
+                                    >
+                                        {icon("code")}{tr("Code")}
+                                    </button>
+                                })}
+                                {toolbar.shows(Item::InlineElement).then(|| view! {
+                                    <Show when=move || active_styles.with(|styles| styles.iter().any(|style| style.supports(named_styles::Scope::Phrase)))>
+                                        <button class="button"
+                                            disabled=move || !editing.get().is_some_and(|block| wysiwyg::takes_inline_markup(block.kind))
                                             on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| edit_selected_table_cells(table_structure::TableRangeAction::Clear)
-                                        >"Clear selected cells"</button>
+                                            on:click=move |_| {
+                                                if let Some(target) = preview_document(frame).and_then(|document| named_styles::capture_inline(&document)) {
+                                                    open_named_style(NamedStyleTarget::Phrase(target));
+                                                } else {
+                                                    notice.set(Some("Select text or place the caret in a styled phrase.".into()));
+                                                }
+                                            }
+                                        >{icon("italic")}{tr("Phrase style…")}</button>
                                     </Show>
                                 })}
-                                <button class="button danger" title="Delete the whole table"
-                                    on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| drop_table()
-                                >"Delete table"</button>
-                                {[
-                                    (table_structure::TableAction::MergeRight, "Merge with next cell"),
-                                    (table_structure::TableAction::MergeDown, "Merge with cell below"),
-                                    (table_structure::TableAction::Split, "Split cell"),
-                                    (table_structure::TableAction::InsertRowBefore, "Insert row before"),
-                                    (table_structure::TableAction::InsertRowAfter, "Insert row after"),
-                                    (table_structure::TableAction::DuplicateRow, "Duplicate row"),
-                                    (table_structure::TableAction::DuplicateRowGroup, "Duplicate spanned rows"),
-                                    (table_structure::TableAction::DeleteRow, "Delete row"),
-                                    (table_structure::TableAction::DeleteOnlyRow, "Delete selected row only"),
-                                    (table_structure::TableAction::MoveRowUp, "Move row up"),
-                                    (table_structure::TableAction::MoveRowDown, "Move row down"),
-                                    (table_structure::TableAction::MoveOnlyRowUp, "Move selected row only up"),
-                                    (table_structure::TableAction::MoveOnlyRowDown, "Move selected row only down"),
-                                    (table_structure::TableAction::MoveColumnLeft, "Move column left"),
-                                    (table_structure::TableAction::MoveColumnRight, "Move column right"),
-                                    (table_structure::TableAction::DuplicateColumn, "Duplicate column"),
-                                    (table_structure::TableAction::DuplicateColumnGroup, "Duplicate spanned columns"),
-                                    (table_structure::TableAction::InsertColumnBefore, "Insert column before"),
-                                    (table_structure::TableAction::InsertColumnAfter, "Insert column after"),
-                                    (table_structure::TableAction::DeleteColumn, "Delete column"),
-                                ].into_iter().filter(|(action, _)| table_actions.contains(action)).map(|(action, label)| {
-                                    let label = match action {
-                                        table_structure::TableAction::DuplicateRowGroup if data_rows_selected > 1 =>
-                                            format!("Duplicate {data_rows_selected} rows"),
-                                        table_structure::TableAction::DeleteRow if data_rows_selected > 1 =>
-                                            format!("Delete {data_rows_selected} rows"),
-                                        table_structure::TableAction::MoveRowUp if data_rows_selected > 1 =>
-                                            format!("Move {data_rows_selected} rows up"),
-                                        table_structure::TableAction::MoveRowDown if data_rows_selected > 1 =>
-                                            format!("Move {data_rows_selected} rows down"),
-                                        _ => label.to_owned(),
-                                    };
-                                    view! {
-                                        <button class="button" data-table-range-control=""
-                                            on:mousedown=|event| event.prevent_default()
-                                            on:click=move |_| change_table_structure(action, table_cell)
-                                        >{label}</button>
-                                    }
-                                }).collect_view()}
-                            </Show>
-                            {cell_block_menu.map(|(selection, choices)| view! {
-                                <details class="block-actions text-style-menu">
-                                    <summary on:mousedown=|event| event.prevent_default()>"Organize cell blocks"</summary>
-                                    <div class="text-style-actions outline-actions">
-                                        {choices.into_iter().enumerate().map(|(index, choice)| {
-                                            let label = choice.label;
-                                            let accessible_label = label.clone();
-                                            view! {
-                                            <div role="group" aria-label=accessible_label>
-                                                <div>{label}</div>
-                                                <button class="button" disabled=!choice.move_up
-                                                    on:mousedown=|event| event.prevent_default()
-                                                    on:click=move |_| change_cell_block(selection, index, table_structure::CellBlockAction::MoveUp)
-                                                >"Move up"</button>
-                                                <button class="button" disabled=!choice.move_down
-                                                    on:mousedown=|event| event.prevent_default()
-                                                    on:click=move |_| change_cell_block(selection, index, table_structure::CellBlockAction::MoveDown)
-                                                >"Move down"</button>
-                                                <button class="button danger" disabled=!choice.delete
-                                                    on:mousedown=|event| event.prevent_default()
-                                                    on:click=move |_| {
-                                                        if let Some(line) = choice.delete_by_line {
-                                                            delete_block(line);
-                                                        } else {
-                                                            change_cell_block(selection, index, table_structure::CellBlockAction::Delete);
-                                                        }
-                                                    }
-                                                >"Delete"</button>
-                                            </div>
+                            </div>
+                        </details>
+                    </Show>
+                    <div class="tools inline-tools">
+                        {toolbar.shows(Item::Bold).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Bold (ctrl+B)")
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| apply_format("bold")
+                            >
+                                {icon("bold")}
+                            </button>
+                        })}
+                        {toolbar.shows(Item::Italic).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Italic (ctrl+I)")
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| apply_format("italic")
+                            >
+                                {icon("italic")}
+                            </button>
+                        })}
+                        {toolbar.shows(Item::Code).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Monospace (ctrl+E)")
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| apply_format("code")
+                            >
+                                {icon("code")}
+                            </button>
+                        })}
+                        {toolbar.shows(Item::TextStyles).then(|| view! {
+                            <details class="command-menu text-style-menu" data-command-menu="text">
+                                <summary class="button icon" title=tr("More text styles") aria-label=tr("More text styles") on:mousedown=|event| event.prevent_default()>{icon("ellipsis")}</summary>
+                                <div class="command-list">
+                                    {[
+                                        ("Superscript", "superscript"),
+                                        ("Subscript", "subscript"),
+                                        ("Highlight", "highlight"),
+                                        ("Underline", "underline"),
+                                        ("Strikethrough", "strikeThrough"),
+                                        ("Clear formatting", "removeFormat"),
+                                    ].into_iter().map(|(label, command)| view! {
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |event: MouseEvent| {
+                                                if let Some(menu) = event.current_target()
+                                                    .and_then(|target| target.dyn_into::<Element>().ok())
+                                                    .and_then(|button| button.closest(".text-style-menu").ok().flatten())
+                                                {
+                                                    let _ = menu.remove_attribute("open");
+                                                }
+                                                apply_format(command);
                                             }
-                                        }).collect_view()}
-                                    </div>
-                                </details>
-                            })}
-                            <Show when=move || editable_table>
-                                <span class="separator"></span>
-                                <Show when=move || !source_rows>
-                                <button
-                                    class="button"
-                                    title="Add a row below this one"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_row(true)
-                                >
-                                    "+ Row"
-                                </button>
-                                <button
-                                    class="button"
-                                    title="Delete this row"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_row(false)
-                                >
-                                    "− Row"
-                                </button>
-                                </Show>
-                                <Show when=move || !source_columns>
-                                <button
-                                    class="button"
-                                    title=if fixed_columns {
-                                        "This table's cols attribute pins its columns"
-                                    } else {
-                                        "Add a column beside this one"
-                                    }
-                                    disabled=move || fixed_columns
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_column(true)
-                                >
-                                    "+ Col"
-                                </button>
-                                <button
-                                    class="button"
-                                    title=if fixed_columns {
-                                        "This table's cols attribute pins its columns"
-                                    } else {
-                                        "Delete this column"
-                                    }
-                                    disabled=move || fixed_columns
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_column(false)
-                                >
-                                    "− Col"
-                                </button>
-                                </Show>
-
-                            </Show>
-
-                            <Show when=move || structural_list || compound_list>
-                                <span class="separator"></span>
-                                <button class="button"
-                                    on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| {
-                                        if structural_list { insert_list_item(false); }
-                                        else { edit_list_item(list_edit::ListAction::InsertBefore); }
-                                    }
-                                >"Insert item before"</button>
-                                <button class="button"
-                                    on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| {
-                                        if structural_list { insert_list_item(true); }
-                                        else { edit_list_item(list_edit::ListAction::InsertAfter); }
-                                    }
-                                >"Insert item after"</button>
-                            </Show>
-                            <Show when=move || structural_list || compound_list>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| edit_list_item(list_edit::ListAction::Up)
-                                >"Move item up"</button>
-                                <button class="button" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| edit_list_item(list_edit::ListAction::Down)
-                                >"Move item down"</button>
-                                <button class="button danger" on:mousedown=|event| event.prevent_default()
-                                    on:click=move |_| edit_list_item(list_edit::ListAction::Delete)
-                                >"Delete item"</button>
-                            </Show>
-                            <Show when=move || structural_list>
-                                <button
-                                    class="button"
-                                    title="Make this item a task, or an ordinary one again"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_task(None)
-                                >
-                                    "Task"
-                                </button>
-                                <button
-                                    class="button"
-                                    title="Mark this task done"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_task(Some(true))
-                                >
-                                    "✓"
-                                </button>
-                                <button
-                                    class="button"
-                                    title="Mark this task not done"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_task(Some(false))
-                                >
-                                    "☐"
-                                </button>
-                            </Show>
-                            <Show when=move || structural_list && !bibliography_item>
-                                <span class="separator"></span>
-                                <button
-                                    class="button icon"
-                                    title="Outdent: lift this item out a level (shift+tab)"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_indent(true)
-                                >
-                                    "⇤"
-                                </button>
-                                <button
-                                    class="button icon"
-                                    title="Indent: nest this item under the one above (tab)"
-                                    on:mousedown=|ev| ev.prevent_default()
-                                    on:click=move |_| apply_indent(false)
-                                >
-                                    "⇥"
-                                </button>
-                            </Show>
-
-                            <Show when=move || is_title>
-                                <span class="hint">"Titles are a single line"</span>
-                            </Show>
-                        }
-                            .into_any()
-                    }
-                }}
+                                        >{ui(label)}</button>
+                                    }).collect_view()}
+                                </div>
+                            </details>
+                        })}
+                    </div>
+                    <div class="tools list-tools">
+                        {toolbar.shows(Item::BulletList).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Bulleted list")
+                                disabled=move || {
+                                    editing
+                                        .get()
+                                        .is_some_and(|block| {
+                                            matches!(
+                                                block.kind,
+                                                wysiwyg::Kind::Title
+                                                    | wysiwyg::Kind::Admonition(_)
+                                                    | wysiwyg::Kind::Table { .. }
+                                                    | wysiwyg::Kind::Image
+                                                    | wysiwyg::Kind::Attribution(_)
+                                                    | wysiwyg::Kind::Verbatim
+                                            )
+                                        })
+                                }
+                                class:active=move || {
+                                    editing.get().map(|block| block.kind)
+                                        == Some(wysiwyg::Kind::List { ordered: false })
+                                }
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| apply_list(false)
+                            >
+                                {icon("list")}
+                            </button>
+                        })}
+                        {toolbar.shows(Item::NumberedList).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Numbered list")
+                                disabled=move || {
+                                    editing
+                                        .get()
+                                        .is_some_and(|block| {
+                                            matches!(
+                                                block.kind,
+                                                wysiwyg::Kind::Title
+                                                    | wysiwyg::Kind::Admonition(_)
+                                                    | wysiwyg::Kind::Table { .. }
+                                                    | wysiwyg::Kind::Image
+                                                    | wysiwyg::Kind::Attribution(_)
+                                                    | wysiwyg::Kind::Verbatim
+                                            )
+                                        })
+                                }
+                                class:active=move || {
+                                    editing.get().map(|block| block.kind)
+                                        == Some(wysiwyg::Kind::List { ordered: true })
+                                }
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| apply_list(true)
+                            >
+                                {icon("steps")}
+                            </button>
+                        })}
+                        {toolbar.shows(Item::Admonition).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Admonition")
+                                disabled=move || {
+                                    !matches!(
+                                        editing.get().map(|block| block.kind),
+                                        Some(wysiwyg::Kind::Body) | Some(wysiwyg::Kind::Admonition(_))
+                                    )
+                                }
+                                class:active=move || {
+                                    matches!(
+                                        editing.get().map(|block| block.kind),
+                                        Some(wysiwyg::Kind::Admonition(_))
+                                    )
+                                }
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| apply_admonition(Some("NOTE"))
+                            >
+                                {icon("note")}
+                            </button>
+                        })}
+                    </div>
                 </Show>
+                <div class="tools insert-tools">
+                    <Show when=is_rich>
+                        {toolbar.shows(Item::Link).then(|| view! {
+                            <button
+                                class="button icon"
+                                title=tr("Insert a link")
+                                disabled=move || {
+                                    !editing.get().is_some_and(|block| wysiwyg::takes_links(block.kind))
+                                }
+                                class:active=move || link_panel.get()
+                                    && editable_links.with(Vec::is_empty) && link_action.get().is_none()
+                                on:mousedown=|ev| ev.prevent_default()
+                                on:click=move |_| open_link_panel()
+                            >
+                                {icon("link")}
+                            </button>
+                            <button
+                                class="button icon" title=tr("Edit link") aria-label=tr("Edit link")
+                                disabled=move || link_actions.with(Vec::is_empty)
+                                class:active=move || link_panel.get() && !editable_links.with(Vec::is_empty)
+                                on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| open_existing_links(None)
+                            >
+                                {icon("pencil")}
+                            </button>
+                        })}
+                    </Show>
+                    {toolbar.shows(Item::Table).then(|| view! {
+                        <button
+                            class="button icon"
+                            title=tr("Insert a table")
+                            on:mousedown=|ev| ev.prevent_default()
+                            on:click=move |_| insert_below(source::NEW_TABLE)
+                        >
+                            {icon("table")}
+                        </button>
+                    })}
+                    {toolbar.shows(Item::Image).then(|| view! {
+                        <button
+                            class="button icon"
+                            title=tr("Insert an image")
+                            on:mousedown=|ev| ev.prevent_default()
+                            class:active=move || image_panel.get()
+                            on:click=move |_| {
+                                if image_panel.get_untracked() {
+                                    close_image_panel();
+                                } else {
+                                    open_image_panel(false);
+                                }
+                            }
+                        >
+                            {icon("image")}
+                        </button>
+                    })}
+                </div>
+                <div class="tools menu-tools">
+                    <Show when=move || toolbar.shows(Item::Rule) || toolbar.shows(Item::PageBreak)
+                        || (is_rich() && (toolbar.shows(Item::InsertBlock) || toolbar.shows(Item::InlineElement) || toolbar.shows(Item::Headings)))>
+                        <details class="command-menu" data-command-menu="insert">
+                            <summary class="button" on:mousedown=|event| event.prevent_default()>
+                                {icon("plus")}{tr("Insert")}{icon("chevron")}
+                            </summary>
+                            <div class="command-list">
+                                <Show when=is_rich>
+                                    {toolbar.shows(Item::Headings).then(|| view! {
+                                        <button
+                                            class="button"
+                                            class:active=move || link_panel.get()
+                                                && matches!(link_action.get(), Some(link_controls::Action::AddSection))
+                                            on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_section_panel()
+                                        >
+                                            {icon("section")}{tr("Add section")}
+                                        </button>
+                                    })}
+                                    {toolbar.shows(Item::InsertBlock).then(|| view! {
+                                        <Show when=is_rich>
+                                            <button class="button" class:active=move || insert_block_panel.get()
+                                                on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| {
+                                                    if insert_block_panel.get_untracked() { close_insert_block(); } else { open_insert_block(InsertBlockTarget::Document); }
+                                                }
+                                            >{icon("layout")}{tr("Insert block…")}</button>
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| open_include(None)
+                                            >{icon("folder")}{tr("Include file…")}</button>
+                                        </Show>
+                                    })}
+                                    {toolbar.shows(Item::InlineElement).then(|| view! {
+                                        <button class="button" class:active=move || inline_panel.with(Option::is_some)
+                                            disabled=move || !editing.get().is_some_and(|block| wysiwyg::takes_inline_markup(block.kind))
+                                            on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_inline()
+                                        >{icon("keyboard")}{tr("Insert inline element…")}</button>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_equation(None)
+                                        >{icon("plus")}{tr("Insert equation…")}</button>
+                                        {diagram_preview.then(|| view! {
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| open_diagram(None, diagram_edit::Kind::PlantUml)
+                                            >{icon("layout")}{tr("Insert sequence diagram…")}</button>
+                                        })}
+                                        {graphviz_preview.then(|| view! {
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| open_diagram(None, diagram_edit::Kind::Graphviz)
+                                            >{icon("layout")}{tr("Insert directed diagram…")}</button>
+                                        })}
+                                    })}
+                                </Show>
+                                {toolbar.shows(Item::Rule).then(|| view! {
+                                    <button
+                                        class="button"
+                                        title=tr("Insert a thematic break")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| insert_below(source::RULE)
+                                    >
+                                        {icon("rule")}{tr("Thematic break")}
+                                    </button>
+                                })}
+                                {toolbar.shows(Item::PageBreak).then(|| view! {
+                                    <button class="button" title=tr("Insert a page break after the current block")
+                                        on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| insert_page_break()
+                                    >{icon("page-break")}{tr("Page break")}</button>
+                                })}
+                            </div>
+                        </details>
+                    </Show>
+                    <Show when=move || toolbar.shows(Item::DocumentSettings) || toolbar.shows(Item::DocumentAttributes)
+                        || (is_rich() && (toolbar.shows(Item::PageBreak) || toolbar.shows(Item::Image)))>
+                        <details class="command-menu" data-command-menu="document">
+                            <summary class="button" on:mousedown=|event| event.prevent_default()>
+                                {icon("document")}{tr("Document")}{icon("chevron")}
+                            </summary>
+                            <div class="command-list">
+                                {toolbar.shows(Item::DocumentSettings).then(|| view! {
+                                    <button class="button" on:click=move |_| open_document_panel(DocumentPanel::Settings)>
+                                        {icon("settings")}{tr("Document settings")}
+                                    </button>
+                                    <Show when=is_rich>
+                                        <button class="button" class:active=move || publishing_panel.with(Option::is_some)
+                                            on:click=move |_| {
+                                                if publishing_panel.with_untracked(Option::is_some) {
+                                                    close_publishing();
+                                                } else {
+                                                    open_publishing(None);
+                                                }
+                                            }
+                                        >{icon("layout")}{tr("PDF publishing layout…")}</button>
+                                    </Show>
+                                })}
+                                {toolbar.shows(Item::DocumentAttributes).then(|| view! {
+                                    <button class="button" class:active=move || attributes_open.get()
+                                        on:click=move |_| if attributes_open.get_untracked() && attributes_line.get_untracked().is_none() {
+                                            close_attributes();
+                                        } else { open_attributes(None); }
+                                    >{icon("sliders")}{tr("Document attributes")}</button>
+                                })}
+                                {toolbar.shows(Item::PageBreak).then(|| view! {
+                                    <Show when=is_rich>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            title=tr("Keep the selected blocks on the same page when they fit")
+                                            on:click=move |_| keep_blocks_together(None)
+                                        >{icon("page-break")}{tr("Keep selection together in PDF")}</button>
+                                    </Show>
+                                })}
+                                {toolbar.shows(Item::Image).then(|| view! {
+                                    <Show when=is_rich>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| group_selected_floats()
+                                        >{icon("image")}{tr("Group selected floats")}</button>
+                                    </Show>
+                                })}
+                            </div>
+                        </details>
+                    </Show>
+                    <Show when=move || is_rich() && toolbar.shows(Item::DocumentAttributes)>
+                        <details class="command-menu" data-command-menu="review">
+                            <summary class="button" on:mousedown=|event| event.prevent_default()>
+                                {icon("review")}{tr("Review")}{icon("chevron")}
+                            </summary>
+                            <div class="command-list">
+                                <button class="button" on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| open_group_condition()>{icon("section")}{tr("Condition on selected blocks…")}</button>
+                                <button class="button" on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| {
+                                        if let Some((first, last)) = preview_document(frame)
+                                            .and_then(|document| wysiwyg::selected_block_lines(&document))
+                                        {
+                                            open_tag(first, Some(last), false);
+                                        } else {
+                                            notice.set(Some("Select text across neighboring blocks first.".into()));
+                                        }
+                                    }>{icon("pencil")}{tr("Tag selected blocks…")}</button>
+                                <button class="button" class:active=move || comment_panel.with(Option::is_some)
+                                    on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| open_review_comments()>{icon("review")}{tr("Review comments…")}</button>
+                                <Show when=move || is_rich() && source.with(|text| ["ifdef::", "ifndef::", "ifeval::"].into_iter().any(|directive| text.contains(directive)))>
+                                    <button class="button" on:click=move |_| open_inactive_conditions()>{icon("sliders")}{tr("Content conditions…")}</button>
+                                    <button class="button" class:active=move || variant_overrides.with(|overrides| !overrides.is_empty())
+                                        on:click=move |_| open_preview_variant()>{icon("preview")}{tr("Preview variant…")}</button>
+                                </Show>
+                            </div>
+                        </details>
+                    </Show>
+                </div>
+                <div class="spacer"></div>
+                <div class="tools workspace-switches">
+                    {toolbar.shows(Item::FindReplace).then(|| view! {
+                        <Show when=is_rich>
+                            <button class="button icon" title=tr("Find and replace…") aria-label=tr("Find and replace…") class:active=move || find_open.get()
+                                on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| if find_open.get_untracked() { close_find(); } else { open_find(); }
+                            >{icon("search")}</button>
+                        </Show>
+                    })}
+                    <Show when=is_rich>
+                        <button class="button icon" title=tr("Toggle side panel") aria-label=tr("Toggle side panel")
+                            class:active=move || !dock_closed.get()
+                            aria-expanded=move || (!dock_closed.get()).to_string()
+                            on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| dock_closed.update(|closed| *closed = !*closed)
+                        >{icon("panels")}</button>
+                    </Show>
+                </div>
             </div>
+        </div>
         </Show>
 
-        // The panels hang over the top of the panes, just below whatever
-        // toolbars the page kept, however many rows those wrapped into.
+        <div class="workspace-body">
+        <Show when=is_rich>
+            {toolbar.is_empty(true).then(|| view! {
+                <button class="button dock-switch" class:pdf-hidden=pdf_open
+                    aria-expanded=move || (!dock_closed.get()).to_string()
+                    title=tr("Toggle side panel") aria-label=tr("Toggle side panel")
+                    on:mousedown=|event| event.prevent_default()
+                    on:click=move |_| dock_closed.update(|closed| *closed = !*closed)
+                >{icon("panels")}</button>
+            })}
+            <aside class="selection-dock" class:pdf-hidden=pdf_open class:dock-closed=move || dock_closed.get()
+                aria-label=tr("Side panel")>
+                <div class="dock-tabs">
+                    {toolbar.shows(Item::Headings).then(|| view! {
+                        <button class="button" aria-pressed=move || outline_active.get().to_string()
+                            on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| {
+                                outline.set(preview_content(frame).map(|content| navigation_headings(&content)).unwrap_or_default());
+                                outline_active.set(true);
+                            }
+                        >{icon("outline")}{tr("Outline")}</button>
+                    })}
+                    <button class="button" aria-pressed=move || (!outline_active.get()).to_string()
+                        on:mousedown=|event| event.prevent_default()
+                        on:click=move |_| outline_active.set(false)
+                    >{icon("sliders")}{tr("Properties")}</button>
+                </div>
+                <Show when=move || outline_active.get()>
+                    <nav class="section-tree" aria-label=tr("Document outline")>
+                        <Show when=move || has_placed_contents.get()>
+                            <button type="button" class="button" on:click=move |_| open_placed_contents()
+                            >{tr("Placed contents properties…")}</button>
+                        </Show>
+                        {move || outline.with(|headings| if headings.is_empty() {
+                            view! { <p class="hint">{tr("Headings will appear here as you write.")}</p> }.into_any()
+                        } else {
+                            headings.iter().map(|(index, depth, label)| {
+                                let (index, depth, label) = (*index, *depth, label.clone());
+                                view! {
+                                    <button type="button" class="button" data-depth=depth
+                                        style:padding-inline-start=format!("{}px", 12 + depth.saturating_sub(2) * 14)
+                                        on:click=move |_| navigate_heading(frame, index)
+                                    >{label}</button>
+                                }
+                            }).collect_view().into_any()
+                        })}
+                    </nav>
+                    <button class="button outline-add" on:mousedown=|event| event.prevent_default()
+                        on:click=move |_| open_section_panel()
+                    >{icon("plus")}{tr("New section")}</button>
+                </Show>
+                <div class="toolbar context" class:inactive=move || outline_active.get()
+                    role="toolbar" aria-label=tr("This block")>
+                    <Show when=move || active_included_code.get()>
+                        <button class="button" on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| open_callouts()
+                        >{tr("Callouts")}</button>
+                    </Show>
+                    <Show when=move || active_included_paragraph.get()>
+                        <details class="block-actions">
+                            <summary on:mousedown=|event| event.prevent_default()>{tr("Organize block")}</summary>
+                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| move_included_paragraph(block_edit::BlockDirection::Up)
+                            >{icon("up")}{tr("Move block up")}</button>
+                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| move_included_paragraph(block_edit::BlockDirection::Down)
+                            >{icon("down")}{tr("Move block down")}</button>
+                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| duplicate_included_paragraph()
+                            >{tr("Duplicate paragraph")}</button>
+                        </details>
+                    </Show>
+                    <Show when=move || active_included_section.get()>
+                        <button class="button" on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| move_included_section(section_edit::SectionDirection::Up)
+                        >{tr("Move section up")}</button>
+                        <button class="button" on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| move_included_section(section_edit::SectionDirection::Down)
+                        >{tr("Move section down")}</button>
+                        <button class="button danger" on:mousedown=|event| event.prevent_default()
+                            on:click=move |_| {
+                                if let Some(active) = preview_document(frame).and_then(|document| document.active_element()) {
+                                    delete_included_section(active);
+                                }
+                            }
+                        >{icon("trash")}{tr("Delete section")}</button>
+                    </Show>
+                    <Show when=move || !active_included_code.get() && !active_included_paragraph.get() && !active_included_section.get()>
+                    {move || match (active_description_entry.get(), active_included_item.get(), editing.get()) {
+                        (Some((selection, alternate)), _, _) => view! {
+                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| open_insert_block(InsertBlockTarget::ListItem)
+                            >{tr("Insert in definition…")}</button>
+                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| open_image_panel(true)
+                            >{tr("Insert image in definition…")}</button>
+                            {[
+                                ("Insert entry before", list_edit::DescriptionInsertion::Before),
+                                ("Insert entry after", list_edit::DescriptionInsertion::After),
+                                ("Add alternate term", list_edit::DescriptionInsertion::AlternateTerm),
+                            ].into_iter().map(|(label, placement)| view! {
+                                <button class="button" on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| open_description_entry(selection, placement)
+                                >{ui(label)}</button>
+                            }).collect_view()}
+                            {[
+                                ("Move entry up", false),
+                                ("Move entry down", true),
+                            ].into_iter().map(|(label, down)| view! {
+                                <button class="button" on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| {
+                                        if let Err(message) = edit_description_entry(selection, list_edit::DescriptionAction::Move { down }) {
+                                            notice.set(Some(message));
+                                        }
+                                    }
+                                >{ui(label)}</button>
+                            }).collect_view()}
+                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| {
+                                    if let Err(message) = edit_description_entry(selection, list_edit::DescriptionAction::Delete) {
+                                        notice.set(Some(message));
+                                    }
+                                }
+                            >{tr("Delete entry")}</button>
+                            {alternate.then(|| view! {
+                                <button class="button" on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| {
+                                        if let Err(message) = edit_description_entry(selection, list_edit::DescriptionAction::DeleteAlternateTerm) {
+                                            notice.set(Some(message));
+                                        }
+                                    }
+                                >{tr("Delete alternate term")}</button>
+                            })}
+                        }.into_any(),
+                        (None, Some(location), _) => view! {
+                            {[
+                                ("Insert item before", list_edit::ListAction::InsertBefore),
+                                ("Insert item after", list_edit::ListAction::InsertAfter),
+                                ("Move item up", list_edit::ListAction::Up),
+                                ("Move item down", list_edit::ListAction::Down),
+                            ].into_iter().map(|(label, action)| {
+                                let location = location.clone();
+                                view! {
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| edit_included_list_item(location.clone(), action)
+                                    >{ui(label)}</button>
+                                }
+                            }).collect_view()}
+                        }.into_any(),
+                        (None, None, None) => {
+                            view! {
+                                <p class="hint">{tr("Select text or an object on the page to see its editing tools.")}</p>
+                            }
+                                .into_any()
+                        }
+                        (None, None, Some(block)) => {
+                            let titled = block.title_line.is_some();
+                            let is_title = block.kind == wysiwyg::Kind::Title;
+                            let is_list = matches!(block.kind, wysiwyg::Kind::List { .. });
+                            let structural_list = is_list || (block.kind == wysiwyg::Kind::ListItemText && preview_document(frame)
+                                .is_some_and(|document| wysiwyg::selected_list_item(&document).is_some()));
+                            let bibliography_item = structural_list && preview_document(frame)
+                                .and_then(|document| document.active_element())
+                                .and_then(|element| element.closest("ul.bibliography").ok().flatten())
+                                .is_some();
+                            let is_admonition = matches!(block.kind, wysiwyg::Kind::Admonition(_));
+                            let is_table = matches!(block.kind, wysiwyg::Kind::Table { .. });
+                            let compound_list = is_table && preview_document(frame)
+                                .is_some_and(|document| wysiwyg::has_compound_data_list_item(&document));
+                            let editable_table = is_table && preview_document(frame)
+                                .is_some_and(|document| wysiwyg::has_table_shape(&document));
+                            let table_cell = is_table.then(|| preview_document(frame))
+                                .flatten()
+                                .and_then(|document| wysiwyg::table_selection(&document));
+                            let table_range_start = table_cell
+                                .map(|(line, row, cell)| table_structure::TableRange {
+                                    line, anchor: (row, cell), end: (row, cell),
+                                })
+                                .and_then(|range| source.with_untracked(|src| {
+                                    table_structure::table_range_can_merge(src, range)
+                                        .map(|can_merge| (range, can_merge))
+                                }));
+                            let (table_actions, data_rows_selected) = table_cell
+                                .map(|(line, row, cell)| source.with_untracked(|src| table_structure::available_actions(src, line, row, cell)))
+                                .unwrap_or_default();
+                            let source_rows = [table_structure::TableAction::InsertRowBefore, table_structure::TableAction::InsertRowAfter]
+                                .iter().any(|action| table_actions.contains(action));
+                            let insert_in_cell = is_table && preview_document(frame)
+                                .and_then(|document| wysiwyg::table_selection(&document))
+                                .is_some_and(|(line, row, cell)| source.with_untracked(|src| {
+                                    table_structure::cell_block_insertion_mode(src, line, row, cell).is_some()
+                                }));
+                            let data_table_line = is_table.then(|| preview_document(frame))
+                                .flatten().and_then(|document| wysiwyg::table_source_line(&document));
+                            let convertible_data = data_table_line
+                                .is_some_and(|line| source.with_untracked(|src| table_structure::can_convert_data_table(src, line)));
+                            let repeated_cells_can_be_independent = !editable_table && data_table_line.is_some_and(|line| {
+                                source.with_untracked(|src| table_structure::make_repeated_cells_independent(src, line).is_some())
+                            });
+                            let final_row_completion = data_table_line
+                                .and_then(|line| source.with_untracked(|src| table_structure::final_data_row_status(src, line)));
+                            let cell_block_menu = preview_document(frame).and_then(|document| {
+                                wysiwyg::owning_table_cells(&document).find_map(|selection @ (line, row, cell)| {
+                                    let choices = source.with_untracked(|src| table_structure::cell_blocks(src, line, row, cell));
+                                    choices.iter().any(|choice| choice.delete || choice.move_up || choice.move_down)
+                                        .then_some((selection, choices))
+                                })
+                            });
+                            let source_columns = table_actions.contains(&table_structure::TableAction::InsertColumnAfter);
+                            let is_image = block.kind == wysiwyg::Kind::Image;
+                            let can_group_figure = is_image && source.with_untracked(|src| source::image_layout(src, block.line)
+                                .is_some_and(|layout| matches!(layout.float.as_str(), "left" | "right")))
+                                && preview_document(frame).and_then(|document| document.active_element())
+                                    .is_some_and(|image| image.closest(".openblock.float-group").ok().flatten().is_none());
+                            let is_media = matches!(block.kind, wysiwyg::Kind::Media { .. });
+                            let is_equation = block.kind == wysiwyg::Kind::Equation;
+                            let paragraph_style_available = matches!(block.kind, wysiwyg::Kind::Body | wysiwyg::Kind::Verbatim)
+                                && source.with_untracked(|src| paragraph_style::read(src, block.line).is_ok());
+                            let section_style = if matches!(block.kind, wysiwyg::Kind::Heading(_)) {
+                                source.with_untracked(|src| section_styles::read(src, block.line).map(|section| section.style))
+                            } else { None };
+                            let is_section = section_style != Some(section_styles::SectionStyle::Discrete)
+                                && (section_style.is_some() || matches!(block.kind, wysiwyg::Kind::Heading(level) if level > 1));
+                            let wrapper_line = preview_document(frame).and_then(|document| wysiwyg::containing_block_line(&document));
+                            let wrapper_properties = wrapper_line.filter(|line| {
+                                source.with_untracked(|src| block_properties::read(src, *line).is_ok())
+                            });
+                            let style_container = wrapper_line.filter(|line| {
+                                source.with_untracked(|src| container_styles::read(src, *line).is_some())
+                            });
+                            let unwrap_available = style_container.is_some_and(|line| {
+                                source.with_untracked(|src| container_styles::can_unwrap(src, line))
+                            });
+                            let keep_credit_available = !unwrap_available && style_container.is_some_and(|line| {
+                                source.with_untracked(|src| container_styles::unwrap_keep_quote_credit(src, line).is_ok())
+                            });
+                            let keep_title_available = !unwrap_available && style_container.is_some_and(|line| {
+                                source.with_untracked(|src| container_styles::unwrap_keep_title(src, line).is_ok())
+                            });
+                            let block_line = match block.kind {
+                                wysiwyg::Kind::Body | wysiwyg::Kind::Break { .. } | wysiwyg::Kind::Verbatim
+                                | wysiwyg::Kind::Admonition(_) | wysiwyg::Kind::Image | wysiwyg::Kind::Media { .. } | wysiwyg::Kind::Equation | wysiwyg::Kind::Diagram | wysiwyg::Kind::List { .. } => Some(block.line),
+                                wysiwyg::Kind::Table { .. } => preview_document(frame).and_then(|document| wysiwyg::table_source_line(&document)),
+                                _ => None,
+                            };
+                            let fixed_columns = block.kind
+                                == wysiwyg::Kind::Table {
+                                    fixed_columns: true,
+                                };
+                            let condition_line = block_line.filter(|line| {
+                                source.with_untracked(|src| conditional_edit::read(src, *line).is_ok())
+                            });
+                            // A heading is a title already; AsciiDoc gives it none.
+                            let takes_title = !matches!(block.kind, wysiwyg::Kind::Heading(_) | wysiwyg::Kind::Break { .. } | wysiwyg::Kind::ListItemText);
+                            view! {
+                                <span class="chip">{ui(describe(block.kind))}</span>
+
+                                <Show when=move || block.kind == (wysiwyg::Kind::Break { page: true })>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_page_break_style(block.line)
+                                    >{tr("Page break properties")}</button>
+                                </Show>
+
+                                <Show when=move || paragraph_style_available>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_paragraph_style(block.line)
+                                    >{icon("sliders")}{tr("Paragraph properties")}</button>
+                                </Show>
+
+                                <Show when=move || section_style.is_some()>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_section_style(block.line)
+                                    >{icon("sliders")}{tr("Section properties")}</button>
+                                </Show>
+                                <Show when=move || is_section>
+                                    {[
+                                        section_edit::SectionPlacement::Before,
+                                        section_edit::SectionPlacement::After,
+                                        section_edit::SectionPlacement::Child,
+                                    ].into_iter().map(|placement| view! {
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_section_at(block.line, placement)
+                                        >{ui(placement.label())}</button>
+                                    }).collect_view()}
+                                    <Show when=move || section_style != Some(section_styles::SectionStyle::BookPart)>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| choose_section_parent(block.line)
+                                        >{tr("Move into section…")}</button>
+                                    </Show>
+                                    <Show when=move || matches!(block.kind, wysiwyg::Kind::Heading(level) if level > 2)>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| promote_section(block.line)
+                                        >{tr("Promote section")}</button>
+                                    </Show>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| move_section(block.line, section_edit::SectionDirection::Up)
+                                    >{tr("Move section up")}</button>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| move_section(block.line, section_edit::SectionDirection::Down)
+                                    >{tr("Move section down")}</button>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_tag(block.line, None, true)
+                                    >{tr("Section reuse tag…")}</button>
+                                    <button class="button danger" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| delete_section(block.line)
+                                    >{icon("trash")}{tr("Delete section")}</button>
+                                </Show>
+                                {block_line.map(|line| view! {
+                                    <details class="block-actions">
+                                        <summary on:mousedown=|event| event.prevent_default()>{tr("Organize block")}</summary>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| move_block(line, block_edit::BlockDirection::Up)
+                                        >{icon("up")}{tr("Move block up")}</button>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| move_block(line, block_edit::BlockDirection::Down)
+                                        >{icon("down")}{tr("Move block down")}</button>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| duplicate_block(line)
+                                        >{tr("Duplicate block")}</button>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            title=tr("Keep this block and the following block on the same page when they fit")
+                                            on:click=move |_| keep_blocks_together(Some(line))
+                                        >{tr("Keep with next block in PDF")}</button>
+                                        <button class="button danger" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| delete_block(line)
+                                        >{ui(format!("Delete {}", describe(block.kind).to_lowercase()))}</button>
+                                        <Show when=move || condition_line == Some(line)>
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| open_condition(line)
+                                            >{tr("Content condition")}</button>
+                                        </Show>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_tag(line, None, false)
+                                        >{tr("Reuse tag…")}</button>
+                                    </details>
+                                })}
+                                {wrapper_line.map(|line| view! {
+                                    <details class="block-actions">
+                                        <summary on:mousedown=|event| event.prevent_default()>{tr("Organize container")}</summary>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| move_block(line, block_edit::BlockDirection::Up)
+                                        >{tr("Move container up")}</button>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| move_block(line, block_edit::BlockDirection::Down)
+                                        >{tr("Move container down")}</button>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| duplicate_block(line)
+                                        >{tr("Duplicate container")}</button>
+                                        <Show when=move || unwrap_available>
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| unwrap_container(line, block.line, false)
+                                            >{tr("Remove wrapper")}</button>
+                                        </Show>
+                                        <Show when=move || keep_title_available>
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| unwrap_container(line, block.line, true)
+                                            >{tr("Remove wrapper and keep title")}</button>
+                                        </Show>
+                                        <Show when=move || keep_credit_available>
+                                            <button class="button" on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| open_keep_quote_credit(line, block.line)
+                                            >{tr("Remove quote wrapper and keep credit…")}</button>
+                                        </Show>
+                                        <button class="button danger" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| delete_block(line)
+                                        >{tr("Delete container")}</button>
+                                    </details>
+                                })}
+                                {style_container.map(|line| view! {
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_container_style(line, block.line)
+                                    >{tr("Container style")}</button>
+                                })}
+
+                                <Show when=move || takes_title>
+                                    <button
+                                        class="button"
+                                        title=tr(if titled { "Remove the block title" } else { "Add a block title" })
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_title(!titled)
+                                    >
+                                        {tr(if titled { "Remove title" } else { "Add title" })}
+                                    </button>
+                                </Show>
+                                <Show when=move || takes_title && !is_image && !is_table && !is_media && !is_equation>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_block_properties(block.line)
+                                    >{tr("Block properties")}</button>
+                                </Show>
+                                <Show when=move || block.kind == wysiwyg::Kind::Body>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_attributes(Some(block.line))
+                                    >{tr("Attributes before paragraph…")}</button>
+                                </Show>
+                                <Show when=move || block.kind == wysiwyg::Kind::Body && active_styles.with(|styles| styles.iter().any(|style| style.supports(named_styles::Scope::Paragraph)))>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_named_style(NamedStyleTarget::Paragraph(block.line))
+                                    >{tr("Named paragraph style…")}</button>
+                                </Show>
+                                <Show when=move || structural_list>
+                                    <Show when=move || bibliography_item>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_bibliography(None)
+                                        >{tr("Bibliography entry")}</button>
+                                    </Show>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_list_properties()
+                                    >{icon("sliders")}{tr("List properties")}</button>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_insert_block(InsertBlockTarget::ListItem)
+                                    >{tr("Insert in list item…")}</button>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_image_panel(true)
+                                    >{tr("Insert image in list item…")}</button>
+                                </Show>
+                                <Show when=move || block.kind == wysiwyg::Kind::Verbatim>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_callouts()
+                                    >{tr("Callouts")}</button>
+                                </Show>
+                                {wrapper_properties.map(|line| view! {
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_block_properties(line)
+                                    >{tr("Container properties")}</button>
+                                })}
+
+                                <Show when=move || is_admonition>
+                                    <span class="tool-group-label">{tr("Admonition type")}</span>
+                                    {ADMONITION_ICONS
+                                        .iter()
+                                        .map(|(label, icon)| {
+                                            view! {
+                                                <button
+                                                    class="button icon"
+                                                    title=tr(*label)
+                                                    class:active=move || {
+                                                        editing.get().map(|block| block.kind)
+                                                            == Some(wysiwyg::Kind::Admonition(label))
+                                                    }
+                                                    on:mousedown=|ev| ev.prevent_default()
+                                                    on:click=move |_| apply_admonition(Some(label))
+                                                >
+                                                    {*icon}
+                                                </button>
+                                            }
+                                        })
+                                        .collect_view()}
+                                    <button
+                                        class="button"
+                                        title=tr("Turn this back into an ordinary paragraph")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_admonition(None)
+                                    >
+                                        {tr("Remove")}
+                                    </button>
+                                </Show>
+
+                                <Show when=move || is_image>
+                                    <span class="tool-group-label">{tr("Picture")}</span>
+                                    <Show when=move || can_group_figure>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| group_floats(block.line, None)
+                                        >{tr("Group with next block")}</button>
+                                    </Show>
+                                    <button
+                                        class="button"
+                                        title=tr("Point this image somewhere else, or describe it differently")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| edit_image(block.line)
+                                    >
+                                        {icon("pencil")}{tr("Edit image")}
+                                    </button>
+                                    <button
+                                        class="button danger"
+                                        title=tr("Delete this image")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| drop_image()
+                                    >
+                                        {tr("Remove")}
+                                    </button>
+                                </Show>
+                                <Show when=move || is_media>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| edit_media(block.line)
+                                    >{tr("Edit media")}</button>
+                                </Show>
+                                <Show when=move || is_equation>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_equation(Some(block.line))
+                                    >{tr("Edit equation")}</button>
+                                </Show>
+
+                                <Show when=move || is_table>
+                                    {final_row_completion.map(|status| {
+                                        let reason = status.err();
+                                        view! {
+                                            <button class="button" disabled=reason.is_some()
+                                                title=ui(reason.unwrap_or("Show the existing values and fill the remaining cells"))
+                                                on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| complete_final_data_row()
+                                            >{tr("Complete final row")}</button>
+                                            {reason.map(|reason| view! { <span class="hint">{ui(reason)}</span> })}
+                                        }
+                                    })}
+                                    <Show when=move || convertible_data>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| convert_data_table()
+                                        >{tr("Convert to editable table")}</button>
+                                    </Show>
+                                    <Show when=move || repeated_cells_can_be_independent>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            title=tr("Keep the table layout and make each repeated cell editable on its own")
+                                            on:click=move |_| make_repeated_cells_independent()
+                                        >{tr("Make repeated cells independent")}</button>
+                                    </Show>
+                                    <Show when=move || insert_in_cell>
+                                        <button class="button" on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| open_insert_block(InsertBlockTarget::TableCell)
+                                        >{tr("Insert in table cell…")}</button>
+                                    </Show>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| {
+                                            if let Some(line) = preview_document(frame).and_then(|document| wysiwyg::table_source_line(&document)) {
+                                                open_table_properties(line);
+                                            }
+                                        }
+                                    >{icon("sliders")}{tr("Table properties")}</button>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| open_cell_properties()
+                                    >{icon("sliders")}{tr("Cell properties")}</button>
+                                    {table_range_start.map(|(start, can_merge)| view! {
+                                        <button class="button"
+                                            data-table-range-control=""
+                                            class:active=move || table_range.get().is_some()
+                                            aria-pressed=move || table_range.get().is_some().to_string()
+                                            title=tr(if can_merge {
+                                                "Select cells with Shift and arrow keys or Shift-click. Press Enter to merge, Delete to clear, or Escape to cancel."
+                                            } else {
+                                                "Select cells with Shift and arrow keys or Shift-click. Paste data, press Delete to clear, or press Escape to cancel."
+                                            })
+                                            on:mousedown=|event| event.prevent_default()
+                                            on:click=move |_| select_table_cells(start)
+                                        >{tr("Select cells")}</button>
+                                        <Show when=move || table_range.get().is_some_and(|range| range.anchor != range.end)>
+                                            <Show when=move || can_merge>
+                                                <button class="button" data-table-range-control=""
+                                                    on:mousedown=|event| event.prevent_default()
+                                                    on:click=move |_| edit_selected_table_cells(table_structure::TableRangeAction::Merge)
+                                                >{tr("Merge selected cells")}</button>
+                                            </Show>
+                                            <button class="button" data-table-range-control=""
+                                                on:mousedown=|event| event.prevent_default()
+                                                on:click=move |_| edit_selected_table_cells(table_structure::TableRangeAction::Clear)
+                                            >{tr("Clear selected cells")}</button>
+                                        </Show>
+                                    })}
+                                    <button class="button danger" title=tr("Delete the whole table")
+                                        on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| drop_table()
+                                    >{icon("trash")}{tr("Delete table")}</button>
+                                    {command_menu::table_groups(&table_actions, data_rows_selected)
+                                        .into_iter().map(|(group, commands)| view! {
+                                            <span class="tool-group-label">{ui(group)}</span>
+                                            {commands.into_iter().map(|(action, label)| view! {
+                                                <button class="button" data-table-range-control=""
+                                                    on:mousedown=|event| event.prevent_default()
+                                                    on:click=move |_| change_table_structure(action, table_cell)
+                                                >{ui(label)}</button>
+                                            }).collect_view()}
+                                        }).collect_view()}
+                                </Show>
+                                {cell_block_menu.map(|(selection, choices)| view! {
+                                    <details class="block-actions text-style-menu">
+                                        <summary on:mousedown=|event| event.prevent_default()>{tr("Organize cell blocks")}</summary>
+                                        <div class="text-style-actions outline-actions">
+                                            {choices.into_iter().enumerate().map(|(index, choice)| {
+                                                let label = choice.label;
+                                                let accessible_label = label.clone();
+                                                view! {
+                                                <div role="group" aria-label=accessible_label>
+                                                    <div>{label}</div>
+                                                    <button class="button" disabled=!choice.move_up
+                                                        on:mousedown=|event| event.prevent_default()
+                                                        on:click=move |_| change_cell_block(selection, index, table_structure::CellBlockAction::MoveUp)
+                                                    >{tr("Move up")}</button>
+                                                    <button class="button" disabled=!choice.move_down
+                                                        on:mousedown=|event| event.prevent_default()
+                                                        on:click=move |_| change_cell_block(selection, index, table_structure::CellBlockAction::MoveDown)
+                                                    >{tr("Move down")}</button>
+                                                    <button class="button danger" disabled=!choice.delete
+                                                        on:mousedown=|event| event.prevent_default()
+                                                        on:click=move |_| {
+                                                            if let Some(line) = choice.delete_by_line {
+                                                                delete_block(line);
+                                                            } else {
+                                                                change_cell_block(selection, index, table_structure::CellBlockAction::Delete);
+                                                            }
+                                                        }
+                                                    >{tr("Delete")}</button>
+                                                </div>
+                                                }
+                                            }).collect_view()}
+                                        </div>
+                                    </details>
+                                })}
+                                <Show when=move || editable_table>
+                                    <span class="tool-group-label">{tr("Table structure")}</span>
+                                    <Show when=move || !source_rows>
+                                    <button
+                                        class="button"
+                                        title=tr("Add a row below this one")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_row(true)
+                                    >
+                                        {tr("Add row")}
+                                    </button>
+                                    <button
+                                        class="button"
+                                        title=tr("Delete this row")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_row(false)
+                                    >
+                                        {tr("Remove row")}
+                                    </button>
+                                    </Show>
+                                    <Show when=move || !source_columns>
+                                    <button
+                                        class="button"
+                                        title=tr(if fixed_columns {
+                                            "This table's cols attribute pins its columns"
+                                        } else {
+                                            "Add a column beside this one"
+                                        })
+                                        disabled=move || fixed_columns
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_column(true)
+                                    >
+                                        {tr("Add column")}
+                                    </button>
+                                    <button
+                                        class="button"
+                                        title=tr(if fixed_columns {
+                                            "This table's cols attribute pins its columns"
+                                        } else {
+                                            "Delete this column"
+                                        })
+                                        disabled=move || fixed_columns
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_column(false)
+                                    >
+                                        {tr("Remove column")}
+                                    </button>
+                                    </Show>
+
+                                </Show>
+
+                                <Show when=move || structural_list || compound_list>
+                                    <span class="tool-group-label">{tr("List item")}</span>
+                                    <button class="button"
+                                        on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| {
+                                            if structural_list { insert_list_item(false); }
+                                            else { edit_list_item(list_edit::ListAction::InsertBefore); }
+                                        }
+                                    >{icon("plus")}{tr("Insert item before")}</button>
+                                    <button class="button"
+                                        on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| {
+                                            if structural_list { insert_list_item(true); }
+                                            else { edit_list_item(list_edit::ListAction::InsertAfter); }
+                                        }
+                                    >{icon("plus")}{tr("Insert item after")}</button>
+                                </Show>
+                                <Show when=move || structural_list || compound_list>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| edit_list_item(list_edit::ListAction::Up)
+                                    >{icon("up")}{tr("Move item up")}</button>
+                                    <button class="button" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| edit_list_item(list_edit::ListAction::Down)
+                                    >{icon("down")}{tr("Move item down")}</button>
+                                    <button class="button danger" on:mousedown=|event| event.prevent_default()
+                                        on:click=move |_| edit_list_item(list_edit::ListAction::Delete)
+                                    >{icon("trash")}{tr("Delete item")}</button>
+                                </Show>
+                                <Show when=move || structural_list>
+                                    <button
+                                        class="button"
+                                        title=tr("Make this item a task, or an ordinary one again")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_task(None)
+                                    >
+                                        {tr("Task")}
+                                    </button>
+                                    <button
+                                        class="button"
+                                        title=tr("Mark this task done")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_task(Some(true))
+                                    >
+                                        {icon("check")}{tr("Mark done")}
+                                    </button>
+                                    <button
+                                        class="button"
+                                        title=tr("Mark this task not done")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_task(Some(false))
+                                    >
+                                        {tr("Mark incomplete")}
+                                    </button>
+                                </Show>
+                                <Show when=move || structural_list && !bibliography_item>
+                                    <span class="tool-group-label">{tr("Nesting")}</span>
+                                    <button
+                                        class="button"
+                                        title=tr("Outdent: lift this item out a level (shift+tab)")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_indent(true)
+                                    >
+                                        {icon("outdent")}{tr("Outdent")}
+                                    </button>
+                                    <button
+                                        class="button"
+                                        title=tr("Indent: nest this item under the one above (tab)")
+                                        on:mousedown=|ev| ev.prevent_default()
+                                        on:click=move |_| apply_indent(false)
+                                    >
+                                        {icon("indent")}{tr("Indent")}
+                                    </button>
+                                </Show>
+
+                                <Show when=move || is_title>
+                                    <span class="hint">{tr("Titles are a single line")}</span>
+                                </Show>
+                            }
+                                .into_any()
+                        }
+                    }}
+                    </Show>
+                </div>
+            </aside>
+        </Show>
+
         <div class="panes" class:rich=move || mode.get() == Mode::Rich class:pdf-hidden=pdf_open>
+            <Show when=move || browsing_documents.get()>
+                <section class="panel authoring-panel" aria-label=tr("Open project document")>
+                    <p class="document-panel-note">{tr("Open a document in a new tab. Your current draft stays here.")}</p>
+                    <ProjectFileChooser owner=owner_path.get_value().unwrap_or_default() kind=project::ProjectFileKind::Open
+                        choose=Callback::new(move |target: String| {
+                            let url = resources.get_value().and_then(|r| r.url(&owner_path.get_value()?, &target));
+                            if let Some(url) = url && let Some(window) = web_sys::window()
+                                && window.open_with_url_and_target_and_features(&url, "_blank", "noopener").is_ok() {
+                                close_browser(());
+                            } else {
+                                notice.set(Some("Unable to open the selected project document.".into()));
+                            }
+                        }) cancel=Callback::new(close_browser) />
+                </section>
+            </Show>
             {move || passthrough_panel.get().map(|block| view! {
                 <crate::passthrough_block::PlainPassthroughPanel block
                     apply=Callback::new(apply_plain_passthrough)
@@ -7283,7 +7515,8 @@ pub fn App(
                     apply=Callback::new(apply_review_comment) cancel=Callback::new(move |_| close_block_properties()) />
             })}
         <Show when=move || document_panel.get().is_some()>
-            <form class="panel document-panel" aria-label="Document settings"
+            <form class="panel document-panel" aria-label=tr("Document settings")
+                data-panel-title=move || crate::i18n::text(if document_panel.get() == Some(DocumentPanel::New) { "New document" } else { "Document settings" })
                 on:submit=move |event| { event.prevent_default(); submit_document_panel(); }
                 on:keydown=move |event: KeyboardEvent| {
                     if event.key() == "Escape" && !event.is_composing() {
@@ -7299,11 +7532,11 @@ pub fn App(
                 {move || match settings_legacy.get() {
                     crate::legacy_title::Check::Regular => ().into_any(),
                     crate::legacy_title::Check::Pending => view! {
-                        <p role="status" class="document-panel-note">"Checking underlined headings with the publishing profile…"</p>
+                        <p role="status" class="document-panel-note">{tr("Checking underlined headings with the publishing profile…")}</p>
                     }.into_any(),
                     crate::legacy_title::Check::Blocked(message) => view! {
                         <p role=if settings_possible_legacy_title.get() { "alert" } else { "status" }
-                            class="document-panel-note">{message}</p>
+                            class="document-panel-note">{ui(message)}</p>
                     }.into_any(),
                     crate::legacy_title::Check::Ready(conversion) => {
                         let label = match (conversion.includes_title(), conversion.headings.len()) {
@@ -7312,30 +7545,30 @@ pub fn App(
                             (false, _) => "Convert headings",
                         };
                         view! {
-                            <p class="document-panel-note">"Convert the underlined title or headings to edit them. The publishing check confirmed the same PDF."</p>
-                            <button class="button" type="button" on:click=move |_| convert_legacy_headings()>{label}</button>
+                            <p class="document-panel-note">{tr("Convert the underlined title or headings to edit them. The publishing check confirmed the same PDF.")}</p>
+                            <button class="button" type="button" on:click=move |_| convert_legacy_headings()>{ui(label)}</button>
                         }.into_any()
                     }
                 }}
-                <Show when=move || settings_legacy.with(|check| !check.requires_title_conversion(settings_possible_legacy_title.get()))>
+                <Show when=can_edit_settings>
                 <Show when=move || !settings_manual.get()>
-                    <label>"Title"
+                    <label>{tr("Title")}
                         <input node_ref=document_title type="text" prop:value=settings_title
                             on:input=move |event| settings_title.set(event_target_value(&event))/>
                     </label>
                 </Show>
                 <Show when=move || settings_manual.get()>
-                    <label>"Command name"
+                    <label>{tr("Command name")}
                         <input node_ref=document_title type="text"
                             prop:value=move || settings_manual_page.with(|manual| manual.command.clone())
                             on:input=move |event| settings_manual_page.update(|manual| manual.command = event_target_value(&event))/>
                     </label>
-                    <label>"Volume"
+                    <label>{tr("Volume")}
                         <input type="text"
                             prop:value=move || settings_manual_page.with(|manual| manual.volume.clone())
                             on:input=move |event| settings_manual_page.update(|manual| manual.volume = event_target_value(&event))/>
                     </label>
-                    <label>"Purpose"
+                    <label>{tr("Purpose")}
                         <input type="text"
                             prop:value=move || settings_manual_page.with(|manual| manual.purpose.clone())
                             on:input=move |event| settings_manual_page.update(|manual| manual.purpose = event_target_value(&event))/>
@@ -7343,19 +7576,23 @@ pub fn App(
                 </Show>
                 <DocumentAuthorFields authors=settings_authors />
                 <Show when=move || !settings_manual.get()>
-                    <label>"Subtitle"
+                    <label>{tr("Subtitle")}
                         <input type="text" prop:value=settings_subtitle
                             on:input=move |event| settings_subtitle.set(event_target_value(&event))/>
                     </label>
                 </Show>
-                <label class="document-template">"Template"
+                <label class="document-template">{tr("Template")}
                     <select disabled=customizing on:change=move |event| settings_template.set(event_target_value(&event).parse().ok())>
-                        <option value="" selected=move || settings_template.get().is_none()>"Current settings"</option>
+                        <option value="" selected=move || settings_template.get().is_none()>{tr("Current settings")}</option>
                         {move || {
                             template_revision.track();
                             templates.with_value(|templates| templates.iter().enumerate().map(|(index, template)| {
                             let unavailable = template.diagnostic.is_some();
-                            let name = if unavailable { format!("{} (unavailable)", template.label) } else { template.label.clone() };
+                            let name = if index < 3 {
+                                crate::i18n::text(&template.label)
+                            } else if unavailable {
+                                crate::i18n::text(format!("{} (unavailable)", template.label))
+                            } else { template.label.clone() };
                             view! {
                                 <option value=index.to_string() disabled=unavailable selected=move || settings_template.get() == Some(index)>{name}</option>
                             }
@@ -7383,22 +7620,22 @@ pub fn App(
                         }) />
                 })}
                 {move || settings_template.get().and_then(|index| templates.with_value(|items| items.get(index)?.diagnostic.clone())).map(|message| view! {
-                    <p role="status" class="authoring-error">{format!("Could not load this publishing template. {message}")}</p>
+                    <p role="status" class="authoring-error">{ui(format!("Could not load this publishing template. {message}"))}</p>
                 })}
                 <label class="document-checkbox">
                     <input type="checkbox" prop:checked=settings_contents
                         on:change=move |event| settings_contents.set(event_target_checked(&event))/>
-                    "Show table of contents"
+                    {tr("Show table of contents")}
                 </label>
                 <DocumentFormattingFields formatting=settings_formatting show_contents=settings_contents book=Signal::derive(move || {
                     let doctype = settings_template.get().and_then(|index| templates.with_value(|items| items.get(index)?.doctype.clone()));
                     doctype.map_or_else(|| settings_formatting.with(|formatting| formatting.book), |kind| kind == "book")
                 }) />
                 <details class="document-layout">
-                    <summary class="button">"Images"</summary>
+                    <summary class="button">{tr("Images")}</summary>
                     <div class="document-layout-fields">
-                        <label>"Default image folder"
-                            <input type="text" prop:value=settings_image_folder placeholder="Document folder"
+                        <label>{tr("Default image folder")}
+                            <input type="text" prop:value=settings_image_folder placeholder=tr("Document folder")
                                 on:input=move |event| settings_image_folder.set(event_target_value(&event)) />
                         </label>
                         {move || project_image_owner.get().map(|owner| view! {
@@ -7406,18 +7643,18 @@ pub fn App(
                         })}
                         <button class="button" type="button" disabled=move || settings_image_folder.with(String::is_empty)
                             on:click=move |_| settings_image_folder.set(String::new())
-                        >"Use document folder"</button>
+                        >{tr("Use document folder")}</button>
                     </div>
                 </details>
                 <details class="document-layout">
-                    <summary class="button">"Revision information"</summary>
+                    <summary class="button">{tr("Revision information")}</summary>
                     <div class="document-layout-fields">
-                        <label>"Revision number" <input type="text"
+                        <label>{tr("Revision number")} <input type="text"
                             prop:value=move || settings_revision.with(|revision| revision.number.clone())
                             on:input=move |event| settings_revision.update(|revision| revision.number = event_target_value(&event)) />
                         </label>
-                        <label>"Revision label"
-                            <select aria-label="Revision label" on:change=move |event| {
+                        <label>{tr("Revision label")}
+                            <select aria-label=tr("Revision label") on:change=move |event| {
                                 let label = match event_target_value(&event).as_str() {
                                     "custom" => document_settings::RevisionLabel::Custom(String::new()),
                                     "hidden" => document_settings::RevisionLabel::Hidden,
@@ -7426,12 +7663,12 @@ pub fn App(
                                 settings_revision_label.set(label);
                             }>
                                 {[("", "Document default"), ("custom", "Custom label"), ("hidden", "No label")].into_iter().map(|(value, text)| view! {
-                                    <option value=value selected=move || settings_revision_label.with(|label| label.choice() == value)>{text}</option>
+                                    <option value=value selected=move || settings_revision_label.with(|label| label.choice() == value)>{ui(text)}</option>
                                 }).collect_view()}
                             </select>
                         </label>
                         <Show when=move || settings_revision_label.with(|label| matches!(label, document_settings::RevisionLabel::Custom(_)))>
-                            <label>"Custom revision label" <input type="text"
+                            <label>{tr("Custom revision label")} <input type="text"
                                 prop:value=move || settings_revision_label.with(|label| match label {
                                     document_settings::RevisionLabel::Custom(text) => text.clone(),
                                     _ => String::new(),
@@ -7439,25 +7676,29 @@ pub fn App(
                                 on:input=move |event| settings_revision_label.set(document_settings::RevisionLabel::Custom(event_target_value(&event))) />
                             </label>
                         </Show>
-                        <label>"Revision date" <input type="text"
+                        <label>{tr("Revision date")} <input type="text"
                             prop:value=move || settings_revision.with(|revision| revision.date.clone())
                             on:input=move |event| settings_revision.update(|revision| revision.date = event_target_value(&event)) />
                         </label>
-                        <label>"Revision note" <input type="text"
+                        <label>{tr("Revision note")} <input type="text"
                             prop:value=move || settings_revision.with(|revision| revision.remark.clone())
                             on:input=move |event| settings_revision.update(|revision| revision.remark = event_target_value(&event)) />
                         </label>
                     </div>
                 </details>
-                <button class="button" type="submit" disabled=customizing>
-                    {move || if document_panel.get() == Some(DocumentPanel::New) { "Create document" } else { "Apply settings" }}
-                </button>
                 </Show>
-                <button class="button" type="button" on:click=move |_| close_document_panel()>"Cancel"</button>
                 <Show when=move || document_panel.get() == Some(DocumentPanel::New) && modified()>
-                    <span class="document-panel-note">"The current draft has unsaved changes. Save a copy before creating a document if you need to keep it."</span>
+                    <span class="document-panel-note">{tr("The current draft has unsaved changes. Save a copy before creating a document if you need to keep it.")}</span>
                 </Show>
-                {move || settings_error.get().map(|error| view! { <span class="document-panel-note" role="alert">{error}</span> })}
+                {move || settings_error.get().map(|error| view! { <span class="document-panel-note" role="alert">{ui(error)}</span> })}
+                <div class="sheet-footer">
+                    <Show when=can_edit_settings>
+                        <button class="button" type="submit" disabled=customizing>
+                            {move || crate::i18n::text(if document_panel.get() == Some(DocumentPanel::New) { "Create document" } else { "Apply settings" })}
+                        </button>
+                    </Show>
+                    <button class="button" type="button" on:click=move |_| close_document_panel()>{tr("Cancel")}</button>
+                </div>
             </form>
         </Show>
         <Show when=move || mode.get() == Mode::Rich && link_panel.get()>
@@ -7472,9 +7713,9 @@ pub fn App(
             }>
                 <Show when=move || !link_picker_open() fallback=move || view! {
                     <label class="link-picker">
-                        "Link in document"
+                        {tr("Link in document")}
                         <select node_ref=link_picker on:change=move |event| choose_link(event_target_value(&event).parse().ok())>
-                            <option value="" disabled=true selected=move || chosen_link.get().is_none()>"Choose a link"</option>
+                            <option value="" disabled=true selected=move || chosen_link.get().is_none()>{tr("Choose a link")}</option>
                             {move || editable_links.with(|links| {
                                 let mut seen = std::collections::HashMap::new();
                                 links.iter().enumerate().map(|(index, link)| {
@@ -7491,28 +7732,28 @@ pub fn App(
                     </label>
                 }>
                     <span class="chip">
-                        {move || match link_action.get() {
+                        {move || crate::i18n::text(match link_action.get() {
                             Some(link_controls::Action::AddSection) => section_insertion.with(|scope|
                                 scope.map_or("New section at end of document", |(placement, _)| placement.label())),
                             Some(link_controls::Action::EditSection(_)) => "Section link",
                             Some(link_controls::Action::EditInline(_)) => "Edit link",
-                            _ if link_selected.get() => "Over the selection",
-                            _ => "At the caret",
-                        }}
+                            _ if link_selected.get() => "Link selected text",
+                            _ => "Insert link",
+                        })}
                     </span>
                 </Show>
 
                 <Show when=move || matches!(link_action.get(), None | Some(link_controls::Action::EditInline(_)))
                     && !document_link.get() && !link_picker_open() && local_link_targets.with(|targets| !targets.is_empty())>
-                    <label>"Destination in this document"
-                        <select aria-label="Destination in this document" on:change=move |event| {
+                    <label>{tr("Destination in this document")}
+                        <select aria-label=tr("Destination in this document") on:change=move |event| {
                             let target = event_target_value(&event);
                             if !target.is_empty() {
                                 chosen_local_link.set(Some(target.clone()));
                                 link_url.set(target);
                             }
                         }>
-                            <option value="" disabled=true selected=move || local_link_targets.with(|targets| link_url.with(|url| !targets.iter().any(|target| &target.address == url)))>"Choose a destination"</option>
+                            <option value="" disabled=true selected=move || local_link_targets.with(|targets| link_url.with(|url| !targets.iter().any(|target| &target.address == url)))>{tr("Choose a destination")}</option>
                             {move || local_link_targets.with(|targets| crate::reference_targets::Kind::ALL.into_iter().filter_map(|kind| {
                                 let mut choices = targets.iter().filter(|target| target.kind == kind).peekable();
                                 choices.peek()?;
@@ -7522,7 +7763,7 @@ pub fn App(
                                     let label = target.label.clone();
                                     view! { <option value=address selected=move || link_url.with(|url| *url == selected)>{label}</option> }
                                 }).collect_view();
-                                Some(view! { <optgroup label=kind.group()>{options}</optgroup> })
+                                Some(view! { <optgroup label=tr(kind.group())>{options}</optgroup> })
                             }).collect_view())}
                         </select>
                     </label>
@@ -7534,7 +7775,7 @@ pub fn App(
                             chosen_local_link.set(None);
                             notice.set(None);
                         } />
-                        "Cross-reference to another AsciiDoc document"
+                        {tr("Cross-reference to another AsciiDoc document")}
                     </label>
                 </Show>
                 {move || {
@@ -7557,7 +7798,7 @@ pub fn App(
                     || new_section_style.get() == section_styles::SectionStyle::Normal
                     || section_insertion.with(Option::is_some)>
                 <label>
-                    "Link to"
+                    {tr("Link to")}
                     <input
                         node_ref=link_destination
                         type="text"
@@ -7577,31 +7818,31 @@ pub fn App(
                     <label class="table-option">
                         <input type="checkbox" prop:checked=generated_link_text
                             on:change=move |event| generated_link_text.set(event_target_checked(&event)) />
-                        "Use destination text"
+                        {tr("Use destination text")}
                     </label>
                 </Show>
                 <Show when=move || is_local_reference() && generated_link_text.get()>
                     <label class="link-picker">
-                        "Reference text style"
+                        {tr("Reference text style")}
                         <select on:change=move |event| reference_text_style.set(event_target_value(&event))>
-                            <option value="" selected=move || reference_text_style.with(String::is_empty)>"Document setting"</option>
-                            <option value="basic" selected=move || reference_text_style.with(|style| style == "basic")>"Title only"</option>
-                            <option value="short" selected=move || reference_text_style.with(|style| style == "short")>"Short"</option>
-                            <option value="full" selected=move || reference_text_style.with(|style| style == "full")>"Full"</option>
+                            <option value="" selected=move || reference_text_style.with(String::is_empty)>{tr("Document setting")}</option>
+                            <option value="basic" selected=move || reference_text_style.with(|style| style == "basic")>{tr("Title only")}</option>
+                            <option value="short" selected=move || reference_text_style.with(|style| style == "short")>{tr("Short")}</option>
+                            <option value="full" selected=move || reference_text_style.with(|style| style == "full")>{tr("Full")}</option>
                             {move || {
                                 let style = reference_text_style.get();
                                 (!matches!(style.as_str(), "" | "basic" | "short" | "full")).then(|| view! {
-                                    <option value=style selected=true>"Current style"</option>
+                                    <option value=style selected=true>{tr("Current style")}</option>
                                 })
                             }}
                         </select>
                     </label>
                 </Show>
                 <label>
-                    "Text"
+                    {tr("Text")}
                     <input
                         type="text"
-                        placeholder="What the link says"
+                        placeholder=tr("What the link says")
                         disabled=move || !editable_links.with(Vec::is_empty) && chosen_link.get().is_none()
                             || generated_link_text.get() && is_local_reference()
                         prop:value=link_text
@@ -7618,22 +7859,22 @@ pub fn App(
                 </Show>
                 <Show when=move || matches!(link_action.get(), Some(link_controls::Action::AddSection))
                     && section_insertion.with(Option::is_none)>
-                    <label>"Section style"
-                        <select aria-label="Section style" on:change=move |event| {
+                    <label>{tr("Section style")}
+                        <select aria-label=tr("Section style") on:change=move |event| {
                             let value = event_target_value(&event);
                             if let Some(style) = section_styles::SectionStyle::ALL.into_iter().find(|style| style.label() == value) {
                                 new_section_style.set(style);
                             }
                         }>
                             {move || source.with(|text| section_styles::available_new_styles(text)).into_iter().map(|style| view! {
-                                <option value=style.label() selected=move || new_section_style.get() == style>{style.label()}</option>
+                                <option value=style.label() selected=move || new_section_style.get() == style>{ui(style.label())}</option>
                             }).collect_view()}
                         </select>
                     </label>
                 </Show>
                 <Show when=move || matches!(link_action.get(), Some(link_controls::Action::AddSection))
                     && new_section_style.get() == section_styles::SectionStyle::BookPart>
-                    <label>"First chapter"
+                    <label>{tr("First chapter")}
                         <input type="text" prop:value=first_chapter on:input=move |event| first_chapter.set(event_target_value(&event)) />
                     </label>
                 </Show>
@@ -7649,20 +7890,20 @@ pub fn App(
                         _ => link_url.get().trim().is_empty(),
                     }
                 >
-                    {move || match link_action.get() {
+                    {move || crate::i18n::text(match link_action.get() {
                         Some(link_controls::Action::AddSection) => "Add section",
                         Some(_) => "Save link",
                         None if !editable_links.with(Vec::is_empty) => "Save link",
                         None => "Insert link",
-                    }}
+                    })}
                 </button>
 
                 <Show when=move || matches!(link_action.get(), Some(link_controls::Action::EditInline(_)))>
-                    <button class="button" type="button" on:click=move |_| remove_link()>"Remove link"</button>
+                    <button class="button" type="button" on:click=move |_| remove_link()>{tr("Remove link")}</button>
                 </Show>
                 <div class="spacer"></div>
                 <button class="button" type="button" on:click=move |_| close_link_panel()>
-                    "Close"
+                    {tr("Close")}
                 </button>
             </form>
         </Show>
@@ -7691,7 +7932,7 @@ pub fn App(
 
             <div class="preview" data-document-filename=move || local_filename.get()>
                 <iframe
-                    node_ref=frame
+                    node_ref=frame title=tr("Document canvas")
                     sandbox=project_composition.then_some("allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads")
                     srcdoc=preview_shell(base.as_deref())
                     on:load=move |_| on_preview_load()
@@ -7700,9 +7941,9 @@ pub fn App(
         </div>
 
         <Show when=pdf_open>
-            <section class="pdf-pane" aria-label="PDF preview">
-                <div class="toolbar" role="toolbar" aria-label="PDF preview controls">
-                    <button class="button" on:click=move |_| { let _ = close_pdf(); }>"Back to editor"</button>
+            <section class="pdf-pane" aria-label=tr("PDF preview")>
+                <div class="toolbar" role="toolbar" aria-label=tr("PDF preview controls")>
+                    <button class="button" on:click=move |_| { let _ = close_pdf(); }>{tr("Back to editor")}</button>
                     {move || pdf_profile.with_value(|profile| profile.as_ref().map(|profile| {
                         let name = local_filename.get().or_else(|| profile.document.clone());
                         let theme = profile.theme.clone().or_else(|| pdf_source.with(|draft| {
@@ -7717,15 +7958,15 @@ pub fn App(
                         view! { <span class="pdf-profile">{label}</span> }
                     }))}
                     <Show when=move || pdf_source.with(|draft| source.with(|current| draft.as_ref() != Some(current)))>
-                        <span class="pdf-profile" role="status">"Draft changed. Refresh to see the current pages."</span>
+                        <span class="pdf-profile" role="status">{tr("Draft changed. Refresh to see the current pages.")}</span>
                     </Show>
                     <div class="spacer"></div>
                     <button class="button" on:click=move |_| render_pdf()
                         disabled=move || pdf_pane.with(|pane| matches!(pane, PdfPane::Rendering))
-                    >"Refresh PDF"</button>
+                    >{tr("Refresh PDF")}</button>
                     {move || match pdf_pane.get() {
                         PdfPane::Ready(pdf) => Some(view! {
-                            <a class="button" href=pdf.url target="_blank" rel="noopener">"Open PDF"</a>
+                            <a class="button" href=pdf.url target="_blank" rel="noopener">{tr("Open PDF")}</a>
                         }),
                         _ => None,
                     }}
@@ -7733,7 +7974,7 @@ pub fn App(
                 {move || match pdf_pane.get() {
                     PdfPane::Closed => ().into_any(),
                     PdfPane::Rendering => view! {
-                        <p class="pdf-message" role="status">"Rendering PDF…"</p>
+                        <p class="pdf-message" role="status">{tr("Rendering PDF…")}</p>
                     }.into_any(),
                     PdfPane::Ready(pdf) => view! {
                         {pdf.diagnostic.map(|diagnostic| {
@@ -7747,7 +7988,7 @@ pub fn App(
                             view! {
                             {(!unresolved.is_empty()).then(|| view! {
                                 <details class="pdf-diagnostics">
-                                    <summary>"Unresolved cross-references"</summary>
+                                    <summary>{tr("Unresolved cross-references")}</summary>
                                     <div class="authoring-actions">
                                         {unresolved.into_iter().map(|(range, label, destination)| {
                                             let intended = destination.clone();
@@ -7763,8 +8004,8 @@ pub fn App(
                                                         let _ = close_pdf();
                                                         open_existing_links(Some(index));
                                                     }
-                                                }>{format!("Edit {label}")}</button>
-                                                <small>{format!(" Destination {destination}")}</small>
+                                                }>{tr("Edit")}" "{label}</button>
+                                                <small>" "{tr("Destination")}" "{destination}</small>
                                             </div>
                                             }
                                         }).collect_view()}
@@ -7772,7 +8013,7 @@ pub fn App(
                                 </details>
                             })}
                             <details class="pdf-diagnostics">
-                                <summary>"Publishing warnings"</summary>
+                                <summary>{tr("Publishing warnings")}</summary>
                                 {(!repairs.is_empty() || !artwork.is_empty()).then(|| view! {
                                     <div class="authoring-actions">
                                         {repairs.into_iter().map(|(target, label)| view! {
@@ -7784,7 +8025,7 @@ pub fn App(
                                                         MissingImageTarget::Inline(index) => edit_inline(index),
                                                     }
                                                 }
-                                            }>{label}</button>
+                                            }>{ui(label)}</button>
                                         }).collect_view()}
                                         {artwork.into_iter().map(|(index, label)| view! {
                                             <button class="button" type="button" on:click=move |_| {
@@ -7792,14 +8033,14 @@ pub fn App(
                                                     let _ = close_pdf();
                                                     open_publishing(Some(index));
                                                 }
-                                            }>{format!("Edit {}", label.to_ascii_lowercase())}</button>
+                                            }>{tr("Edit")}" "{ui(label.to_ascii_lowercase())}</button>
                                         }).collect_view()}
                                     </div>
                                 })}
-                                <pre aria-label="Publishing messages">{diagnostic}</pre>
+                                <pre aria-label=tr("Publishing messages")>{diagnostic}</pre>
                             </details>
                         }})}
-                        <iframe class="pdf-document" title="Rendered PDF" src=pdf.url></iframe>
+                        <iframe class="pdf-document" title=tr("Rendered PDF") src=pdf.url></iframe>
                     }.into_any(),
                     PdfPane::Failed(error) => {
                         let repair = if error.contains("failed to parse formatted text")
@@ -7821,25 +8062,25 @@ pub fn App(
                             };
                             view! {
                                 <div class="pdf-message">
-                                    <p class="pdf-error" role="alert">{message}</p>
-                                    <p>"Keep the same text and change how these characters are saved. The PDF will refresh. You can undo this change in the editor."</p>
+                                    <p class="pdf-error" role="alert">{ui(message)}</p>
+                                    <p>{tr("Keep the same text and change how these characters are saved. The PDF will refresh. You can undo this change in the editor.")}</p>
                                     <div class="authoring-actions">
                                         <button class="button" type="button" on:click=move |_| {
                                             if can_repair_published_draft() {
                                                 commit_structure(source.get_untracked(), revised.clone(), None, None);
                                                 render_pdf();
                                             }
-                                        }>"Use print-compatible characters"</button>
-                                        <button class="button" type="button" on:click=move |_| { let _ = close_pdf(); }>"Cancel"</button>
+                                        }>{tr("Use print-compatible characters")}</button>
+                                        <button class="button" type="button" on:click=move |_| { let _ = close_pdf(); }>{tr("Cancel")}</button>
                                     </div>
                                     <details class="pdf-diagnostics">
-                                        <summary>"Publishing details"</summary>
-                                        <pre aria-label="Publishing messages">{error}</pre>
+                                        <summary>{tr("Publishing details")}</summary>
+                                        <pre aria-label=tr("Publishing messages")>{error}</pre>
                                     </details>
                                 </div>
                             }.into_any()
                         } else {
-                            view! { <p class="pdf-message pdf-error" role="alert">{error}</p> }.into_any()
+                            view! { <p class="pdf-message pdf-error" role="alert">{ui(error)}</p> }.into_any()
                         }
                     }
                 }}
@@ -7857,7 +8098,7 @@ pub fn App(
             let error = RwSignal::new(None::<String>);
             let action = format!("Delete {}", request.kind.label());
             view! {
-                <form class="panel image-panel" aria-label=action.clone()
+                <form class="panel image-panel" node_ref=crate::authoring_panel::focus_panel() aria-label=ui(action.clone())
                     on:submit=move |event| {
                         event.prevent_default();
                         if let Err(message) = delete_and_retarget(target.get_untracked()) {
@@ -7870,18 +8111,18 @@ pub fn App(
                             close_block_properties();
                         }
                     }>
-                    <p>{format!("Links point to ‘{}’ or its contents. Choose their destination after deletion.", request.title)}</p>
-                    <label>"New link destination"
-                        <select aria-label="New link destination" autofocus on:change=move |event| target.set(event_target_value(&event))>
-                            <option value="" disabled=true selected=true>"Choose a destination"</option>
+                    <p>{ui(format!("Links point to ‘{}’ or its contents. Choose their destination after deletion.", request.title))}</p>
+                    <label>{tr("New link destination")}
+                        <select aria-label=tr("New link destination") autofocus on:change=move |event| target.set(event_target_value(&event))>
+                            <option value="" disabled=true selected=true>{tr("Choose a destination")}</option>
                             {request.targets.into_iter().map(|(id, title)| view! {
                                 <option value=id>{title}</option>
                             }).collect_view()}
                         </select>
                     </label>
-                    <button class="button danger" type="submit" disabled=move || target.with(String::is_empty)>{format!("{action} and move links")}</button>
-                    <button class="button" type="button" on:click=move |_| close_block_properties()>"Cancel"</button>
-                    {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+                    <button class="button danger" type="submit" disabled=move || target.with(String::is_empty)>{ui(format!("{action} and move links"))}</button>
+                    <button class="button" type="button" on:click=move |_| close_block_properties()>{tr("Cancel")}</button>
+                    {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
                 </form>
             }
         })}
@@ -7906,7 +8147,7 @@ pub fn App(
                 }
             };
             view! {
-                <form class="panel authoring-panel" aria-label="Move into section"
+                <form class="panel authoring-panel" aria-label=tr("Move into section")
                     node_ref=crate::authoring_panel::focus_panel()
                     on:submit=move |event| {
                         event.prevent_default();
@@ -7923,17 +8164,17 @@ pub fn App(
                         }
                     }>
                     <label>
-                        "Parent section"
+                        {tr("Parent section")}
                         <select on:change=move |event| parent.set(event_target_value(&event).parse().ok())>
-                            <option value="" selected=true disabled=true>"Choose a section"</option>
+                            <option value="" selected=true disabled=true>{tr("Choose a section")}</option>
                             {request.targets.into_iter().map(|(line, title)| view! {
                                 <option value=line.to_string()>{title}</option>
                             }).collect_view()}
                         </select>
                     </label>
-                    <button class="button" type="submit" disabled=move || parent.with(Option::is_none)>"Move section"</button>
-                    <button class="button" type="button" on:click=move |_| cancel()>"Cancel"</button>
-                    {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{message}</p> })}
+                    <button class="button" type="submit" disabled=move || parent.with(Option::is_none)>{tr("Move section")}</button>
+                    <button class="button" type="button" on:click=move |_| cancel()>{tr("Cancel")}</button>
+                    {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{ui(message)}</p> })}
                 </form>
             }
         })}
@@ -8020,7 +8261,7 @@ pub fn App(
                     }
                 });
                 view! {
-                    <form class="panel image-panel" aria-label="Remove quote wrapper and keep credit"
+                    <form class="panel image-panel" aria-label=tr("Remove quote wrapper and keep credit")
                         on:submit=move |event| {
                             event.prevent_default();
                             if let Err(message) = apply_keep_quote_credit() {
@@ -8034,10 +8275,10 @@ pub fn App(
                             }
                         }
                     >
-                        <p>"The author and citation will appear in a paragraph after the quote’s contents."</p>
-                        <button class="button" type="submit">"Remove wrapper and keep credit"</button>
-                        <button class="button" type="button" node_ref=dismiss on:click=move |_| close_block_properties()>"Cancel"</button>
-                        {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+                        <p>{tr("The author and citation will appear in a paragraph after the quote’s contents.")}</p>
+                        <button class="button" type="submit">{tr("Remove wrapper and keep credit")}</button>
+                        <button class="button" type="button" node_ref=dismiss on:click=move |_| close_block_properties()>{tr("Cancel")}</button>
+                        {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
                     </form>
                 }
             }}
@@ -8051,7 +8292,8 @@ pub fn App(
                 cancel=Callback::new(move |_| close_block_properties()) />
         })}
         {move || include_panel.get().map(|(editing, initial, resolved_target, lookup_owner)| view! {
-            <IncludePanel editing initial resolved_target=resolved_target lookup_owner=lookup_owner apply=Callback::new(apply_include)
+            <IncludePanel editing initial resolved_target=resolved_target lookup_owner=lookup_owner
+                browse=browse_includes apply=Callback::new(apply_include)
                 cancel=Callback::new(close_include)
                 remove=Callback::new(remove_include) />
         })}
@@ -8074,7 +8316,7 @@ pub fn App(
                 apply=Callback::new(apply_preview_variant) cancel=Callback::new(move |_| close_block_properties()) />
         })}
         {move || inactive_conditions.with(|conditions| conditions.as_ref().map(|conditions| view! {
-            <section class="panel image-panel" aria-label="Content conditions"
+            <section class="panel image-panel" aria-label=tr("Content conditions")
                 on:keydown=move |event: KeyboardEvent| {
                     if event.key() == "Escape" && !event.is_composing() {
                         event.prevent_default();
@@ -8082,10 +8324,10 @@ pub fn App(
                     }
                 }>
                 {if conditions.is_empty() {
-                    view! { <p>"There are no conditions in this list. Select visible content to edit its condition."</p> }.into_any()
+                    view! { <p>{tr("There are no conditions in this list. Select visible content to edit its condition.")}</p> }.into_any()
                 } else {
                     view! {
-                        <ul aria-label="Conditions">
+                        <ul aria-label=tr("Conditions")>
                             {conditions.iter().map(|entry| {
                                 let line = entry.opening_line;
                                 let initial = entry.condition.clone();
@@ -8098,15 +8340,15 @@ pub fn App(
                                         {whole_blocks.then(|| view! {
                                             <button class="button" on:click=move |_| organize_condition(line,
                                                 conditional_edit::GuardAction::Move(block_edit::BlockDirection::Up))>
-                                                "Move condition up"
+                                                {tr("Move condition up")}
                                             </button>
                                             <button class="button" on:click=move |_| organize_condition(line,
                                                 conditional_edit::GuardAction::Move(block_edit::BlockDirection::Down))>
-                                                "Move condition down"
+                                                {tr("Move condition down")}
                                             </button>
                                         })}
                                         <button class="button" on:click=move |_| organize_condition(line, conditional_edit::GuardAction::Delete)>
-                                            "Delete conditional content"
+                                            {tr("Delete conditional content")}
                                         </button>
                                     </li>
                                 }
@@ -8114,7 +8356,7 @@ pub fn App(
                         </ul>
                     }.into_any()
                 }}
-                <button class="button" on:click=move |_| close_block_properties()>"Close"</button>
+                <button class="button" on:click=move |_| close_block_properties()>{tr("Close")}</button>
             </section>
         }))}
         {move || media_panel.get().map(|initial| view! {
@@ -8159,7 +8401,7 @@ pub fn App(
                     .ok().flatten().is_some());
                 let project_files = image_mode.then(|| {
                     crate::media_properties::ProjectIconFiles::from_preview(
-                        fragment.as_ref()?, &preview_document(frame)?, project_image_owner.get()?, &icon.name,
+                        fragment.as_ref()?, &preview_document(frame)?, project_image_owner.get()?, &icon.name, assets_root.get_value().as_deref()?,
                     )
                 }).flatten();
                 let resolved_target = glyph.as_ref().and_then(crate::font_icons::rendered_target);
@@ -8214,11 +8456,11 @@ pub fn App(
         </Show>
         <Show when=move || image_panel.get()>
             <form class="panel image-panel"
-                aria-label=move || if editing_image.get().is_some() { "Edit image" } else { "Insert image" }
+                aria-label=move || crate::i18n::text(if editing_image.get().is_some() { "Edit image" } else { "Insert image" })
                 on:submit=move |event| { event.prevent_default(); insert_image(None); }
             >
                 <span class="image-position">
-                    {move || if editing_image.get().is_some() {
+                    {move || crate::i18n::text(if editing_image.get().is_some() {
                         "Change this image"
                     } else if image_callout.get().is_some() {
                         "In the selected callout explanation"
@@ -8226,13 +8468,13 @@ pub fn App(
                         "In the selected list item"
                     } else {
                         image_position.get().map_or("At the end of the document", |(_, _, label)| label)
-                    }}
+                    })}
                 </span>
                 <div class="image-file">
                     <button class="button" type="button" node_ref=choose_image
-                        title=if hands_off_files { "Choose an image to upload" } else { "Choose a PNG, JPEG, or SVG" }
+                        title=tr(if hands_off_files { "Choose an image to upload" } else { "Choose a PNG, JPEG, or SVG" })
                         on:click=move |_| { if let Some(input) = image_picker.get() { input.click(); } }
-                    >"Choose image…"</button>
+                    >{tr("Choose image…")}</button>
                     <input type="file" node_ref=image_picker
                         accept=if hands_off_files { "image/*" } else { ".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" }
                         on:change=move |event| {
@@ -8248,11 +8490,11 @@ pub fn App(
                         <span class="image-filename" title=file.name.clone()>{file.name.clone()}</span>
                     })}
                     <Show when=move || image_loading.get()>
-                        <span role="status">"Reading image…"</span>
+                        <span role="status">{tr("Reading image…")}</span>
                     </Show>
                 </div>
                 <label class="image-field">
-                    "Image URL or path"
+                    {tr("Image URL or path")}
                     <input type="text" prop:value=image_url
                         placeholder="images/diagram.png"
                         on:input=move |event| {
@@ -8275,16 +8517,16 @@ pub fn App(
                         <button class="button" type="button" node_ref=browse_project_image
                             aria-expanded=move || if image_browsing.get() { "true" } else { "false" }
                             on:click=move |_| image_browsing.set(true)
-                        >"Choose project image…"</button>
+                        >{tr("Choose project image…")}</button>
                         <Show when=move || image_browsing.get()>
-                            <ProjectFileChooser owner=owner.clone() kind=pdf_preview::ProjectFileKind::Image
+                            <ProjectFileChooser owner=owner.clone() kind=project::ProjectFileKind::Image
                                 choose=Callback::new(select_project_image) cancel=Callback::new(close_project_image_chooser) />
                         </Show>
                     </div>
                 })}
                 <label class="image-field">
-                    "Description"
-                    <input type="text" prop:value=image_alt placeholder="What the image shows"
+                    {tr("Description")}
+                    <input type="text" prop:value=image_alt placeholder=tr("What the image shows")
                         disabled=move || image_layout.with(|layout| layout.decorative)
                         on:input=move |event| image_alt.set(event_target_value(&event))
                     />
@@ -8302,7 +8544,7 @@ pub fn App(
                         image_file.with(Option::is_none) && image_url.with(|url| url.trim().is_empty())
                     )
                 >
-                    {move || if editing_image.get().is_some() { "Apply image changes" } else { "Insert image" }}
+                    {move || crate::i18n::text(if editing_image.get().is_some() { "Apply image changes" } else { "Insert image" })}
                 </button>
                 <Show when=move || editing_image.get().is_some()
                     && image_layout.with(|layout| !layout.caption.trim().is_empty())>
@@ -8312,20 +8554,20 @@ pub fn App(
                                 image_keep_caption.set(event_target_checked(&event));
                                 image_move_error.set(None);
                             } />
-                        "Keep caption as paragraph"
+                        {tr("Keep caption as paragraph")}
                     </label>
                     <Show when=move || image_keep_caption.get()>
-                        <span>{move || image_layout.with(|layout| if layout.caption_sequence.is_some() {
+                        <span>{move || crate::i18n::text(image_layout.with(|layout| if layout.caption_sequence.is_some() {
                             "The caption stays here as editable text. Its printed figure prefix disappears. The shared numbering continues at this position so later captions keep their numbers."
                         } else {
                             "The caption stays here as editable text. Its printed figure prefix disappears and other figures may be renumbered."
-                        })}</span>
+                        }))}</span>
                     </Show>
                 </Show>
                 {move || image_text_destinations.get().into_iter().map(|placement| view! {
                     <button class="button" type="button" disabled=move || image_loading.get()
                         on:click=move |_| insert_image(Some(placement))
-                    >{placement.label()}</button>
+                    >{ui(placement.label())}</button>
                 }).collect_view()}
                 <Show when=move || editing_image.get().is_some() && !image_picking_caret.get()>
                     <button class="button" type="button" disabled=move || image_loading.get()
@@ -8336,49 +8578,51 @@ pub fn App(
                             }
                             image_picking_caret.set(true);
                         }
-                    >"Choose position in text"</button>
+                    >{tr("Choose position in text")}</button>
                 </Show>
                 <Show when=move || image_picking_caret.get()>
-                    <span role="status">"Place the cursor in an editable paragraph."</span>
+                    <span role="status">{tr("Place the cursor in an editable paragraph.")}</span>
                     <button class="button" type="button" disabled=move || image_loading.get()
                         on:mousedown=|event| event.prevent_default()
                         on:click=move |_| move_figure_at_caret()
-                    >"Move image here"</button>
+                    >{tr("Move image here")}</button>
                 </Show>
-                <button class="button" type="button" on:click=move |_| cancel_image_panel()>"Cancel"</button>
+                <button class="button" type="button" on:click=move |_| cancel_image_panel()>{tr("Cancel")}</button>
                 {move || image_error.get().map(|message| view! {
-                    <p class="image-error" role="alert">{message}</p>
+                    <p class="image-error" role="alert">{ui(message)}</p>
                 })}
                 {move || image_move_error.get().map(|message| view! {
-                    <p class="image-error" role="alert">{message}</p>
+                    <p class="image-error" role="alert">{ui(message)}</p>
                 })}
             </form>
         </Show>
 
+        </div>
         <div class="status" class:pdf-hidden=pdf_open role="status">
-            <Show when=project_file_open>
+            <Show when=move || project_composition && local_filename.with(Option::is_none)>
                 <span class="draft-status">
-                    {move || pdf_profile.with_value(|profile| profile.as_ref()?.document.clone())}
+                    {move || owner_path.get_value()}
+                    {(!writable_root).then(|| tr(" · Local draft"))}
                 </span>
             </Show>
-            <span class="draft-status">{move || if modified() { "Unsaved changes" } else { "No unsaved changes" }}</span>
-            {move || draft_status.get().map(|message| view! { <span class="draft-status">{message}</span> })}
+            <span class="draft-status">{move || crate::i18n::text(if modified() { "Unsaved changes" } else { "No unsaved changes" })}</span>
+            {move || draft_status.get().map(|message| view! { <span class="draft-status">{ui(message)}</span> })}
             {move || {
                 if let Some(said) = notice.get() {
-                    return view! { <span class="warn">{said}</span> }.into_any();
+                    return view! { <span class="warn">{ui(said)}</span> }.into_any();
                 }
 
                 let warnings = warnings.get();
                 if warnings.is_empty() {
-                    view! { <span class="ok">"No warnings"</span> }.into_any()
+                    view! { <span class="ok">{tr("No warnings")}</span> }.into_any()
                 } else {
                     let summary = warnings
                         .iter()
                         .take(3)
-                        .map(|w| format!("line {}: {}", w.line, w.message))
+                        .map(|w| format!("{} {}: {}", crate::i18n::text("line"), w.line, crate::i18n::text(&w.message)))
                         .collect::<Vec<_>>()
                         .join(" · ");
-                    view! { <span class="warn">{format!("{} warning(s) — {summary}", warnings.len())}</span> }
+                    view! { <span class="warn">{ui(format!("{} warning(s)", warnings.len()))}" — "{summary}</span> }
                         .into_any()
                 }
             }}
@@ -8468,6 +8712,47 @@ fn focus_block(frame: NodeRef<html::Iframe>, content: &Element, line: usize) {
     wysiwyg::focus(&document, &block);
 }
 
+// Navigation follows the rendered document, including headings from included
+// files. A line number alone can refer to several different files. The index
+// belongs only to this render, and is never used for a source change.
+const CANVAS_HEADINGS: &str = "h1,h2,h3,h4,h5,h6";
+
+fn navigation_headings(content: &Element) -> Vec<(u32, usize, String)> {
+    let Ok(items) = content.query_selector_all(CANVAS_HEADINGS) else {
+        return Vec::new();
+    };
+    (0..items.length())
+        .filter_map(|index| {
+            let heading: Element = items.item(index)?.unchecked_into();
+            let depth = heading.tag_name().get(1..)?.parse().ok()?;
+            let title = heading.text_content()?.trim().to_owned();
+            (!title.is_empty()).then_some((index, depth, title))
+        })
+        .collect()
+}
+
+fn navigate_heading(frame: NodeRef<html::Iframe>, index: u32) {
+    let Some(heading) = preview_content(frame)
+        .and_then(|content| content.query_selector_all(CANVAS_HEADINGS).ok())
+        .and_then(|items| items.item(index))
+        .map(|node| node.unchecked_into::<Element>())
+    else { return };
+    let mut parent = heading.parent_element();
+    while let Some(element) = parent {
+        if element.tag_name() == "DETAILS" {
+            let _ = element.set_attribute("open", "");
+        }
+        parent = element.parent_element();
+    }
+    heading.scroll_into_view();
+    if heading.has_attribute("contenteditable")
+        && let Some(document) = heading.owner_document()
+    {
+        wysiwyg::focus(&document, &heading);
+    }
+}
+
+// Moving a section needs a heading owned by the active document.
 fn document_outline(content: &Element) -> Vec<(usize, usize, String)> {
     let Ok(items) = content.query_selector_all("[data-edit-level][data-edit-line]") else {
         return Vec::new();
@@ -8607,12 +8892,27 @@ fn attach_preview_clicks(
     textarea: NodeRef<html::Textarea>,
     source: RwSignal<String>,
     mode: RwSignal<Mode>,
+    notice: RwSignal<Option<String>>,
 ) {
     let on_click = Closure::<dyn FnMut(MouseEvent)>::new(move |ev: MouseEvent| {
+        if ev.default_prevented() || ev.button() > 1 {
+            return;
+        }
         let Some(target) = preview_event_element(ev.as_ref()) else {
             return;
         };
+        if target
+            .closest("a[data-include-unavailable]")
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            ev.prevent_default();
+            notice.set(Some("This file can’t be opened here. Check the include path or open the document in its project.".into()));
+            return;
+        }
         if follow_project_reference(&target, &ev).is_some()
+            || ev.button() != 0
             || follow_preview_fragment(&target, &ev).is_some()
             || mode.get_untracked() == Mode::Rich
         {
@@ -8634,6 +8934,7 @@ fn attach_preview_clicks(
     });
 
     let _ = document.add_event_listener_with_callback("click", on_click.as_ref().unchecked_ref());
+    let _ = document.add_event_listener_with_callback("auxclick", on_click.as_ref().unchecked_ref());
     // Lives as long as the iframe, which lives as long as the app.
     on_click.forget();
 }
@@ -8711,9 +9012,6 @@ fn attach_toc_title(
 }
 
 fn follow_project_reference(target: &Element, event: &MouseEvent) -> Option<()> {
-    if event.default_prevented() || event.button() != 0 || event.alt_key() {
-        return None;
-    }
     let link = target.closest(&format!("a[{}]", link_controls::PROJECT_REFERENCE)).ok()??;
     let url = link.get_attribute(link_controls::PROJECT_REFERENCE)?;
     event.prevent_default();

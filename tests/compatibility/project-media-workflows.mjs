@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
@@ -120,7 +120,7 @@ try {
     assert.deepEqual(posterActual.slice(1), [8, 6]);
     await save(replaced);
     await canvas.getByText("Check the sound at this location.", {exact: true}).click();
-    await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+    await chooseCommand(page, "insert", "Insert block…");
     const insert = page.getByRole("form", {name: "Insert block", exact: true});
     await insert.getByLabel("Block type", {exact: true}).selectOption({label: "Audio"});
     await insert.getByRole("textbox", {name: "Title", exact: true}).fill("Workshop tone");

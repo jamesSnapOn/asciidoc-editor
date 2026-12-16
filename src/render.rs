@@ -6,7 +6,7 @@
 use asciidoc_html5::{Options, ReferenceTime, SafeMode};
 use asciidoc_parser::{
     Document, HasSpan, Parser, Span,
-    blocks::{Block, FindBlocks, IsBlock, SimpleBlockStyle},
+    blocks::{Block, FindBlocks, IsBlock},
     content::{SubstitutionGroup, SubstitutionStep},
     document::InterpretedValue,
     parser::Fidelity,
@@ -81,6 +81,7 @@ pub struct Preview {
     pub(crate) has_placed_contents: bool,
     pub toc_entries: toc::Entries,
     pub links: link_edit::Links,
+    pub(crate) include_targets: HashMap<usize, String>,
     pub(crate) reference_targets: crate::reference_targets::NativeTargets,
     pub diagrams: Vec<crate::diagram_edit::Projection>,
     pub(crate) images: Vec<crate::media_properties::ImagePreview>,
@@ -364,16 +365,11 @@ pub(crate) fn render_with_variant(
         options = composition.options(options, src);
     }
     let (mut doc, mut options) = crate::section_styles::load_with_options(src, options);
-    let projected = legacy_unset_projection(src, &doc);
-    let parse_source = projected.as_deref().unwrap_or(src);
-    if projected.is_some() {
-        (doc, options) = crate::section_styles::load_with_options(parse_source, options);
-    }
     if !overrides.contains_key("icons")
         && let Some(mode) = local_icon_mode(&doc)
     {
         let configured = options.attribute("icons", mode);
-        (doc, options) = crate::section_styles::load_with_options(parse_source, configured);
+        (doc, options) = crate::section_styles::load_with_options(src, configured);
     }
     let locations = SourceLocations::new(&doc, src);
     let compound_data_cells =
@@ -385,10 +381,10 @@ pub(crate) fn render_with_variant(
             message: humanize(&format!("{:?}", w.warning)),
         })
         .collect();
-    let includes = if rich && src.contains("include::") {
+    let includes = if src.contains("include::") {
         crate::include_edit::preview_link_map(&doc, src)
     } else {
-        HashMap::new()
+        Default::default()
     };
 
     let owned = composition
@@ -423,7 +419,7 @@ pub(crate) fn render_with_variant(
         owned,
         html: locations.annotate_html(
             &html,
-            &includes,
+            &includes.markers,
             &owned_lines,
             &image_lines,
             &media_targets,
@@ -431,6 +427,7 @@ pub(crate) fn render_with_variant(
             paragraphs.markdown_quote_lines(),
             &compound_data_cells,
         ),
+        include_targets: includes.targets,
         images,
         playback,
         warnings,
@@ -633,81 +630,6 @@ fn metadata_text(value: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
-}
-
-/// A comment can make the parser consume a standalone legacy attribute unset
-/// as paragraph text. Blank only parser-proven comment lines in that one
-/// otherwise empty block, so the attribute parser gets the original directive
-/// and all rendered source locations still point to the authored document.
-fn legacy_unset_projection(source: &str, doc: &Document<'_>) -> Option<String> {
-    if !source.contains(":!") {
-        return None;
-    }
-    let locations = SourceLocations::new(doc, source);
-    let comment = |line: &str| line.starts_with("//") && !line.starts_with("///");
-    let mut masked = Vec::new();
-    for block in doc.descendant_blocks() {
-        let Block::Simple(paragraph) = block else {
-            continue;
-        };
-        if paragraph.style() != SimpleBlockStyle::Paragraph {
-            continue;
-        }
-        let original = paragraph.content().original();
-        if original.col() != 1 || block.span().line() != original.line() {
-            continue;
-        }
-        let mut lines = original.data().lines();
-        if lines.next().is_none_or(|line| !comment(line)) {
-            continue;
-        }
-        let mut visible = lines.filter(|line| !comment(line));
-        let Some(unset) = visible.next() else {
-            continue;
-        };
-        if visible.next().is_some() || !legacy_unset(unset.trim_end()) {
-            continue;
-        }
-        if let Some(range) = locations.range(original) {
-            masked.extend(
-                original
-                    .data()
-                    .lines()
-                    .enumerate()
-                    .filter(|(_, line)| comment(line))
-                    .map(|(offset, _)| range.start + offset),
-            );
-        }
-    }
-    if masked.is_empty() {
-        return None;
-    }
-    let mut projected = String::with_capacity(source.len());
-    for (index, line) in source.split_inclusive('\n').enumerate() {
-        if masked.contains(&(index + 1)) {
-            let body = line.trim_end_matches(['\r', '\n']);
-            projected.extend(std::iter::repeat_n(' ', body.len()));
-            projected.push_str(&line[body.len()..]);
-        } else {
-            projected.push_str(line);
-        }
-    }
-    Some(projected)
-}
-
-fn legacy_unset(line: &str) -> bool {
-    let Some(name) = line
-        .strip_prefix(":!")
-        .and_then(|line| line.strip_suffix(':'))
-    else {
-        return false;
-    };
-    name.bytes()
-        .next()
-        .is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
 }
 
 /// Refreshes the edit plan when the title changes while the preview is held.
@@ -1090,14 +1012,74 @@ mod tests {
     }
 
     #[test]
+    fn body_attributes_after_comments_keep_their_lines_and_apply_once() {
+        let source = "= Guide\r\n:color: white\r\n:weight: heavy\r\n\r\nIntro.\r\n\r\n\
+            // Options\r\n// For this topic\r\n:color: black\r\n:weight:\tlight\r\n\
+            // Numbering\r\n:serial: {counter:batch}\r\n\r\n\
+            Use {color} {weight} {serial} and {counter:batch}.\r\n\r\n\
+            // Reset\r\n:weight!:\r\n\r\n\
+            More prose.\r\n// Internal comment\r\n:color: blue\r\n\r\nStill {color}.\r\n";
+        let document = asciidoc_html5::load_with(source, &preview_options());
+        let lines: Vec<_> = document
+            .descendant_blocks()
+            .filter(|block| matches!(block, Block::DocumentAttribute(_)))
+            .map(|block| block.span().line())
+            .collect();
+        assert_eq!(lines, [9, 10, 12, 17]);
+        let html = render(source, true).html;
+        assert!(!html.contains(":color: black"), "{html}");
+        assert!(!html.contains(":weight!:"), "{html}");
+        assert!(html.contains("Use black light 1 and 2."), "{html}");
+        assert!(html.contains(":color: blue"), "{html}");
+        assert!(html.contains("Still black."), "{html}");
+    }
+
+    #[test]
+    fn comments_above_nested_include_attributes_do_not_expose_metadata() {
+        use asciidoc_parser::{
+            attributes::Attrlist,
+            parser::{IncludeContent, IncludeFileHandler, IncludeResolution},
+        };
+
+        #[derive(Debug)]
+        struct Topics;
+        impl IncludeFileHandler for Topics {
+            fn resolve_target(
+                &self,
+                _: Option<&str>,
+                target: &str,
+                _: &Attrlist<'_>,
+                _: &Parser,
+            ) -> IncludeResolution {
+                let source = match target {
+                    "topic.adoc" => "// Topic options\n:device: Gauge\n\ninclude::details.adoc[]\n",
+                    "details.adoc" => "// Units\n:units: mm\n\n{device} reads in {units}.\n",
+                    _ => return IncludeResolution::NotFound,
+                };
+                IncludeContent::new(source.to_owned()).into()
+            }
+        }
+
+        let source = "= Guide\n\nIntroduction.\n\ninclude::topic.adoc[]\n";
+        let options = preview_options()
+            .safe_mode(SafeMode::Safe)
+            .include_file_handler(Topics);
+        let document = asciidoc_html5::load_with(source, &options);
+        let html = canvas_document_html(&document, &options);
+        assert!(!html.contains(":device:"), "{html}");
+        assert!(!html.contains(":units:"), "{html}");
+        assert!(html.contains("Gauge reads in mm."), "{html}");
+    }
+
+    #[test]
     fn consumes_comment_adjacent_legacy_unsets_without_rewriting_literal_text() {
         let source = "= Guide\r\n:icons: font\r\n\r\n// Unset the document option\r\n:!icons:\r\n// Keep this comment\r\n\r\n[source]\r\n----\r\n// A literal example\r\n:!literal:\r\n----\r\n\r\nContinue with the instructions.\r\n";
         let original = asciidoc_html5::load_with(source, &preview_options());
-        let projected = legacy_unset_projection(source, &original).unwrap();
-        assert_eq!(projected.len(), source.len());
-        assert_eq!(projected.lines().count(), source.lines().count());
-        assert!(projected.contains(":!icons:\r\n"));
-        assert!(projected.contains("// A literal example\r\n:!literal:\r\n"));
+        let unset = original
+            .descendant_blocks()
+            .find(|block| matches!(block, Block::DocumentAttribute(_)))
+            .unwrap();
+        assert_eq!((unset.span().line(), unset.span().data()), (5, ":!icons:"));
 
         let html = render(source, true).html;
         assert!(!html.contains(":!icons:"), "{html}");

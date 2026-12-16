@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -64,7 +64,7 @@ try {
     const open = async () => {
         if (insertion) {
             await canvas(page).getByText("Keep this front matter.", {exact: true}).click();
-            await page.getByRole("button", {name: "Include file…", exact: true}).click();
+            await chooseCommand(page, "insert", "Include file…");
             await form.getByLabel("File path or URL", {exact: true}).fill("../topics/valve.adoc");
             await form.getByRole("button", {name: "Find tags", exact: true}).click();
         } else {

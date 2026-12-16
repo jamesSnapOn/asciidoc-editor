@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the editor and render a configured local project with Asciidoctor PDF."""
+"""Serve a local AsciiDoc project in the editor, optionally with Asciidoctor PDF."""
 
 import argparse
 from base64 import b64encode
@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 import errno
-from functools import partial
+from functools import lru_cache, partial
 import hashlib
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -24,7 +24,7 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import parse_qs, quote, unquote
 
 
@@ -38,6 +38,8 @@ API_PATH = "/api/pdf-preview"
 DIAGRAM_PATH = "/api/diagram-preview"
 MATH_PATH = "/api/math-preview"
 LEGACY_TITLE_PATH = "/api/legacy-title"
+PROJECT_PATH = "/api/project"
+PROJECT_META = f'<meta name="asciidoc-project" content="{PROJECT_PATH}">'.encode("ascii")
 PROJECT_FILE_PATH = "/api/project-file"
 PROJECT_FILES_PATH = "/api/project-files"
 PROJECT_RESOURCE_PATH = "/api/project-resource"
@@ -150,13 +152,13 @@ def prove_legacy_title(profile, source, document, sections=False):
            for library in profile.libraries):
         return {"status": "blocked"}
     library = Path(__file__).with_name("legacy-title-conversion.rb").resolve()
-    command = [profile.executable, "--require", str(library), "--out-file", "-", "-"]
+    command = [*profile.converter(), "--require", str(library), "--out-file", "-", "-"]
     request = json.dumps({
         "source": source.decode("utf-8"), "attributes": profile.attributes, "sections": sections,
     }).encode()
     with TemporaryDirectory(prefix="asciidoc-legacy-title-") as temporary:
         try:
-            result = subprocess.run(command, cwd=temporary, input=request, capture_output=True,
+            result = run_publisher(command, cwd=temporary, input=request, capture_output=True,
                                     timeout=RENDER_TIMEOUT, check=True)
             proof = json.loads(result.stdout)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -264,7 +266,7 @@ def load_templates(config, directories, working_directory):
         directory = location.resolve()
         if not directory.is_dir():
             raise ValueError(f"Template directory does not exist: {location}")
-        relative = os.path.relpath(directory, working_directory)
+        relative = Path(os.path.relpath(directory, working_directory)).as_posix()
         for theme in sorted(directory.glob("*.yml")):
             if theme.is_file():
                 words = theme.stem.replace("-", " ").replace("_", " ").split()
@@ -279,15 +281,22 @@ def load_templates(config, directories, working_directory):
     return tuple(templates)
 
 
-def load_template_metadata(templates, working_directory):
+def run_publisher(*args, **kwargs):
+    # A Windows GUI process should never open a console during proofing.
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    return subprocess.run(*args, **kwargs)
+
+
+def load_template_metadata(templates, working_directory, ruby=None):
     themed = [template for template in templates if template.theme is not None]
     if not themed:
         return templates
     script = Path(__file__).with_name("pdf-theme-catalog.rb").resolve()
     try:
-        result = subprocess.run(
-            ["ruby", str(script)], input=json.dumps([item.payload() for item in themed]),
-            capture_output=True, text=True, cwd=working_directory, timeout=RENDER_TIMEOUT,
+        result = run_publisher(
+            [ruby or "ruby", "-EUTF-8", str(script)], input=json.dumps([item.payload() for item in themed]),
+            capture_output=True, encoding="utf-8", cwd=working_directory, timeout=RENDER_TIMEOUT,
             check=True,
         )
         if result.stderr:
@@ -305,10 +314,22 @@ def load_template_metadata(templates, working_directory):
                  if template.id in entries else template for template in templates)
 
 
+WINDOWS_PROJECT_FILES = os.name == "nt"
+
+
+def windows_reserved(name):
+    """Reject alternate streams, path aliases and device names, even with extensions."""
+    device = name.partition(".")[0].rstrip(" ").upper()
+    return (name.endswith((" ", ".")) or any(c in name for c in '<>:"/\\|?*')
+            or device in {"NUL", "CON", "AUX", "PRN", "CONIN$", "CONOUT$"}
+            or re.fullmatch(r"(?:COM|LPT)[0-9¹²³]", device) is not None)
+
+
 def validate_draft_filename(filename):
     suffixes = (".adoc", ".asciidoc", ".asc", ".ad", ".txt")
     if (not isinstance(filename, str) or not filename.isprintable()
             or filename != filename.strip() or any(separator in filename for separator in "/\\:")
+            or (WINDOWS_PROJECT_FILES and windows_reserved(filename))
             or Path(filename).suffix.lower() not in suffixes):
         raise ValueError("Provide a document filename with an AsciiDoc extension, without a path.")
     return filename
@@ -318,7 +339,8 @@ def project_path_parts(path):
     if not isinstance(path, str) or not path.isprintable():
         raise ValueError("Invalid project file.")
     parts = path.split("/")
-    if any(not part or part.startswith(".") or "\\" in part or ":" in part for part in parts):
+    if any(not part or part.startswith(".") or "\\" in part or ":" in part
+           or (WINDOWS_PROJECT_FILES and windows_reserved(part)) for part in parts):
         raise ValueError("Invalid project file.")
     return parts
 
@@ -333,7 +355,44 @@ def project_revision(source):
     return hashlib.sha256(source).hexdigest()
 
 
+def is_windows_link(info):
+    # Junctions and other reparse points are not necessarily symlinks.
+    return (stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def windows_project_entry(path, *, folder=False):
+    info = path.lstat()
+    expected = stat.S_ISDIR if folder else stat.S_ISREG
+    if (is_windows_link(info) or not expected(info.st_mode)
+            or path.resolve(strict=True) != path):
+        raise ValueError("This project path is unavailable.")
+    return info
+
+
+def project_file_stat(directory, name):
+    if WINDOWS_PROJECT_FILES:
+        return windows_project_entry(directory / name)
+    return os.stat(name, dir_fd=directory, follow_symlinks=False)
+
+
+def open_windows_project_file(path):
+    # Check the object we actually opened before reading any document or image.
+    before = windows_project_entry(path)
+    file = path.open("rb")
+    try:
+        if not os.path.samestat(before, os.fstat(file.fileno())):
+            raise ValueError("The project file changed while opening it.")
+        return file
+    except BaseException:
+        file.close()
+        raise
+
+
 def read_open_project_file(directory, name, limit=-1):
+    if WINDOWS_PROJECT_FILES:
+        with open_windows_project_file(directory / name) as file:
+            return file.read(limit), os.fstat(file.fileno())
     descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     with os.fdopen(descriptor, "rb") as file:
         metadata = os.fstat(file.fileno())
@@ -572,7 +631,7 @@ class RenderedPdf:
 class Profile:
     root: Path
     document: Path
-    executable: str
+    executable: str | None = None
     theme: str | None = None
     themes_dir: str | None = None
     fonts_dir: str | None = None
@@ -585,6 +644,8 @@ class Profile:
     fixed_styles: tuple[dict, ...] = ()
     fixed_running_fields: tuple[str, ...] = ()
     writer_directory: Path | None = None
+    ruby: str | None = None
+    desktop: bool = False
 
     def __post_init__(self):
         if not self.templates:
@@ -612,8 +673,19 @@ class Profile:
         return hashlib.sha256(json.dumps(data).encode("utf-8")).hexdigest()
 
     @property
+    def pdf_preview(self):
+        return self.executable is not None
+
+    def converter(self) -> list[str]:
+        if self.executable is None:
+            raise PreviewError("PDF preview is disabled for this project.")
+        if self.ruby:
+            return [self.ruby, "-EUTF-8", self.executable]
+        return [self.executable]
+
+    @property
     def diagram_preview(self):
-        return "asciidoctor-diagram" in self.libraries
+        return self.pdf_preview and "asciidoctor-diagram" in self.libraries
 
     @property
     def graphviz_preview(self):
@@ -621,10 +693,20 @@ class Profile:
 
     @property
     def mathematical_preview(self):
-        return "asciidoctor-mathematical" in self.libraries
+        return self.pdf_preview and "asciidoctor-mathematical" in self.libraries
 
     @contextmanager
     def project_directory(self, parts):
+        # Windows does not support POSIX directory descriptors. Keep the
+        # same project-relative names and check each component before use.
+        if WINDOWS_PROJECT_FILES:
+            directory = self.root
+            windows_project_entry(directory, folder=True)
+            for part in parts:
+                directory /= part
+                windows_project_entry(directory, folder=True)
+            yield directory
+            return
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         directory = os.open(self.root, flags)
         try:
@@ -659,7 +741,9 @@ class Profile:
             for child in children:
                 try:
                     project_path_parts(child.name)
-                except ValueError:
+                    if WINDOWS_PROJECT_FILES and is_windows_link(child.stat(follow_symlinks=False)):
+                        continue
+                except (ValueError, OSError):
                     continue
                 if any(character in child.name for character in special_characters):
                     continue
@@ -684,7 +768,7 @@ class Profile:
 
     def included_file(self, owner, target):
         with self.project_file_parent(owner) as (directory, name):
-            if not stat.S_ISREG(os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode):
+            if not stat.S_ISREG(project_file_stat(directory, name).st_mode):
                 raise ValueError("The including file is not a regular project file.")
         if (not target or not target.isprintable() or target.startswith("//")
                 or "\\" in target or ":" in target):
@@ -704,7 +788,7 @@ class Profile:
 
     def existing_project_profile(self, document):
         with self.project_file_parent(document) as (directory, name):
-            if not stat.S_ISREG(os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode):
+            if not stat.S_ISREG(project_file_stat(directory, name).st_mode):
                 raise ValueError("The document is not a regular project file.")
         return replace(self, document=self.root / document)
 
@@ -717,22 +801,30 @@ class Profile:
             if saved_revision != revision:
                 raise ProjectConflict("The project file changed on disk. Keep a copy of this draft and reopen the saved file.")
             temporary = f".asciidoc-editor-{secrets.token_hex(16)}"
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+            location = {} if WINDOWS_PROJECT_FILES else {"dir_fd": directory}
+            if WINDOWS_PROJECT_FILES:
+                temporary = directory / temporary
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+            descriptor = os.open(temporary, flags, 0o600, **location)
             try:
                 with os.fdopen(descriptor, "wb") as file:
                     file.write(source)
                     file.flush()
-                    os.fchmod(file.fileno(), stat.S_IMODE(metadata.st_mode))
+                    if not WINDOWS_PROJECT_FILES:
+                        os.fchmod(file.fileno(), stat.S_IMODE(metadata.st_mode))
                     os.fsync(file.fileno())
                 current, current_metadata = read_open_project_file(directory, name)
                 if (current != previous
                         or (current_metadata.st_dev, current_metadata.st_ino, current_metadata.st_ctime_ns)
                         != (metadata.st_dev, metadata.st_ino, metadata.st_ctime_ns)):
                     raise ProjectConflict("The project file changed while saving. The draft is still open.")
-                os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+                if WINDOWS_PROJECT_FILES:
+                    os.replace(temporary, directory / name)
+                else:
+                    os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
             finally:
                 try:
-                    os.unlink(temporary, dir_fd=directory)
+                    os.unlink(temporary, **location)
                 except FileNotFoundError:
                     pass
         return project_revision(source)
@@ -740,7 +832,7 @@ class Profile:
     def initial_document(self, included=None):
         try:
             profile = self if included is None else replace(self, document=self.root / included)
-            if included is None and not self.edit_project_files:
+            if included is None and not self.edit_project_files and not WINDOWS_PROJECT_FILES:
                 data = self.document.read_bytes()
             else:
                 with self.project_file_parent(profile.relative_document) as (directory, name):
@@ -765,6 +857,8 @@ class Profile:
         if self.edit_project_files:
             response["projectEditing"] = True
             response["revision"] = project_revision(data)
+        if not self.pdf_preview:
+            return response
         if self.diagram_preview:
             response["diagramPreview"] = True
         if self.graphviz_preview:
@@ -781,8 +875,25 @@ class Profile:
             response["running_fields"] = self.fixed_running_fields
         return response
 
+    def project_document(self, included=None):
+        response = self.initial_document(included)
+        # A writer's draft follows the selected document across publishing
+        # profiles. Keep the old profile ID so existing drafts can be found.
+        identity = (str(self.root), response["document"])
+        response.update(
+            draftId=hashlib.sha256(json.dumps(identity).encode("utf-8")).hexdigest(),
+            assetsRoot=PROJECT_ASSETS_PATH,
+            projectName=self.root.name,
+            projectBrowsing=True,
+            pdfPreview=self.pdf_preview,
+        )
+        if self.desktop:
+            response["composeOnOpen"] = True
+            response["nativeMenu"] = True
+        return response
+
     def command(self, output, document=None, variant=()):
-        command = [self.executable, "--safe-mode", self.safe_mode,
+        command = [*self.converter(), "--safe-mode", self.safe_mode,
                    "--base-dir", str(self.document.parent), "--failure-level", "ERROR", "--verbose"]
         for library in self.libraries:
             command.extend(("--require", library))
@@ -831,7 +942,7 @@ class Profile:
     def render_diagram(self, source, kind):
         with TemporaryDirectory(prefix="asciidoc-diagram-preview-") as temporary:
             path = Path(temporary)
-            command = [self.executable, "--backend", "html5", "--base-dir", temporary,
+            command = [*self.converter(), "--backend", "html5", "--base-dir", temporary,
                        "--safe-mode", "unsafe", "--failure-level", "ERROR",
                        "--require", "asciidoctor-diagram",
                        "--attribute", f"imagesoutdir={temporary}",
@@ -840,7 +951,7 @@ class Profile:
             markup = f"[{kind},preview,svg]\n----\n".encode() + source + b"\n----\n"
             try:
                 with (path / "converter.log").open("w+b") as log:
-                    result = subprocess.run(
+                    result = run_publisher(
                         command, cwd=path, input=markup, stdout=subprocess.DEVNULL, stderr=log,
                         timeout=RENDER_TIMEOUT, check=False,
                         env={**os.environ, "PLANTUML_SECURITY_PROFILE": "SANDBOX"},
@@ -863,7 +974,7 @@ class Profile:
 
     def render_equation(self, source, notation, layout):
         library = Path(__file__).with_name("render-equation.rb").resolve()
-        command = [self.executable, "--require", str(library), "--out-file", "-", "-"]
+        command = [*self.converter(), "--require", str(library), "--out-file", "-", "-"]
         formula = json.dumps({
             "source": source.decode("utf-8"), "notation": notation, "layout": layout,
         }).encode("utf-8")
@@ -871,7 +982,7 @@ class Profile:
             path = Path(temporary)
             try:
                 with (path / "equation.svg").open("w+b") as image, (path / "converter.log").open("w+b") as log:
-                    result = subprocess.run(
+                    result = run_publisher(
                         command, cwd=path, input=formula, stdout=image, stderr=log,
                         timeout=RENDER_TIMEOUT, check=False,
                     )
@@ -893,7 +1004,7 @@ class Profile:
             output = Path(temporary) / f"{self.document.stem}.pdf"
             with (Path(temporary) / "converter.log").open("w+b") as log:
                 try:
-                    result = subprocess.run(
+                    result = run_publisher(
                         self.command(output, document, variant),
                         cwd=self.working_directory or self.root,
                         input=source,
@@ -928,19 +1039,59 @@ class Profile:
 class PreviewServer(ThreadingHTTPServer):
     def __init__(self, port, dist, profile):
         self.profile = profile
+        self.start_token = secrets.token_urlsafe(32) if profile.desktop else None
+        self.session = secrets.token_urlsafe(32) if profile.desktop else None
+        self.start_lock = Lock()
         self.diagram_render_lock = Lock()
         self.math_render_lock = Lock()
+        # Undo and redo can redraw the same equation before its first SVG
+        # arrives. Reuse the last successful conversion under the lock so
+        # queued requests don't each launch a fresh Ruby process.
+        self.render_equation = lru_cache(maxsize=1)(profile.render_equation)
         self.render_lock = Lock()
         self.project_file_lock = Lock()
         super().__init__(("127.0.0.1", port), partial(PreviewHandler, directory=str(dist)))
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
-    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm"}
+    # Windows registry associations can give .js a non-module MIME type.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                      ".wasm": "application/wasm", ".js": "text/javascript"}
 
     def setup(self):
         self.request.settimeout(15)
         super().setup()
+
+    def log_message(self, fmt, *args):
+        if not self.server.session:
+            super().log_message(fmt, *args)
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if not self.server.session:
+            return True
+        # A fresh app session uses a random port. Only the launching webview
+        # receives the one-time URL through the private startup pipe.
+        if not self.valid_host() or not self.valid_origin():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return False
+        cookie = f"ade_{self.server.server_port}={self.server.session}"
+        with self.server.start_lock:
+            key = self.server.start_token
+            if key and self.command == "GET" and self.path == "/_start/" + key:
+                self.server.start_token = None
+                self.send_response(HTTPStatus.SEE_OTHER)
+                self.send_header("Location", "/")
+                self.send_header("Set-Cookie", cookie + "; Path=/; HttpOnly; SameSite=Strict")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                return False
+        if any(value.strip() == cookie for value in self.headers.get("Cookie", "").split(";")):
+            return True
+        self.send_error(HTTPStatus.FORBIDDEN)
+        return False
 
     def valid_host(self):
         port = self.server.server_port
@@ -984,7 +1135,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
     def api_request(self):
         if not self.valid_host() or not self.valid_origin():
-            self.reject(HTTPStatus.FORBIDDEN, "PDF preview is available only on the local editor origin.")
+            self.reject(HTTPStatus.FORBIDDEN, "Project services are available only on the local editor origin.")
             return False
         return True
 
@@ -992,13 +1143,23 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if not self.valid_host():
             self.send_error(HTTPStatus.FORBIDDEN)
             return
+        dist = Path(self.directory)
         try:
             path = Path(self.translate_path(self.path)).resolve()
+            if path == dist:
+                path = (dist / "index.html").resolve()
+            # Only the local host advertises a project. A static copy of the
+            # same build can run without probing any server for a workspace.
+            if path == dist / "index.html":
+                html = re.sub(rb"<head(?:\s[^>]*)?>", lambda match: match[0] + b"\n  " + PROJECT_META,
+                              path.read_bytes(), count=1, flags=re.IGNORECASE)
+                self.send_payload(HTTPStatus.OK, "text/html; charset=utf-8", html)
+                return
         except (OSError, RuntimeError, ValueError):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         # The static root is only the compiled editor, including across symlinks.
-        if not path.is_relative_to(Path(self.directory)):
+        if not path.is_relative_to(dist):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         method()
@@ -1013,14 +1174,23 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             if (not decoded.isprintable() or "\\" in decoded
                     or any(part in ("", ".", "..") for part in decoded.split("/"))):
                 raise ValueError("Invalid project asset path")
-            relative = Path(decoded)
-            path = (root / relative).resolve(strict=True)
-            extension = path.suffix.lower()
-            content_type = PROJECT_CONTENT_TYPES.get(extension)
-            if (relative.suffix.lower() not in PROJECT_CONTENT_TYPES or content_type is None
-                    or not path.is_relative_to(root) or not path.is_file()):
-                raise ValueError("Invalid project asset file")
-            asset = path.open("rb")
+            if WINDOWS_PROJECT_FILES:
+                *parents, name = project_path_parts(decoded)
+                extension = Path(name).suffix.lower()
+                content_type = PROJECT_CONTENT_TYPES.get(extension)
+                if content_type is None:
+                    raise ValueError("Invalid project asset file")
+                with self.server.profile.project_directory(parents) as directory:
+                    asset = open_windows_project_file(directory / name)
+            else:
+                relative = Path(decoded)
+                path = (root / relative).resolve(strict=True)
+                extension = path.suffix.lower()
+                content_type = PROJECT_CONTENT_TYPES.get(extension)
+                if (relative.suffix.lower() not in PROJECT_CONTENT_TYPES or content_type is None
+                        or not path.is_relative_to(root) or not path.is_file()):
+                    raise ValueError("Invalid project asset file")
+                asset = path.open("rb")
         except (OSError, RuntimeError, ValueError):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
@@ -1076,12 +1246,15 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if request_path == PROJECT_RESOURCE_PATH:
             self.provide_project_resource(query)
             return
-        if request_path != API_PATH:
+        if request_path not in (PROJECT_PATH, API_PATH):
             self.serve_asset(asset_handler)
             return
         if not self.api_request():
             return
         profile = self.server.profile
+        if request_path == API_PATH and not profile.pdf_preview:
+            self.reject(HTTPStatus.NOT_FOUND, "PDF preview is disabled for this project.")
+            return
         included = None
         if query:
             try:
@@ -1098,7 +1271,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 self.reject(HTTPStatus.NOT_FOUND, "The include is not an available project AsciiDoc file.")
                 return
         try:
-            self.send_json(HTTPStatus.OK, profile.initial_document(included))
+            load = profile.project_document if request_path == PROJECT_PATH else profile.initial_document
+            self.send_json(HTTPStatus.OK, load(included))
         except (OSError, ValueError):
             self.reject(HTTPStatus.NOT_FOUND, "The include is not an available project AsciiDoc file.")
         except PreviewError as error:
@@ -1109,11 +1283,13 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             return
         try:
             selection = parse_qs(query, keep_blank_values=True, max_num_fields=3, errors="strict")
+            documents = selection.pop("documents", None)
             resources = selection.pop("resources", None)
             images = selection.pop("images", None)
             artwork = selection.pop("artwork", None)
             media = selection.pop("media", None)
-            if ((resources is not None and resources != ["true"])
+            if ((documents is not None and documents != ["true"])
+                    or (resources is not None and resources != ["true"])
                     or (images is not None and images != ["true"])
                     or (artwork is not None and artwork != ["true"])
                     or (media is not None and media not in (["audio"], ["video"]))
@@ -1123,7 +1299,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         except ValueError:
             self.reject(HTTPStatus.BAD_REQUEST, "Choose one folder from a project document.")
             return
-        if images is None and artwork is None and media is None and not self.project_editing():
+        if documents is None and images is None and artwork is None and media is None and not self.project_editing():
             return
         try:
             files = self.server.profile.project_files(
@@ -1173,7 +1349,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
     def project_editing(self):
         if not self.server.profile.edit_project_files:
-            self.reject(HTTPStatus.FORBIDDEN, "Editing project files is disabled for this preview.")
+            self.reject(HTTPStatus.FORBIDDEN, "Editing project files is disabled for this project.")
             return False
         return True
 
@@ -1218,7 +1394,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 work = profile.working_directory or profile.root
                 template = writer_templates.save_copy(profile.writer_directory, work, profile.templates,
                                                        data["label"], data["base"], data["values"])
-                template, = load_template_metadata((template,), work)
+                template, = load_template_metadata((template,), work, ruby=profile.ruby)
                 self.server.profile = replace(profile, templates=(*profile.templates, template))
         except (ValueError, UnicodeError) as error:
             self.reject(HTTPStatus.BAD_REQUEST, str(error))
@@ -1228,12 +1404,46 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             return
         self.send_json(HTTPStatus.CREATED, template.payload())
 
+    def proof_context(self, payload):
+        # A document selected in the project browser supplies a base directory
+        # for proofing. It never grants write access. Keep the legacy writable
+        # file selector subject to its original permission check.
+        if "projectDocument" in payload and "file" in payload:
+            self.reject(HTTPStatus.BAD_REQUEST, "Choose only one project document for this preview.")
+            return
+        if "file" in payload and not self.project_editing():
+            return
+        try:
+            document = validate_draft_filename(payload["document"]) if "document" in payload else None
+        except ValueError as error:
+            self.reject(HTTPStatus.BAD_REQUEST, str(error))
+            return
+        profile = self.server.profile
+        if "projectDocument" in payload or "file" in payload:
+            selected = payload["projectDocument"] if "projectDocument" in payload else payload["file"]
+            try:
+                profile = profile.existing_project_profile(selected)
+            except (OSError, ValueError):
+                self.reject(HTTPStatus.NOT_FOUND, "The project file for this preview is no longer available.")
+                return
+        return profile, document
+
     def do_POST(self):
         path = self.path.partition("?")[0]
+        if self.server.profile.desktop and path in ("/api/ui-language/sv", "/api/ui-language/en"):
+            if not self.api_request():
+                return
+            # The native host reads only these two exact messages after the startup URL.
+            print("language " + path.rsplit("/", 1)[1], flush=True)
+            self.send_json(HTTPStatus.OK, {})
+            return
         if path not in (API_PATH, DIAGRAM_PATH, MATH_PATH, LEGACY_TITLE_PATH, TEMPLATE_PATH):
             self.reject(HTTPStatus.NOT_FOUND, "PDF preview endpoint not found.")
             return
         if not self.api_request():
+            return
+        if not self.server.profile.pdf_preview:
+            self.reject(HTTPStatus.NOT_FOUND, "PDF preview is disabled for this project.")
             return
         if path == TEMPLATE_PATH:
             self.save_writer_template()
@@ -1247,25 +1457,13 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if path == LEGACY_TITLE_PATH:
             self.provide_legacy_title()
             return
-        payload = self.source_request({"source", "document", "file", "variant"}, {"source"})
+        payload = self.source_request({"source", "document", "file", "projectDocument", "variant"}, {"source"})
         if payload is None:
             return
-        document = None
-        if "document" in payload:
-            try:
-                document = validate_draft_filename(payload["document"])
-            except ValueError as error:
-                self.reject(HTTPStatus.BAD_REQUEST, str(error))
-                return
-        profile = self.server.profile
-        if "file" in payload:
-            if not self.project_editing():
-                return
-            try:
-                profile = profile.existing_project_profile(payload["file"])
-            except (OSError, ValueError):
-                self.reject(HTTPStatus.NOT_FOUND, "The project file for this preview is no longer available.")
-                return
+        context = self.proof_context(payload)
+        if context is None:
+            return
+        profile, document = context
         source = payload["source"]
         try:
             variant = preview_variant_arguments(source, payload.get("variant", []))
@@ -1289,23 +1487,17 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         self.send_payload(HTTPStatus.OK, "application/pdf", pdf.data, extra_headers=pdf.headers())
 
     def provide_legacy_title(self):
-        payload = self.source_request({"source", "document", "file", "scope"}, {"source"})
+        payload = self.source_request({"source", "document", "file", "projectDocument", "scope"}, {"source"})
         if payload is None:
             return
         scope = payload.get("scope")
         if scope not in (None, "headings"):
             self.reject(HTTPStatus.BAD_REQUEST, "Choose a supported legacy heading check.")
             return
-        profile = self.server.profile
-        try:
-            document = validate_draft_filename(payload["document"]) if "document" in payload else None
-            if "file" in payload:
-                if not self.project_editing():
-                    return
-                profile = profile.existing_project_profile(payload["file"])
-        except (OSError, ValueError) as error:
-            self.reject(HTTPStatus.BAD_REQUEST, str(error))
+        context = self.proof_context(payload)
+        if context is None:
             return
+        profile, document = context
         if not self.server.render_lock.acquire(timeout=RENDER_TIMEOUT):
             self.reject(HTTPStatus.SERVICE_UNAVAILABLE, "Timed out waiting for the publisher to check the document title.")
             return
@@ -1364,7 +1556,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             return
         try:
             with self.server.math_render_lock:
-                image = profile.render_equation(source, notation, layout)
+                image = self.server.render_equation(source, notation, layout)
         except (OSError, PreviewError) as error:
             self.reject(HTTPStatus.UNPROCESSABLE_ENTITY, str(error))
             return
@@ -1409,7 +1601,13 @@ def main(argv=None):
     parser.add_argument("--document", type=Path, required=True, help="entry path relative to the project root")
     parser.add_argument("--dist", type=Path, default=Path("dist"), help="compiled Trunk site directory")
     parser.add_argument("--port", type=int, default=8081)
+    parser.add_argument("--edit-project-files", action="store_true",
+                        help="enable saving changes to existing AsciiDoc files in the local project")
+    parser.add_argument("--no-pdf", action="store_true",
+                        help="serve the project without a converter and ignore publishing options")
     parser.add_argument("--asciidoctor-pdf", default="asciidoctor-pdf", help="publishing converter executable")
+    parser.add_argument("--ruby", help="Ruby executable for a portable Asciidoctor PDF script")
+    parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--theme", help="Asciidoctor PDF theme name or path")
     parser.add_argument("--themes-dir", help="value for pdf-themesdir")
     parser.add_argument("--fonts-dir", help="value for pdf-fontsdir")
@@ -1417,8 +1615,6 @@ def main(argv=None):
     parser.add_argument("--attribute", "-a", action="append", default=[], help="publishing attribute, repeatable")
     parser.add_argument("--require", "-r", action="append", default=[],
                         help="publishing extension library, repeatable")
-    parser.add_argument("--edit-project-files", action="store_true",
-                        help="enable editing included AsciiDoc files in the local project")
     parser.add_argument("--working-directory", type=Path, help="converter working directory (defaults to project root)")
     parser.add_argument("--templates", type=Path, help="JSON array of configured document templates")
     parser.add_argument("--template-directory", type=Path, action="append", default=[],
@@ -1430,22 +1626,56 @@ def main(argv=None):
     root = args.project_root.resolve()
     document = Path(os.path.abspath(root / args.document))
     dist = args.dist.resolve()
-    working_directory = args.working_directory.resolve() if args.working_directory else root
-    executable = shutil.which(args.asciidoctor_pdf)
     if not root.is_dir() or args.document.is_absolute() or not document.resolve().is_relative_to(root) or not document.is_file():
         parser.error("--document must name a file within --project-root")
     if not (dist / "index.html").is_file():
         parser.error("--dist must contain the compiled editor. Run trunk build first.")
-    if not working_directory.is_dir():
-        parser.error("--working-directory must name an existing directory")
-    if not executable:
-        parser.error("Asciidoctor PDF executable not found. Use the publishing installation or set --asciidoctor-pdf.")
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
 
+    if args.no_pdf:
+        profile = Profile(root, document, edit_project_files=args.edit_project_files, desktop=args.desktop)
+    else:
+        profile = publishing_profile(parser, args, root, document, dist)
+    with PreviewServer(args.port, dist, profile) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        if profile.desktop:
+            # The child exits on EOF even if the native app crashes. Read the
+            # raw pipe so interpreter shutdown doesn't contend with stdin.
+            def watch_parent():
+                try:
+                    os.read(sys.stdin.fileno(), 1)
+                finally:
+                    server.shutdown()
+            Thread(target=watch_parent, daemon=True).start()
+            print(f"{url}_start/{server.start_token}", flush=True)
+            server.serve_forever(poll_interval=0.1)
+            return
+        # Older launchers still discover the editor through this alias.
+        legacy = f" (legacy URL {url}?pdf-preview)" if profile.pdf_preview else ""
+        print(f"Project {root.name}, {profile.relative_document} at {url}{legacy}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+def publishing_profile(parser, args, root, document, dist):
+    working_directory = args.working_directory.resolve() if args.working_directory else root
+    if args.ruby:
+        if not Path(args.ruby).is_file():
+            parser.error("The publishing Ruby runtime is unavailable.")
+        executable = args.asciidoctor_pdf if Path(args.asciidoctor_pdf).is_file() else None
+    else:
+        executable = shutil.which(args.asciidoctor_pdf)
+    if not working_directory.is_dir():
+        parser.error("--working-directory must name an existing directory")
+    if not executable:
+        parser.error("Asciidoctor PDF executable not found. Set --asciidoctor-pdf or use --no-pdf.")
+
     try:
         templates = load_template_metadata(
-            load_templates(args.templates, args.template_directory, working_directory), working_directory
+            load_templates(args.templates, args.template_directory, working_directory), working_directory, args.ruby
         )
         writer_directory = None
         if args.writer_templates:
@@ -1453,33 +1683,34 @@ def main(argv=None):
             if (writer_directory.is_relative_to(dist) or
                     any(writer_directory == path.resolve() for path in args.template_directory)):
                 parser.error("Use a separate folder for writer template copies.")
-            writer_directory.mkdir(parents=True, exist_ok=True)
+            if not args.desktop:
+                writer_directory.mkdir(parents=True, exist_ok=True)
+            elif not writer_directory.is_relative_to(root) or args.writer_templates.is_symlink():
+                parser.error("Choose a template copy folder inside the project.")
             templates = tuple(replace(t, writer_base=t.id) if t.theme and not t.diagnostic else t
                               for t in templates)
             copies = tuple(writer_templates.restore_copies(writer_directory, working_directory, templates))
-            templates += load_template_metadata(copies, working_directory)
+            templates += load_template_metadata(copies, working_directory, args.ruby)
         fixed_styles = ()
         fixed_running_fields = ()
         if args.theme is not None:
             fixed = Template("publishing-theme", "Publishing theme", theme=args.theme, themesdir=args.themes_dir)
-            fixed = load_template_metadata((fixed,), working_directory)[0]
+            fixed = load_template_metadata((fixed,), working_directory, args.ruby)[0]
             fixed_styles = fixed.styles or ()
             fixed_running_fields = fixed.running_fields or ()
-        profile = Profile(root, document, os.path.abspath(executable), args.theme, args.themes_dir,
-                          args.fonts_dir, args.safe_mode, tuple(args.attribute), working_directory,
-                          templates, libraries=tuple(args.require),
-                          edit_project_files=args.edit_project_files, fixed_styles=fixed_styles,
-                          fixed_running_fields=fixed_running_fields, writer_directory=writer_directory)
+        return Profile(root, document, os.path.abspath(executable), args.theme, args.themes_dir,
+                       args.fonts_dir, args.safe_mode, tuple(args.attribute), working_directory,
+                       templates, libraries=tuple(args.require),
+                       edit_project_files=args.edit_project_files, fixed_styles=fixed_styles,
+                       fixed_running_fields=fixed_running_fields, writer_directory=writer_directory,
+                       ruby=args.ruby, desktop=args.desktop)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    with PreviewServer(args.port, dist, profile) as server:
-        print(f"PDF preview for {profile.relative_document} at "
-              f"http://127.0.0.1:{server.server_port}/?pdf-preview", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--portable"]:
+        from desktop_project import arguments
+        main(arguments(Path(__file__).resolve().parents[1], sys.argv[2:]))
+    else:
+        main()

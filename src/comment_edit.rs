@@ -1,5 +1,6 @@
 //! Draft comments are edited through a source-backed form outside the canvas.
 
+use crate::i18n::{tr, ui};
 use std::{ops::Range, sync::LazyLock};
 
 use asciidoc_parser::{
@@ -611,7 +612,7 @@ pub(crate) fn ReviewCommentsPanel(
         })
         .collect_view();
     view! {
-        <form class="panel comment-panel" aria-label="Review comments" node_ref=crate::authoring_panel::focus_panel()
+        <form class="panel comment-panel" aria-label=tr("Review comments") node_ref=crate::authoring_panel::focus_panel()
             on:submit=move |event| {
                 event.prevent_default();
                 let text = text.get_untracked();
@@ -629,47 +630,47 @@ pub(crate) fn ReviewCommentsPanel(
                     cancel.run(());
                 }
             }>
-            {file.map(|path| view! { <span class="image-position">"File: "{path}</span> })}
-            <div class="comment-choices" role="group" aria-label="Existing comments">{comments}</div>
+            {file.map(|path| view! { <span class="image-position">{tr("File: ")}{path}</span> })}
+            <div class="comment-choices" role="group" aria-label=tr("Existing comments")>{comments}</div>
             <Show when=move || selected.with(Option::is_some)>
                 <button type="button" class="button" on:click=move |_| {
                     selected.set(None);
                     text.set(String::new());
                     error.set(None);
-                }>"New comment"</button>
+                }>{tr("New comment")}</button>
             </Show>
             <Show when=move || selected.with(Option::is_none)>
                 <Show when=move || !place_before.get()>
-                    <span class="image-position">{placement}</span>
+                    <span class="image-position">{ui(placement)}</span>
                 </Show>
                 {before.map(|_| view! {
                     <label class="table-option">
                         <input type="checkbox" prop:checked=place_before
                             on:change=move |event| place_before.set(event_target_checked(&event)) />
-                        "Place before this block"
+                        {tr("Place before this block")}
                     </label>
                 })}
-                <label>"Comment style"
-                    <select aria-label="Comment style" on:change=move |event| {
+                <label>{tr("Comment style")}
+                    <select aria-label=tr("Comment style") on:change=move |event| {
                         style.set(if event_target_value(&event) == "block" { Style::Block } else { Style::Line });
                     }>
-                        <option value="line" selected=move || style.get() == Style::Line>"Line comment"</option>
-                        <option value="block" selected=move || style.get() == Style::Block>"Block comment"</option>
+                        <option value="line" selected=move || style.get() == Style::Line>{tr("Line comment")}</option>
+                        <option value="block" selected=move || style.get() == Style::Block>{tr("Block comment")}</option>
                     </select>
                 </label>
             </Show>
-            <label>"Comment text"
+            <label>{tr("Comment text")}
                 <textarea rows="3" cols="35" data-panel-focus="" prop:value=move || text.get()
                     on:input=move |event| { text.set(event_target_value(&event)); error.set(None); }></textarea>
             </label>
-            <button type="submit" class="button">"Save comment"</button>
+            <button type="submit" class="button">{tr("Save comment")}</button>
             <Show when=move || selected.with(Option::is_some)>
                 <button type="button" class="button danger" on:click=move |_| {
                     if let Some(index) = selected.get_untracked() { commit(Action::Delete(index)); }
-                }>"Delete comment"</button>
+                }>{tr("Delete comment")}</button>
             </Show>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }

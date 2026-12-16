@@ -9,14 +9,14 @@ no server.
 
 == Getting started
 
-Edit the source on the left; the preview updates as you pause. Click any block
-in the preview to jump the caret to the line that produced it.
+Click a paragraph to start writing. Choose *Outline* to jump to a heading
+or *Properties* to work with the item you selected.
 
-.Things that work
-* Live preview with `data-source-line` scroll sync
-* Syntax highlighting in the editor pane
-* Autosave to local storage, import and export
-* Images, linked or embedded in the document itself
+.Try these editing tools
+* Press Enter at the end of this item to add another bullet.
+* Select a few words and choose *Bold* or _Italic_.
+* Choose *Insert* to add a section or page break.
+* Use *Save .adoc* to download a copy.
 
 == Blocks
 

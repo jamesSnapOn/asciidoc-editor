@@ -3,7 +3,7 @@ import {extractPdfText} from "./pdf-text.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { downloadDraft, watchSource } from "./editor-workflow.mjs";
+import { chooseCommand, downloadDraft, watchSource } from "./editor-workflow.mjs";
 import { pathToFileURL } from "node:url";
 import { conditionalWorkflows } from "./conditional-workflows.mjs";
 import { tagWorkflows } from "./tag-workflows.mjs";
@@ -67,7 +67,7 @@ const authoring = [
     { id: "create-bold", title: "Bold (ctrl+B)", preview: "strong, b", body: paragraph.replace(words, `*${words}*`) },
     { id: "create-italic", title: "Italic (ctrl+I)", preview: "em, i", body: paragraph.replace(words, `_${words}_`) },
     { id: "create-monospace", title: "Monospace (ctrl+E)", preview: "code", body: paragraph.replace(words, `\`${words}\``) },
-    { id: "create-section", title: "Heading (== in AsciiDoc)", preview: "h2", body: `== ${paragraph}` },
+    { id: "create-section", menu: "style", title: "Heading (== in AsciiDoc)", preview: "h2", body: `== ${paragraph}` },
     { id: "create-bullet", title: "Bulleted list", preview: ".ulist li", body: `* ${paragraph}` },
     { id: "create-numbered-item", title: "Numbered list", preview: ".olist li", body: `. ${paragraph}` },
     {
@@ -94,6 +94,7 @@ const authoring = [
     },
     {
         id: "unwrap-compound-quote",
+        menu: "style",
         title: "Quote block",
         originalBody: `[quote]\n____\n${paragraph}____\n`,
         preview: "#content > .paragraph p",
@@ -680,7 +681,7 @@ async function auditAuthoring(page, fixture) {
         await open(page, id, original, heading);
         step = "apply command";
         if (sectionTarget !== undefined) {
-            await page.getByRole("button", { name: "Add section", exact: true }).click();
+            await chooseCommand(page, "insert", "Add section");
             const form = page.locator("form");
             await form.getByLabel("Link to", { exact: true }).fill(sectionTarget);
             await form.getByLabel("Text", { exact: true }).fill(words);
@@ -688,7 +689,8 @@ async function auditAuthoring(page, fixture) {
         } else {
             const target = preview(page).locator(".paragraph p").filter({ hasText: words }).first();
             assert(await selectText(target, words, true), "no editable text run");
-            await page.getByTitle(title, { exact: true }).click();
+            if (fixture.menu) await chooseCommand(page, fixture.menu, { title });
+            else await page.getByTitle(title, { exact: true }).click();
             if (linkTarget) {
                 assert.equal(await page.getByLabel("Text", { exact: true }).inputValue(), words);
                 await page.getByLabel("Link to", { exact: true }).fill(linkTarget);
@@ -756,7 +758,7 @@ async function auditPublishedContents(page) {
     const contents = canvas.locator("#toc");
     const settings = page.getByRole("form", { name: "Document settings", exact: true });
     const configure = async () => {
-        await page.getByRole("button", { name: "Document settings", exact: true }).click();
+        await chooseCommand(page, "document", "Document settings");
         await settings.waitFor();
     };
     const apply = async () => {
@@ -916,7 +918,7 @@ async function auditCanvas(page) {
     await form.waitFor({ state: "hidden" });
     assert.deepEqual(await canvasSnapshot(content), before, "closing link form changed the canvas");
 
-    await page.getByRole("button", { name: "Add section", exact: true }).click();
+    await chooseCommand(page, "insert", "Add section");
     await form.getByLabel("Text", { exact: true }).waitFor();
     assert.deepEqual(await canvasSnapshot(content), before, "opening section form changed the canvas");
     await form.getByRole("button", { name: "Close", exact: true }).click();
@@ -1053,7 +1055,7 @@ async function auditNewDocument(page) {
 
     await page.keyboard.insertText(body);
     await frame.getByText(body, { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Page break", exact: true }).click();
+    await chooseCommand(page, "insert", { title: "Insert a page break after the current block" });
     const saved = await save(page, "New workshop guide.adoc");
     assert.match(saved.toString(), /^= New workshop guide\n:author: Alex Writer\n:doctype: book\n\n/);
     assert.match(saved.toString(), /Read the instructions before starting\.\n\n<<<(?:\n|$)/);
@@ -1062,7 +1064,7 @@ async function auditNewDocument(page) {
     await open(page, "new-workshop-guide", saved, title, "asc");
     assertSaved("reopen-asc-file", saved, await save(page, "new-workshop-guide.asc"));
     await frame.getByText(body, { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Document settings", exact: true }).click();
+    await chooseCommand(page, "document", "Document settings");
     const picker = settings.getByRole("combobox", { name: "Template", exact: true });
     assert.equal(await picker.locator("option:checked").textContent(), "Book");
     assert.equal(await settings.getByRole("textbox", { name: "Author", exact: true }).inputValue(), "Alex Writer");
@@ -1211,7 +1213,9 @@ async function auditImageInsertion(page) {
     await panel.getByText("After the bulleted list", { exact: true }).waitFor();
     const pageTitle = await frame.getByRole("heading", { name: heading, exact: true }).boundingBox();
     const imagePanel = await panel.boundingBox();
-    assert(pageTitle.y + pageTitle.height <= imagePanel.y, "the image panel obscures the page title");
+    assert(pageTitle.x + pageTitle.width <= imagePanel.x || imagePanel.x + imagePanel.width <= pageTitle.x ||
+        pageTitle.y + pageTitle.height <= imagePanel.y || imagePanel.y + imagePanel.height <= pageTitle.y,
+        "the image panel obscures the page title");
 
     await panel.locator('input[type="file"]').setInputFiles({
         name: "broken.png", mimeType: "image/png", buffer: Buffer.from("invalid image"),
@@ -1416,7 +1420,7 @@ async function auditPublishedMedia(page) {
     const canvas = preview(page);
     const add = async (label, caption, target) => {
         await canvas.getByText(intro, {exact: true}).click();
-        await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+        await chooseCommand(page, "insert", "Insert block…");
         const form = page.getByRole("form", {name: "Insert block", exact: true});
         await form.getByLabel("Block type", {exact: true}).selectOption({label});
         await form.getByLabel("Title", {exact: true}).fill(caption);
@@ -1884,14 +1888,14 @@ async function auditBlockCatalog(page) {
     await open(page, "block-catalog", documentBytes(heading, "", "Read first.\n"), heading);
     const frame = preview(page);
     await frame.getByText("Read first.", { exact: true }).click();
-    await page.getByRole("button", { name: "Insert block…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert block…");
     const panel = page.getByRole("form", { name: "Insert block", exact: true });
     await panel.getByLabel("Block type", { exact: true }).selectOption({ label: "Sidebar" });
     await panel.getByLabel("Title", { exact: true }).fill("Service note");
     await panel.getByLabel("Text", { exact: true }).fill("Return the spare key.");
     await panel.getByRole("button", { name: "Insert", exact: true }).click();
     await frame.locator(".sidebarblock").getByText("Return the spare key.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Insert block…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert block…");
     await panel.getByLabel("Block type", { exact: true }).selectOption({ label: "Table" });
     await panel.getByLabel("Columns", { exact: true }).fill("3");
     await panel.getByLabel("Body rows", { exact: true }).fill("2");
@@ -1916,7 +1920,7 @@ async function auditDisclosure(page) {
     const canvas = preview(page);
     await open(page, "author-collapsible-block", original, heading);
     await canvas.getByText(introduction.trim(), {exact: true}).click();
-    await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+    await chooseCommand(page, "insert", "Insert block…");
     const insert = page.getByRole("form", {name: "Insert block", exact: true});
     await insert.getByLabel("Block type", {exact: true}).selectOption({label: "Collapsible block"});
     await insert.getByLabel("Title", {exact: true}).fill("Maintenance details");
@@ -2326,7 +2330,7 @@ async function auditLiteralParagraphs(page) {
     const canvas = preview(page);
     await open(page, "write-examples", original, heading);
     await canvas.getByText("Read first.", {exact: true}).click();
-    await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+    await chooseCommand(page, "insert", "Insert block…");
     const form = page.getByRole("form", {name: "Insert block", exact: true});
     await form.getByLabel("Block type", {exact: true}).selectOption({label: "Paragraph"});
     await form.getByLabel("Text", {exact: true}).fill(examples.join("\n\n"));
@@ -2357,7 +2361,7 @@ async function auditTextStyles(page) {
     await open(page, "text-styles", documentBytes(heading, "", original), heading);
     const frame = preview(page);
     const paragraph = frame.locator(".paragraph p").first();
-    const expander = page.getByText("More text styles", { exact: true });
+    const expander = page.getByTitle("More text styles", { exact: true });
     assert(await selectText(paragraph, "Dimensions", true));
     await expander.click();
     await page.getByRole("button", { name: "Underline", exact: true }).click();
@@ -2451,7 +2455,7 @@ async function auditClearFormatting(page) {
         document.getSelection().removeAllRanges();
         document.getSelection().addRange(range);
     });
-    await page.getByText("More text styles", { exact: true }).click();
+    await page.getByTitle("More text styles", { exact: true }).click();
     await page.getByRole("button", { name: "Clear formatting", exact: true }).click();
     assert.equal(await paragraph.locator("strong, em, code, mark").count(), 0);
     await paragraph.getByRole("link", { name: "the guide", exact: true }).waitFor();
@@ -2470,7 +2474,7 @@ async function auditClearPartialFormatting(page) {
     const clear = async () => {
         const command = page.getByRole("button", { name: "Clear formatting", exact: true });
         if (!(await command.isVisible())) {
-            await page.getByText("More text styles", { exact: true }).click();
+            await page.getByTitle("More text styles", { exact: true }).click();
         }
         await command.click();
     };
@@ -2517,7 +2521,7 @@ async function auditClearFormattingAcrossBlocks(page) {
     await open(page, "clear-formatting-across-blocks", original, heading);
     const p = preview(page).locator(".paragraph p");
     await dragBetweenText(page, p.first().locator("strong"), 5, p.nth(2).locator("code"), 6);
-    await page.getByText("More text styles", { exact: true }).click();
+    await page.getByTitle("More text styles", { exact: true }).click();
     assert.match(await p.first().evaluate((element) => element.ownerDocument.getSelection().getRangeAt(0).toString()), /here and read\.[\s\S]*torque/);
     await page.getByRole("button", { name: "Clear formatting", exact: true }).click();
     const changed = await save(page);
@@ -2940,7 +2944,7 @@ async function auditSwitchTemplateMetadata(page) {
     const template = form.getByRole("combobox", { name: "Template", exact: true });
     const field = (label) => form.getByRole("textbox", { name: label, exact: true });
     const revision = () => form.getByText("Revision information", { exact: true }).click();
-    const settings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+    const settings = () => chooseCommand(page, "document", "Document settings");
     const selectTemplate = async (label) => {
         await settings();
         await template.selectOption({ label });
@@ -3066,8 +3070,8 @@ async function auditBlankPublishingJourney(page) {
     await introduction.waitFor();
     const linkForm = page.locator("form.link-panel");
 
-    await page.getByRole("button", { name: "Page break", exact: true }).click();
-    await page.getByRole("button", { name: "Add section", exact: true }).click();
+    await chooseCommand(page, "insert", { title: "Insert a page break after the current block" });
+    await chooseCommand(page, "insert", "Add section");
     await linkForm.getByLabel("Text", { exact: true }).fill("Inspection steps");
     await linkForm.getByRole("button", { name: "Add section", exact: true }).click();
     const section = canvas.getByRole("heading", { name: "Inspection steps", exact: true });
@@ -3133,7 +3137,7 @@ async function auditBlankPublishingJourney(page) {
     const image = canvas.getByRole("img", { name: "Pressure gauge", exact: true });
     await image.waitFor();
     await image.click();
-    await page.getByRole("button", { name: "Insert block…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert block…");
     const insert = page.getByRole("form", { name: "Insert block", exact: true });
     await insert.getByLabel("Block type", { exact: true }).selectOption({label: "Table"});
     await insert.getByLabel("Table data", { exact: true }).selectOption("csv");
@@ -3156,7 +3160,7 @@ async function auditBlankPublishingJourney(page) {
     assert.deepEqual(await publishedPages(page), pages);
     const secondTemplate = process.env.PDF_SECOND_TEMPLATE;
     if (secondTemplate) {
-        await page.getByRole("button", { name: "Document settings", exact: true }).click();
+        await chooseCommand(page, "document", "Document settings");
         await settings.getByRole("combobox", { name: "Template", exact: true }).selectOption({ label: secondTemplate });
         await settings.getByText("Contents, numbering, and page layout", { exact: true }).click();
         await settings.getByLabel("PDF paper size", { exact: true }).fill("A4");
@@ -3174,7 +3178,7 @@ async function auditBlankPublishingJourney(page) {
         assert(secondPages.some(text => /Gauge\s+Ready/.test(text)));
         assert.notDeepEqual(secondPages, pages);
 
-        await page.getByRole("button", { name: "Add section", exact: true }).click();
+        await chooseCommand(page, "insert", "Add section");
         await linkForm.getByLabel("Text", { exact: true }).fill("Review notes");
         await linkForm.getByRole("button", { name: "Add section", exact: true }).click();
         const review = canvas.getByRole("heading", { name: "Review notes", exact: true });
@@ -3294,7 +3298,7 @@ async function auditOutline(page) {
     await open(page, "outline", original, heading);
     const frame = preview(page);
     assert.equal(await frame.locator("#toc").count(), 0);
-    await page.getByText("Outline", { exact: true }).click();
+    await page.locator(".dock-tabs").getByText("Outline", { exact: true }).click();
     const outline = page.getByRole("navigation", { name: "Document outline", exact: true });
     await outline.getByRole("button", { name: "Connect", exact: true }).click();
     await outline.waitFor({ state: "hidden" });
@@ -3333,7 +3337,7 @@ async function auditBookPart(page) {
     await settings.getByLabel("Title", { exact: true }).fill(heading);
     await settings.getByRole("button", { name: "Create document", exact: true }).click();
     await frame.getByRole("heading", { name: heading, exact: true }).waitFor();
-    await page.getByRole("button", { name: "Add section", exact: true }).click();
+    await chooseCommand(page, "insert", "Add section");
     const form = page.locator("form.link-panel");
     await form.getByLabel("Section style", { exact: true }).selectOption({ label: "Book part" });
     await form.getByLabel("Text", { exact: true }).fill("Installation");
@@ -3355,7 +3359,7 @@ async function auditBookNumbering(page) {
     await open(page, "book-section-numbering", original, heading);
     const form = page.getByRole("form", { name: "Document settings", exact: true });
     const openLayout = async () => {
-        await page.getByRole("button", { name: "Document settings", exact: true }).click();
+        await chooseCommand(page, "document", "Document settings");
         await form.getByText("Contents, numbering, and page layout", { exact: true }).click();
     };
     const apply = async () => {
@@ -3402,7 +3406,7 @@ async function auditBookNumbering(page) {
 async function auditDocumentLayout(page) {
     const heading = "Publication layout";
     await open(page, "document-layout", documentBytes(heading, "", "== First section\n\nText.\n"), heading);
-    await page.getByRole("button", { name: "Document settings", exact: true }).click();
+    await chooseCommand(page, "document", "Document settings");
     const panel = page.getByRole("form", { name: "Document settings" });
     await panel.getByLabel("Show table of contents", { exact: true }).check();
     await panel.getByText("Contents, numbering, and page layout", { exact: true }).click();
@@ -3422,7 +3426,7 @@ async function auditDocumentLayout(page) {
 async function auditPublishingLayout(page) {
     const heading = "Publishing layout";
     const original = documentBytes(heading, ":toc: auto\n", "== Safety\n\nRetain this text.\n\n<<<\n\nAnother page.\n", "crlf");
-    const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+    const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
     const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
     await open(page, "publishing-layout", original, heading);
     await openLayout();
@@ -3540,14 +3544,14 @@ async function auditInlineElements(page) {
     const frame = preview(page);
     const paragraph = frame.locator(".paragraph p").first();
     assert(await selectText(paragraph, "Save", true));
-    await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert inline element…");
     const form = page.getByRole("form", { name: "Insert inline element", exact: true });
     await form.getByLabel("Element type", { exact: true }).selectOption({ label: "Keyboard shortcut" });
     await form.getByLabel("Keys (for example Ctrl+S)", { exact: true }).fill("Ctrl+S");
     await form.getByRole("button", { name: "Insert", exact: true }).click();
     await paragraph.locator("span.keyseq").waitFor();
     assert(await selectText(paragraph, "finish.", false));
-    await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert inline element…");
     await form.getByLabel("Element type", { exact: true }).selectOption({ label: "Footnote" });
     await form.getByLabel("Footnote text", { exact: true }).fill("Keep a copy of the settings.");
     await form.getByRole("button", { name: "Insert", exact: true }).click();
@@ -3572,7 +3576,7 @@ async function auditNamedFootnote(page) {
     const form = page.getByRole("form", { name: "Insert inline element", exact: true });
     const insert = async (target, text, type) => {
         assert(await selectText(target, text, false));
-        await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+        await chooseCommand(page, "insert", "Insert inline element…");
         await form.getByLabel("Element type", { exact: true }).selectOption({ label: type });
     };
     await insert(first, "valve.", "Footnote");
@@ -3620,7 +3624,7 @@ async function auditNotesAndIndex(page) {
     assert.equal(await reuseLine.locator("sup a").getAttribute("href"), await gaugeLine.locator("sup a").getAttribute("href"));
 
     assert(await selectText(gaugeLine, "calibrated", true));
-    await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert inline element…");
     const inline = page.getByRole("form", { name: "Insert inline element", exact: true });
     await inline.getByLabel("Element type", { exact: true }).selectOption({ label: "Concealed index entry" });
     await inline.getByLabel("Index term", { exact: true }).fill("Calibration");
@@ -3659,7 +3663,7 @@ async function auditGuiReferences(page) {
     const form = page.getByRole("form", { name: "Insert inline element", exact: true });
     const insert = async (label, selection) => {
         assert(await selectText(target, selection, true));
-        await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+        await chooseCommand(page, "insert", "Insert inline element…");
         await form.getByLabel("Element type", { exact: true }).selectOption({ label });
     };
     const submit = () => form.getByRole("button", { name: "Insert", exact: true }).click();
@@ -3732,7 +3736,7 @@ async function auditBibliography(page) {
     await entry.waitFor({ state: "hidden" });
     const main = canvas.getByText("Read the reference .", { exact: true });
     assert(await selectText(main, "Read the reference ", false));
-    await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert inline element…");
     const insert = page.getByRole("form", { name: "Insert inline element", exact: true });
     await insert.getByLabel("Element type", { exact: true }).selectOption({ label: "Citation" });
     await insert.getByLabel("Existing target", { exact: true }).selectOption({ label: "E1 · engine-guide" });
@@ -3813,7 +3817,7 @@ async function auditInlineElementsInHeadingsAndCells(page) {
     const form = page.getByRole("form", { name: "Insert inline element", exact: true });
     const insertIcon = async (target) => {
         assert(await selectText(target, "gauge", true));
-        await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+        await chooseCommand(page, "insert", "Insert inline element…");
         await form.getByLabel("Element type", { exact: true }).selectOption({ label: "Inline image" });
         await form.getByLabel("Image path or URL", { exact: true }).fill("inline-gauge.png");
         await form.getByLabel("Description (optional)", { exact: true }).fill("Dial");
@@ -4027,7 +4031,7 @@ async function auditLiteralTextAndSymbols(page) {
     const canvas = preview(page);
     const target = canvas.locator(".paragraph p").first();
     const insert = async (label) => {
-        await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+        await chooseCommand(page, "insert", "Insert inline element…");
         const form = page.getByRole("form", { name: "Insert inline element", exact: true });
         await form.getByLabel("Element type", { exact: true }).selectOption({ label });
         return form;
@@ -4091,7 +4095,7 @@ async function auditDocumentAttributes(page) {
     const heading = "Document variables";
     const original = documentBytes(heading, "", "Operate the {equipment-label}.\n");
     await open(page, "document-variables", original, heading);
-    await page.getByRole("button", { name: "Document attributes", exact: true }).click();
+    await chooseCommand(page, "document", "Document attributes");
     const form = page.getByRole("form", { name: "Document attributes", exact: true });
     await form.getByLabel("Name", { exact: true }).fill("equipment-label");
     await form.getByLabel("Value", { exact: true }).fill("Demo rig");
@@ -4153,7 +4157,7 @@ async function auditInactiveCondition(page) {
     const text = preview(page).getByText("Optional assembly instructions.", { exact: true });
     const form = page.getByRole("form", { name: "Content condition", exact: true });
     const revealEditor = async () => {
-        await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+        await chooseCommand(page, "review", "Content conditions…");
         const inactive = page.getByRole("region", { name: "Content conditions", exact: true });
         await inactive.getByRole("button", { name: "Optional assembly instructions.", exact: true }).click();
     };
@@ -4183,7 +4187,7 @@ async function auditInclude(page) {
     const canvas = preview(page);
     await open(page, "file-include", original, heading);
     await canvas.getByText("Earlier paragraph.", { exact: true }).click();
-    await page.getByRole("button", { name: "Include file…", exact: true }).click();
+    await chooseCommand(page, "insert", "Include file…");
     const insert = page.getByRole("form", { name: "Insert include", exact: true });
     await insert.getByLabel("File path or URL", { exact: true }).fill("../topics/pump.adoc");
     await insert.getByLabel("Tags", { exact: true }).fill("assembly");
@@ -4649,7 +4653,7 @@ async function auditDocumentRevision(page) {
     const heading = "Revision metadata";
     const original = Buffer.from(`= ${heading}\nMara Lind <mara@example.invalid>\nv2.0, 2026-01-15: Draft\n:custom: retain\n\nBody text.\n`);
     await open(page, "revision-metadata", original, heading);
-    await page.getByRole("button", { name: "Document settings", exact: true }).click();
+    await chooseCommand(page, "document", "Document settings");
     const form = page.getByRole("form", { name: "Document settings", exact: true });
     await form.getByText("Revision information", { exact: true }).click();
     assert.equal(await form.getByLabel("Revision number", { exact: true }).inputValue(), "2.0");
@@ -4659,7 +4663,7 @@ async function auditDocumentRevision(page) {
     const saved = await save(page);
     assertSaved("edit-revision-note", Buffer.from(original.toString().replace("Draft", "Published after review")), saved);
     await open(page, "revision-metadata-reopened", saved, heading);
-    await page.getByRole("button", { name: "Document settings", exact: true }).click();
+    await chooseCommand(page, "document", "Document settings");
     await form.getByText("Revision information", { exact: true }).click();
     assert.equal(await form.getByLabel("Revision note", { exact: true }).inputValue(), "Published after review");
 }
@@ -4892,7 +4896,7 @@ async function auditDocumentCodeFormatting(page) {
     const highlighter = settings.getByRole("combobox", { name: "Syntax highlighter", exact: true });
     const language = settings.getByLabel("Default code language", { exact: true });
     const openForm = async () => {
-        await page.getByRole("button", { name: "Document settings", exact: true }).click();
+        await chooseCommand(page, "document", "Document settings");
         await settings.getByText("Code formatting", { exact: true }).click();
     };
     const apply = () => settings.getByRole("button", { name: "Apply settings", exact: true }).click();
@@ -4924,7 +4928,7 @@ async function auditSubtitle(page) {
     const heading = "Valve Manual:: Installation";
     const original = Buffer.from("= *Valve Manual*:: Installation\nMara Lind <mara@example.invalid>\nv2.0, 2026-01-15: Draft\n:title-separator: ::\n\nBody text.\n");
     await open(page, "subtitle", original, heading);
-    await page.getByRole("button", { name: "Document settings", exact: true }).click();
+    await chooseCommand(page, "document", "Document settings");
     const form = page.getByRole("form", { name: "Document settings", exact: true });
     assert.equal(await form.getByLabel("Title", { exact: true }).inputValue(), "Valve Manual");
     assert.equal(await form.getByLabel("Subtitle", { exact: true }).inputValue(), "Installation");
@@ -4933,7 +4937,7 @@ async function auditSubtitle(page) {
     const changed = await save(page);
     assertSaved("subtitle-only", Buffer.from(original.toString().replace(":: Installation", ":: Field installation")), changed);
     await open(page, "subtitle-reopened", changed, "Valve Manual:: Field installation");
-    await page.getByRole("button", { name: "Document settings", exact: true }).click();
+    await chooseCommand(page, "document", "Document settings");
     assert.equal(await form.getByLabel("Subtitle", { exact: true }).inputValue(), "Field installation");
 }
 
@@ -5001,7 +5005,7 @@ async function auditTableImports(page) {
         await open(page, `table-import-${format}`, original, heading);
         assert.equal(await page.locator("textarea.source").isVisible(), false);
         await frame.getByText("Keep this paragraph.", { exact: true }).click();
-        await page.getByRole("button", { name: "Insert block…", exact: true }).click();
+        await chooseCommand(page, "insert", "Insert block…");
         const form = page.getByRole("form", { name: "Insert block", exact: true });
         await form.getByLabel("Block type", { exact: true }).selectOption({ label: "Table" });
         await form.getByLabel("Table data", { exact: true }).selectOption(format);
@@ -5036,7 +5040,7 @@ async function auditEquation(page) {
     const frame = preview(page);
     await open(page, "equation", original, heading);
     await frame.getByText("The relation is shown below.", { exact: true }).click();
-    await page.getByRole("button", { name: "Insert equation…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert equation…");
     const insert = page.getByRole("form", { name: "Insert equation", exact: true });
     await insert.getByLabel("Title", { exact: true }).fill("Power relation");
     await insert.getByLabel("Notation", { exact: true }).selectOption("asciimath");

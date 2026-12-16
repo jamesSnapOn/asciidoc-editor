@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -58,7 +58,7 @@ try {
         if (editing) await canvas(page).locator("a[data-edit-include]").press("Alt+Enter");
         else {
             await canvas(page).getByText("Keep this introduction.", {exact: true}).click();
-            await page.getByRole("button", {name: "Include file…", exact: true}).click();
+            await chooseCommand(page, "insert", "Include file…");
         }
         await form.waitFor();
     };

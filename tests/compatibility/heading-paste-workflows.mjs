@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {extractPdfText} from "./pdf-text.mjs";
@@ -242,7 +243,7 @@ export function headingPasteWorkflows({open, preview, save, assertSaved, documen
                 await dispatchPaste(paragraph, html, plain);
             };
             const showTraining = async () => {
-                await page.getByRole("button", {name: "Preview variant…", exact: true}).click();
+                await chooseCommand(page, "review", "Preview variant…");
                 const variant = page.getByRole("form", {name: "Preview variant", exact: true});
                 await variant.getByLabel("training preview setting").selectOption("set");
                 await variant.getByRole("button", {name: "Apply preview settings", exact: true}).click();

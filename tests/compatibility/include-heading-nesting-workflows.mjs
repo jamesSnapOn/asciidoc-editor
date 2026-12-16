@@ -45,7 +45,10 @@ try {
     const form = page.getByRole("form", {name: "Edit include", exact: true});
     const nesting = form.getByLabel("Heading nesting", {exact: true});
     const show = page.getByRole("button", {name: "Show included content", exact: true});
-    const hide = page.getByRole("button", {name: "Show include references", exact: true});
+    const hide = page.getByRole("button", {
+      name: "Show included refernces",
+      exact: true,
+    });
     const hidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const heading = async level => {
         await canvas(page).getByRole("heading", {level, name: "Pump checks", exact: true}).waitFor();

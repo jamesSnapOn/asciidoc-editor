@@ -124,14 +124,24 @@ def save_copy(directory, working_directory, templates, label, base, values):
     if any(t.label.casefold() == template.label.casefold() for t in templates):
         raise ValueError("That name is already in use. Choose another template name.")
     # Publish a complete new file atomically without overwriting even a symlink.
-    with tempfile.NamedTemporaryFile(dir=directory) as draft:
-        draft.write(content)
-        draft.flush()
-        os.fsync(draft.fileno())
+    directory.mkdir(exist_ok=True)
+    if directory.is_symlink() or getattr(directory, "is_junction", lambda: False)():
+        raise ValueError("The template library must be a local directory.")
+    draft = tempfile.NamedTemporaryFile(dir=directory, delete=False)
+    try:
+        with draft:
+            draft.write(content)
+            draft.flush()
+            os.fsync(draft.fileno())
         try:
-            os.link(draft.name, path)
+            if os.name == "nt":
+                os.rename(draft.name, path)  # Windows refuses to replace an existing file.
+            else:
+                os.link(draft.name, path)
         except FileExistsError as error:
             raise ValueError("That name is already in use. Choose another template name.") from error
+    finally:
+        Path(draft.name).unlink(missing_ok=True)
     return template
 
 

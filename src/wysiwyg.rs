@@ -3958,6 +3958,7 @@ pub fn attach<R, T, F, E, C>(
                             || active.has_attribute("data-included-text")
                             || active.has_attribute(TOC_TITLE)
                             || active.has_attribute(TASK_CHECKBOX)
+                            || active.has_attribute(crate::include_edit::compose::INCLUDED_TASK)
                             || link_controls::has_focus(&active)
                     });
 
@@ -3966,13 +3967,21 @@ pub fn attach<R, T, F, E, C>(
                     // at.
                     let held = document.body().is_some_and(|body| body.has_attribute(HELD));
 
-                    // The table toolbar is in the host document. Keyboard
-                    // focus there must retain the selected cell's context.
-                    let table_control_focused = web_sys::window()
+                    // Keep the selection for formatting and selection commands.
+                    // File actions (including PDF preview) must settle the draft
+                    // so the displayed document matches the published source.
+                    let tool_focused = web_sys::window()
                         .and_then(|window| window.document())
                         .and_then(|host| host.active_element())
-                        .is_some_and(|active| active.has_attribute(TABLE_RANGE_CONTROL));
-                    if !still_editing && !held && !table_control_focused {
+                        .filter(|active| {
+                            active.has_attribute(TABLE_RANGE_CONTROL)
+                                || active.closest(".command-row, .selection-dock").ok().flatten().is_some()
+                        })
+                        .and_then(|active| active.closest(".asciidoc-editor").ok().flatten())
+                        .and_then(|host| host.query_selector(".preview iframe").ok().flatten())
+                        .and_then(|frame| frame.unchecked_into::<web_sys::HtmlIFrameElement>().content_document())
+                        .is_some_and(|canvas| canvas == document);
+                    if !still_editing && !held && !tool_focused {
                         editing.set(None);
                         if !source.with_untracked(|current| {
                             rendered_source.with_value(|rendered| rendered == current)

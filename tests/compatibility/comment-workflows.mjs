@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function commentWorkflows({open, preview, save, documentBytes, assertSaved, publishedPages}) {
@@ -10,7 +11,7 @@ export function commentWorkflows({open, preview, save, documentBytes, assertSave
             const original = bytes(body);
             const canvas = preview(page);
             const form = page.getByRole("form", {name: "Review comments", exact: true});
-            const review = () => page.getByRole("button", {name: "Review comments…", exact: true}).click();
+            const review = () => chooseCommand(page, "review", "Review comments…");
             const text = form.getByLabel("Comment text", {exact: true});
             const saveNote = async () => {
                 await form.getByRole("button", {name: "Save comment", exact: true}).click();
@@ -75,7 +76,7 @@ export function commentWorkflows({open, preview, save, documentBytes, assertSave
             const canvas = preview(page);
             const first = canvas.getByText("First visible paragraph.", {exact: true});
             const second = canvas.getByText("Second visible paragraph.", {exact: true});
-            const review = () => page.getByRole("button", {name: "Review comments…", exact: true}).click();
+            const review = () => chooseCommand(page, "review", "Review comments…");
             const form = page.getByRole("form", {name: "Review comments", exact: true});
             const text = form.getByLabel("Comment text", {exact: true});
             const saveComment = () => form.getByRole("button", {name: "Save comment", exact: true}).click();
@@ -170,7 +171,7 @@ export function commentWorkflows({open, preview, save, documentBytes, assertSave
             const canvas = preview(page);
             const first = canvas.getByText("Confirm the first setting.", {exact: true});
             const attached = canvas.getByText("Record the completed checks.", {exact: true});
-            const review = () => page.getByRole("button", {name: "Review comments…", exact: true}).click();
+            const review = () => chooseCommand(page, "review", "Review comments…");
             const form = page.getByRole("form", {name: "Review comments", exact: true});
             const text = form.getByLabel("Comment text", {exact: true});
             const submit = () => form.getByRole("button", {name: "Save comment", exact: true}).click();
@@ -243,7 +244,7 @@ export function commentWorkflows({open, preview, save, documentBytes, assertSave
             const canvas = preview(page);
             const first = canvas.getByText("Read the first attachment.", {exact: true});
             const second = canvas.getByText("Read the second attachment.", {exact: true});
-            const review = () => page.getByRole("button", {name: "Review comments…", exact: true}).click();
+            const review = () => chooseCommand(page, "review", "Review comments…");
             const form = page.getByRole("form", {name: "Review comments", exact: true});
             const text = form.getByLabel("Comment text", {exact: true});
             const submit = async () => {
@@ -316,7 +317,7 @@ export function commentWorkflows({open, preview, save, documentBytes, assertSave
             const body = "// tag::chapter[] description\n\nVisible paragraph.\n\n////\n<!-- end::chapter[] -->\n////\n\n// An ordinary draft note\n";
             const original = documentBytes(heading, "", body, "crlf");
             await open(page, "preserve-comment-include-markers", original, heading);
-            await page.getByRole("button", {name: "Review comments…", exact: true}).click();
+            await chooseCommand(page, "review", "Review comments…");
             const form = page.getByRole("form", {name: "Review comments", exact: true});
             const choices = form.getByRole("group", {name: "Existing comments", exact: true});
             const notes = choices.getByRole("button");

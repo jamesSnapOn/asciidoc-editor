@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
@@ -6,7 +7,7 @@ import {extractPdfText} from "./pdf-text.mjs";
 const basePageAttributes = ":pdf-theme: default\n:pdf-page-size: [600pt,400pt]\n:pdf-page-margin: [36pt,36pt]\n";
 
 async function openArtwork(page) {
-    await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+    await chooseCommand(page, "document", "PDF publishing layout…");
     const form = page.getByRole("form", {name: "PDF publishing layout", exact: true});
     await form.getByText("Page artwork", {exact: true}).click();
     return form;
@@ -248,7 +249,7 @@ export function artworkPlacementWorkflows({open, preview, save, assertSaved, doc
             const chosen = `:front-cover-image: ${asset}[Cover art, keep="a,b"]\n`;
             const expected = source(basePageAttributes + chosen, body, title);
             const showLayout = async () => {
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 return page.getByRole("form", {name: "PDF publishing layout", exact: true});
             };
             const upload = async form => {

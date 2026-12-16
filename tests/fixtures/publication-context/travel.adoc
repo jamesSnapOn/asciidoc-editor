@@ -1,0 +1,9 @@
+= Travel guide
+:product: Nova
+:guide-number: TR-20
+:station: Mobile
+:portable:
+
+== Field kit
+
+include::topics/identification.adoc[]

@@ -1,0 +1,285 @@
+//! Desktop project adapter. Only this module knows how a local project
+//! advertises itself, routes file operations or bootstraps the desktop app.
+use js_sys::{Object, Reflect};
+use std::rc::Rc;
+use wasm_bindgen::{JsCast, JsValue};
+
+use crate::{
+    Editor, MountTarget, bool_option,
+    http::*,
+    pdf_preview,
+    project::*,
+    project_adapter::{entries, required, resource},
+};
+
+const ENDPOINT: &str = "/api/project";
+const PROJECT_FILE_ENDPOINT: &str = "/api/project-file";
+const PROJECT_FILES_ENDPOINT: &str = "/api/project-files";
+const PROJECT_RESOURCE_ENDPOINT: &str = "/api/project-resource";
+
+struct Local {
+    endpoint: &'static str,
+}
+
+fn session(
+    data: &JsValue,
+    endpoint: &'static str,
+    initial_anchor: Option<String>,
+) -> Result<Project, String> {
+    let adapter = Rc::new(Local { endpoint });
+    let writable = bool_option(data, "projectEditing") == Some(true);
+    let revision = writable
+        .then(|| property(data, "revision").or_else(|| property(data, "projectRevision")))
+        .flatten()
+        .filter(|value| !value.trim().is_empty());
+    let browse = bool_option(data, "projectBrowsing") == Some(true);
+    Ok(Project {
+        document: required(data, "document")?,
+        revision,
+        name: property(data, "projectName").unwrap_or_else(|| "Project".into()),
+        browse_documents: browse,
+        browse_includes: writable,
+        compose_on_open: bool_option(data, "composeOnOpen") == Some(true),
+        assets_root: Some(property(data, "assetsRoot").unwrap_or_else(|| "/_ade-project/".into())),
+        initial_anchor,
+        resources: Resources {
+            reader: adapter.clone(),
+            catalog: Some(adapter.clone()),
+            navigation: Some(adapter.clone()),
+            writer: writable.then(|| adapter as Rc<dyn Writer>),
+        },
+    })
+}
+
+// Older embeddings supplied local project flags in pdfPreview.
+pub(super) fn legacy_session(options: &JsValue) -> Result<Option<Project>, JsValue> {
+    let Ok(data) = Reflect::get(options, &"pdfPreview".into()) else {
+        return Ok(None);
+    };
+    if bool_option(&data, "projectEditing") != Some(true)
+        && bool_option(&data, "projectComposition") != Some(true)
+    {
+        return Ok(None);
+    }
+    Ok(Some(session(
+        &data,
+        pdf_preview::ENDPOINT,
+        property(&data, "initialAnchor"),
+    )?))
+}
+
+/// This error appears before the editor can mount its reactive controls.
+pub fn startup_error(reason: &str) -> String {
+    let message = "Could not open the editor. {}";
+    if crate::preferences::saved_swedish() {
+        crate::i18n::lookup(message).replace("{}", crate::i18n::lookup(reason))
+    } else {
+        message.replace("{}", reason)
+    }
+}
+
+/// A static page never probes for a backend. The local host includes the
+/// marker on its index page. Old servers only support the explicit query.
+pub async fn mount_page(target: &MountTarget) -> Result<Editor, JsValue> {
+    let window = web_sys::window().ok_or("Could not find the browser window.")?;
+    let page = window.document().ok_or("Could not find the editor page.")?;
+    let marked = page
+        .query_selector(r#"meta[name="asciidoc-project"][content="/api/project"]"#)?
+        .is_some();
+    let location = window.location();
+    let query = location.search()?;
+    let params = query.trim_start_matches('?').split('&');
+    let legacy = params
+        .clone()
+        .any(|p| p.split('=').next() == Some("pdf-preview"));
+    let options = Object::new();
+    let set = |key: &str, value: &JsValue| Reflect::set(&options, &key.into(), value);
+    set("theme", &"auto".into())?;
+    // A standalone review has its own draft and no local project service,
+    // even if the opening URL has query parameters from another host.
+    if page
+        .body()
+        .is_some_and(|body| body.has_attribute("data-asciidoc-review"))
+    {
+        set("autosave", &"asciidoc-editor.review".into())?;
+        set("value", &include_str!("../assets/review.adoc").into())?;
+        return crate::mount_desktop(target, options.unchecked_into()).await;
+    }
+    if !marked && !legacy {
+        set("autosave", &"asciidoc-editor.source".into())?;
+        return crate::mount_desktop(target, options.unchecked_into()).await;
+    }
+
+    let endpoint = if marked {
+        ENDPOINT
+    } else {
+        pdf_preview::ENDPOINT
+    };
+    let selection = params
+        .filter(|p| matches!(p.split('=').next(), Some("from" | "include")))
+        .collect::<Vec<_>>()
+        .join("&");
+    let data = open(endpoint, &selection).await?;
+    if bool_option(&data, "nativeMenu") == Some(true)
+        && let Some(body) = page.body()
+    {
+        body.set_attribute("data-ade-native-menu", "")?;
+    }
+    let anchor = location
+        .hash()?
+        .strip_prefix('#')
+        .filter(|hash| !hash.is_empty())
+        .and_then(|hash| js_sys::decode_uri_component(hash).ok()?.as_string());
+    let project = session(&data, endpoint, anchor)?;
+    if project.revision.is_none() {
+        // Keep existing browser drafts when upgrading the local server.
+        let key = format!("asciidoc-editor.pdf-preview.{}", required(&data, "id")?);
+        if let Some(id) = property(&data, "draftId") {
+            set("autosave", &format!("asciidoc-editor.project.{id}").into())?;
+            set("legacyAutosave", &key.into())?;
+        } else {
+            set("autosave", &key.into())?;
+        }
+    }
+    set("value", &required(&data, "source")?.into())?;
+    if let Some(base) = property(&data, "baseUrl") {
+        set("baseUrl", &base.into())?;
+    }
+    if bool_option(&data, "pdfPreview").unwrap_or(!marked) {
+        Reflect::set(&data, &"endpoint".into(), &pdf_preview::ENDPOINT.into())?;
+        if marked && !selection.is_empty() && project.revision.is_none() {
+            Reflect::set(
+                &data,
+                &"projectDocument".into(),
+                &project.document.as_str().into(),
+            )?;
+        }
+        set("pdfPreview", &data)?;
+    }
+    crate::mount_desktop_project(target, options.into(), Some(project)).await
+}
+
+async fn open(endpoint: &str, selection: &str) -> Result<JsValue, String> {
+    let mut url = endpoint.to_string();
+    if !selection.is_empty() {
+        url.push('?');
+        url.push_str(selection);
+    }
+    let response = fetch(&url, &request()).await?;
+    json(&response)
+        .await
+        .map_err(|_| "Could not read the project document.".into())
+}
+
+impl Reader for Local {
+    fn read<'a>(&'a self, owner: &'a str, target: &'a str) -> Reply<'a, IncludedResource> {
+        Box::pin(async move {
+            let target = target.trim();
+            let selection = include_selection(owner, target)
+                .ok_or("Could not read the included project file.")?;
+            let document = is_project_draft(target);
+            let endpoint = if document {
+                self.endpoint
+            } else {
+                PROJECT_RESOURCE_ENDPOINT
+            };
+            let data = open(endpoint, &selection).await?;
+            let mut file = resource(&data)?;
+            if !document || bool_option(&data, "projectEditing") != Some(true) {
+                file.revision = None;
+            }
+            Ok(file)
+        })
+    }
+}
+
+impl Catalog for Local {
+    fn list<'a>(
+        &'a self,
+        owner: &'a str,
+        folder: &'a str,
+        kind: ProjectFileKind,
+    ) -> Reply<'a, Vec<ProjectFileChoice>> {
+        Box::pin(async move {
+            const UNREADABLE: &str = "Could not read the project folder.";
+            let owner = js_sys::encode_uri_component(owner)
+                .as_string()
+                .ok_or(UNREADABLE)?;
+            let folder = js_sys::encode_uri_component(folder)
+                .as_string()
+                .ok_or(UNREADABLE)?;
+            let mode = match kind {
+                ProjectFileKind::Open => "&documents=true",
+                ProjectFileKind::Document => "",
+                ProjectFileKind::Source => "&resources=true",
+                ProjectFileKind::Image => "&images=true",
+                ProjectFileKind::Artwork => "&artwork=true",
+                ProjectFileKind::Audio => "&media=audio",
+                ProjectFileKind::Video => "&media=video",
+            };
+            let endpoint = format!("{PROJECT_FILES_ENDPOINT}?from={owner}&folder={folder}{mode}");
+            let response = fetch(&endpoint, &request()).await?;
+            let data = json(&response).await.map_err(|_| UNREADABLE)?;
+
+            entries(Reflect::get(&data, &"entries".into()).map_err(|_| UNREADABLE)?)
+        })
+    }
+}
+
+impl Navigation for Local {
+    fn url(&self, owner: &str, target: &str) -> Option<String> {
+        let target = target.trim();
+        if !is_project_draft(target) {
+            return None;
+        }
+        let prefix = if self.endpoint == ENDPOINT {
+            "/?"
+        } else {
+            "/?pdf-preview&"
+        };
+        Some(format!("{prefix}{}", include_selection(owner, target)?))
+    }
+}
+
+fn is_project_draft(target: &str) -> bool {
+    target.rsplit_once('.').is_some_and(|(_, suffix)| {
+        ["adoc", "asciidoc", "asc", "ad", "txt"]
+            .iter()
+            .any(|supported| suffix.eq_ignore_ascii_case(supported))
+    })
+}
+
+fn include_selection(owner: &str, target: &str) -> Option<String> {
+    if target.is_empty() || target.starts_with("//") || target.contains([':', '\\', '{', '}']) {
+        return None;
+    }
+    let owner = js_sys::encode_uri_component(owner).as_string()?;
+    let target = js_sys::encode_uri_component(target).as_string()?;
+    Some(format!("from={owner}&include={target}"))
+}
+
+impl Writer for Local {
+    fn save<'a>(
+        &'a self,
+        document: &'a str,
+        revision: &'a str,
+        source: &'a str,
+    ) -> Reply<'a, String> {
+        Box::pin(async move {
+            let init = json_request(
+                "PUT",
+                &[
+                    ("document", document),
+                    ("revision", revision),
+                    ("source", source),
+                ],
+            )?;
+            let response = fetch(PROJECT_FILE_ENDPOINT, &init).await?;
+            let payload = json(&response)
+                .await
+                .map_err(|_| "Could not read the project save result.".to_string())?;
+
+            required(&payload, "revision")
+        })
+    }
+}

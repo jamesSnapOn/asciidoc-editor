@@ -26,6 +26,7 @@ mod block_properties;
 mod callout_edit;
 mod clear_formatting;
 mod clipboard;
+mod command_menu;
 mod comment_edit;
 mod conditional_edit;
 mod container_styles;
@@ -35,12 +36,15 @@ mod diagram_node;
 mod diagram_panel;
 mod document_author_panel;
 mod document_settings;
+mod editor_icon;
 mod equation_builder;
 mod equation_edit;
 mod equation_panel;
 mod find_text;
 mod font_icons;
 mod highlight;
+mod http;
+mod i18n;
 mod include_edit;
 mod include_panel;
 mod inline;
@@ -56,6 +60,7 @@ mod link_edit;
 mod list;
 mod list_edit;
 mod list_projection;
+pub mod local_project;
 mod media_panel;
 mod media_properties;
 mod named_styles;
@@ -63,8 +68,11 @@ mod page_break_style;
 mod paragraph_style;
 mod paragraph_style_panel;
 mod passthrough_block;
+mod preferences;
 pub mod pdf_preview;
 mod preview_variant;
+mod project;
+mod project_adapter;
 mod project_images;
 mod project_link_panel;
 mod prose;
@@ -100,7 +108,11 @@ pub const SAMPLE: &str = include_str!("../assets/sample.adoc");
 
 /// The editor's own styling, put on the page once however many editors it
 /// holds.
-const STYLE: &str = include_str!("../assets/app.css");
+const STYLE: &str = concat!(
+    include_str!("../assets/app.css"),
+    include_str!("../assets/workspace.css"),
+    include_str!("../assets/inspector.css"),
+);
 const STYLE_ID: &str = "asciidoc-editor-style";
 
 /// What the styling hangs off, put on the element the editor is given.
@@ -130,6 +142,8 @@ export interface MountOptions {
      * such as `/files/`. Defaults to the page's own address.
      */
     baseUrl?: string;
+    /** Project resources for this editor instance, independent of publishing. Supply value too. */
+    project?: EditorProject;
     /** Same-origin PDF renderer. The editor sends the current AsciiDoc as JSON. */
     pdfPreview?: { endpoint: string; document?: string; theme?: string; templates?: DocumentTemplate[]; styles?: NamedStyle[]; running_fields?: string[] };
     /**
@@ -142,6 +156,34 @@ export interface MountOptions {
      * overrides any of them with `--ade-*` custom properties.
      */
     theme?: Theme;
+}
+
+export type ProjectFileKind = "document" | "source" | "image" | "artwork" | "audio" | "video";
+export interface ProjectEntry {
+    name: string;
+    /** Canonical path from the project root. */
+    path: string;
+    /** Authorable path relative to owner. Omit for folders. */
+    target?: string;
+}
+
+export interface EditorProject {
+    name?: string;
+    /** Canonical path of the opening document. */
+    document: string;
+    /** Opaque concurrency token for value. Omit for a read-only opening document. */
+    revision?: string;
+    initialAnchor?: string;
+    /** Start with included topics expanded even when project files are writable. */
+    composeOnOpen?: boolean;
+    /** Same-origin project asset directory for file icons and publishing diagnostics. */
+    assetsRoot?: string;
+    read(owner: string, target: string): Promise<{document: string; source: string; revision?: string}>;
+    list?(owner: string, folder: string, kind: ProjectFileKind): Promise<ProjectEntry[]>;
+    /** Same-origin editor URL. Omit if the host handles navigation. */
+    url?(owner: string, target: string): string | undefined;
+    /** Return the revision of the persisted snapshot. Reject on conflict. */
+    save?(document: string, revision: string, source: string): Promise<string>;
 }
 
 /** Light or dark defaults for the editor's own colours. */
@@ -316,18 +358,26 @@ pub fn mount(target: &MountTarget, options: Option<MountOptions>) -> Result<Edit
     let options = options.map(JsValue::from).unwrap_or(JsValue::UNDEFINED);
     let autosave = string_option(&options, "autosave");
     let value =
-        string_option(&options, "value").or_else(|| autosave.as_deref().and_then(storage::load));
+        raw_string(&options, "value").or_else(|| autosave.as_deref().and_then(storage::load));
     mount_editor(
         target,
         &options,
         value,
         autosave.map(app::Autosave::LocalStorage),
+        None,
     )
 }
 
 /// Mounts the standalone editor after its browser draft has been opened.
 pub async fn mount_desktop(target: &MountTarget, options: MountOptions) -> Result<Editor, JsValue> {
-    let options = JsValue::from(options);
+    mount_desktop_project(target, options.into(), None).await
+}
+
+async fn mount_desktop_project(
+    target: &MountTarget,
+    options: JsValue,
+    project: Option<project::Project>,
+) -> Result<Editor, JsValue> {
     let (draft, autosave) = match string_option(&options, "autosave") {
         Some(key) => match storage::load_draft(&key).await {
             Ok(draft) => (draft, Some(app::Autosave::Desktop(key))),
@@ -335,8 +385,14 @@ pub async fn mount_desktop(target: &MountTarget, options: MountOptions) -> Resul
         },
         None => (None, None),
     };
-    let value = draft.or_else(|| string_option(&options, "value"));
-    mount_editor(target, &options, value, autosave)
+    let draft = match (draft, string_option(&options, "legacyAutosave")) {
+        (None, Some(key)) => storage::load_draft(&key)
+            .await
+            .unwrap_or_else(|_| storage::load(&key)),
+        (draft, _) => draft,
+    };
+    let value = draft.or_else(|| raw_string(&options, "value"));
+    mount_editor(target, &options, value, autosave, project)
 }
 
 fn mount_editor(
@@ -344,6 +400,7 @@ fn mount_editor(
     options: &JsValue,
     value: Option<String>,
     autosave: Option<app::Autosave>,
+    project: Option<project::Project>,
 ) -> Result<Editor, JsValue> {
     console_error_panic_hook::set_once();
 
@@ -354,7 +411,41 @@ fn mount_editor(
     let base = string_option(options, "baseUrl")
         .map(|base| absolute(&host, &base))
         .transpose()?;
-    let pdf_preview = pdf_preview_option(options)?;
+    let hosted = project_adapter::project(options)?;
+    let local = hosted.is_none();
+    let mut project = match hosted.or(project) {
+        Some(project) => Some(project),
+        None => local_project::legacy_session(options)?,
+    };
+    if let Some(binding) = project.as_mut()
+        && let Some(root) = &binding.assets_root
+    {
+        let url = web_sys::Url::new(&absolute(&host, root)?)?;
+        let location = web_sys::window()
+            .ok_or("Missing browser window")?
+            .location();
+        if url.origin() != location.origin()?
+            || !matches!(url.protocol().as_str(), "http:" | "https:")
+            || !url.pathname().ends_with('/')
+            || !url.search().is_empty()
+            || !url.hash().is_empty()
+        {
+            return Err("project.assetsRoot must be a same-origin directory ending in /".into());
+        }
+        binding.assets_root = Some(url.pathname());
+    }
+    let mut pdf_preview = pdf_preview_option(options)?;
+    if let Some(profile) = &mut pdf_preview {
+        profile.local_proofs = local && project.is_some();
+        if profile.local_proofs
+            && let Some(binding) = project.as_ref()
+            && binding.revision.is_some()
+        {
+            profile.proof_file = Some(pdf_preview::ProofFile::Editable(binding.document.clone()));
+        } else if !profile.local_proofs {
+            profile.proof_file = None;
+        }
+    }
     let mut toolbar = toolbar_option(options)?;
     if pdf_preview.is_none() {
         toolbar = toolbar.without(toolbar::Item::PdfPreview);
@@ -378,7 +469,11 @@ fn mount_editor(
     let taken = Rc::clone(&carried);
     let document_line_ends = Rc::clone(&line_endings);
 
+    let desktop = host.has_attribute("data-asciidoc-desktop");
     let mounted = leptos::mount::mount_to(host.clone(), move || {
+        if desktop {
+            preferences::install();
+        }
         let source = RwSignal::new(value.clone());
         *taken.borrow_mut() = Some(source);
 
@@ -391,6 +486,7 @@ fn mount_editor(
                 on_file=on_file.clone()
                 base=base.clone()
                 toolbar=toolbar
+                project=project.clone()
                 pdf_preview=pdf_preview.clone()
             />
         }
@@ -453,10 +549,13 @@ fn absolute(host: &HtmlElement, base: &str) -> Result<String, JsValue> {
 }
 
 fn string_option(options: &JsValue, name: &str) -> Option<String> {
+    raw_string(options, name).filter(|value| !value.is_empty())
+}
+
+fn raw_string(options: &JsValue, name: &str) -> Option<String> {
     js_sys::Reflect::get(options, &JsValue::from_str(name))
         .ok()?
         .as_string()
-        .filter(|value| !value.is_empty())
 }
 
 fn bool_option(options: &JsValue, name: &str) -> Option<bool> {
@@ -477,16 +576,15 @@ fn pdf_preview_option(options: &JsValue) -> Result<Option<app::PdfPreview>, JsVa
     let templates =
         pdf_preview::parse_templates(&templates).map_err(|error| JsValue::from_str(&error))?;
     Ok(Some(app::PdfPreview {
-        initial_anchor: string_option(&preview, "initialAnchor"),
+        local_proofs: false,
+        proof_file: string_option(&preview, "projectDocument")
+            .map(pdf_preview::ProofFile::ReadOnly),
         endpoint,
         document: string_option(&preview, "document"),
         theme: string_option(&preview, "theme"),
         templates,
         fixed_styles: pdf_preview::parse_styles(&preview),
         fixed_running_fields: pdf_preview::parse_running_fields(&preview),
-        project_editing: bool_option(&preview, "projectEditing").unwrap_or(false),
-        project_composition: bool_option(&preview, "projectComposition").unwrap_or(false),
-        project_revision: string_option(&preview, "projectRevision"),
         diagram_preview: bool_option(&preview, "diagramPreview").unwrap_or(false),
         graphviz_preview: bool_option(&preview, "graphvizPreview").unwrap_or(false),
         mathematical_preview: bool_option(&preview, "mathematicalPreview").unwrap_or(false),

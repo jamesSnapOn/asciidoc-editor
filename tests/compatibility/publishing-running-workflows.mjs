@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {extractPdfText} from "./pdf-text.mjs";
 import { execFileSync } from "node:child_process";
@@ -64,7 +65,7 @@ export function publishingRunningWorkflows({open, save, assertSaved, documentByt
             const last = form.getByLabel("Back cover PDF page", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -154,7 +155,7 @@ export function publishingRunningWorkflows({open, save, assertSaved, documentByt
             };
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -231,7 +232,7 @@ export function publishingRunningWorkflows({open, save, assertSaved, documentByt
             const backWidth = form.getByLabel("Back cover PDF width", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 const frontLayout = form.getByText("Front cover placement and size", {exact: true});
                 assert.equal(await frontLayout.isVisible(), true, "a raster cover has a placement and size control");
                 await frontLayout.click();
@@ -325,7 +326,7 @@ print(json.dumps(result))
             const alignment = form.getByRole("combobox", {name: "PDF text alignment", exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -424,7 +425,7 @@ print(json.dumps(result))
             const output = form.getByRole("combobox", {name: "PDF output mode", exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -534,7 +535,7 @@ print(json.dumps({'entry': entry, 'references': references}))
             const digits = form.getByLabel("PDF contents page-number digits", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -627,7 +628,7 @@ print(json.dumps({'positions': positions, 'numbers': numbers, 'links': links}))
             const compression = form.getByLabel("PDF content compression", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -725,7 +726,7 @@ print(json.dumps({'pages': pages, 'filters': filters, 'links': links}))
             const producer = form.getByLabel("PDF producer", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("PDF metadata", {exact: true}).click();
             };
             const apply = async () => {
@@ -815,7 +816,7 @@ print(json.dumps({'metadata': [pdf.metadata.get('/' + field) for field in fields
             const minimum = form.getByLabel("Minimum PDF version", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -905,7 +906,7 @@ print(json.dumps({'pages': pages, 'links': links}))
             const label = form.getByLabel("PDF footnotes heading", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -1004,7 +1005,7 @@ print(json.dumps({'heading_pages': pages, 'note_pages': notes, 'links': links}))
             const setting = form.getByLabel("Reproducible PDF", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -1106,7 +1107,7 @@ print(json.dumps({'metadata': [pdf.metadata.get('/' + field) for field in fields
             const number = form.getByLabel("First footnote number", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -1201,7 +1202,7 @@ print(json.dumps({'labels': re.findall(r'\\[(\\d+)\\]', text), 'links': links}))
             const example = form.getByLabel("First example number", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Caption numbering", {exact: true}).click();
             };
             const apply = async () => {
@@ -1297,7 +1298,7 @@ print(json.dumps({'text': text, 'links': links}))
             const first = form.getByLabel("First listing number", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Caption numbering", {exact: true}).click();
             };
             const apply = async () => {
@@ -1397,7 +1398,7 @@ print(json.dumps({'text': text, 'links': links}))
             const label = form.getByLabel("Listing caption label", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Caption numbering", {exact: true}).click();
             };
             const apply = async () => {
@@ -1482,7 +1483,7 @@ print(json.dumps({'text': text, 'links': links}))
             const number = form.getByLabel("First chapter number", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -1569,7 +1570,7 @@ print(json.dumps({'text': text, 'links': links}))
             const letter = form.getByLabel("First appendix letter", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -1656,7 +1657,7 @@ print(json.dumps({'text': text, 'links': links}))
             const captions = kinds.map(kind => form.getByLabel(`${kind} caption`, { exact: true }));
             const values = ["Service", "Reminder", "Required", "Handling", "Care <12> & {review}"];
             const openCaptions = async () => {
-                await page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Admonition captions", { exact: true }).click();
             };
             const apply = async () => {
@@ -1752,7 +1753,7 @@ print(PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages[0].extract_text())
             const caption = form.getByLabel("Warning caption", { exact: true });
             const canvas = page.frameLocator(".preview > iframe");
             const openCaptions = async () => {
-                await page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Admonition captions", { exact: true }).click();
             };
             const apply = async () => {
@@ -1830,7 +1831,7 @@ print(PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages[0].extract_text())
             const label = canvas.locator(".admonitionblock.warning td.icon");
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Document icons", {exact: true}).click();
             };
             const apply = async () => {
@@ -2158,7 +2159,7 @@ print(PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages[0].extract_text())
             const folder = form.getByLabel("Icon folder", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Document icons", {exact: true}).click();
             };
             const apply = async () => {
@@ -2472,7 +2473,7 @@ print(json.dumps(output))
             const set = form.getByRole("combobox", {name: "Default font icon set", exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Document icons", {exact: true}).click();
             };
             const apply = async () => {
@@ -2705,7 +2706,7 @@ print(json.dumps(output))
                 }
             };
             const chooseDefault = async (before, after) => {
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await layout.getByText("Document icons", {exact: true}).click();
                 const set = layout.getByRole("combobox", {name: "Default font icon set", exact: true});
                 assert.equal(await set.inputValue(), before);
@@ -2859,7 +2860,7 @@ print(json.dumps(output))
             const exampleEnabled = form.getByLabel("Number example captions", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Caption numbering", {exact: true}).click();
             };
             const apply = async () => {
@@ -2954,7 +2955,7 @@ print(json.dumps({'text': text, 'links': links}))
             const number = form.getByLabel("Number book parts", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "Document settings", exact: true}).click();
+                await chooseCommand(page, "document", "Document settings");
                 await form.getByText("Contents, numbering, and page layout", {exact: true}).click();
             };
             const apply = async () => {
@@ -3053,7 +3054,7 @@ print(json.dumps({'pages': pages, 'links': links}))
             const form = page.getByRole("form", { name: "Document settings", exact: true });
             const label = form.getByLabel("Chapter label", { exact: true });
             const openLayout = async () => {
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 await form.getByText("Contents, numbering, and page layout", { exact: true }).click();
             };
             const apply = async () => {
@@ -3147,7 +3148,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const part = form.getByLabel("Hide book part label", { exact: true });
             const chapter = form.getByLabel("Hide chapter label", { exact: true });
             const openLayout = async () => {
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 await form.getByText("Contents, numbering, and page layout", { exact: true }).click();
             };
             const apply = async () => {
@@ -3230,7 +3231,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const style = form.getByLabel("Cross-reference labels", {exact: true});
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
             };
             const apply = async () => {
                 await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
@@ -3319,7 +3320,7 @@ print(json.dumps({'text': text, 'links': links}))
             const fields = names.map(name => form.getByLabel(`${name} reference prefix`, {exact: true}));
             const openLayout = async () => {
                 assert.equal(await page.locator("textarea.source").isVisible(), false);
-                await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("Reference names", {exact: true}).click();
             };
             const apply = async () => {
@@ -3402,7 +3403,7 @@ print(json.dumps({'text': text, 'links': links}))
             const header = form.getByLabel("Show running headers", { exact: true });
             const footer = form.getByLabel("Show running footers", { exact: true });
             const placement = form.getByLabel("Folio placement", { exact: true });
-            const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+            const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
             const apply = async () => {
                 await form.getByRole("button", { name: "Apply publishing layout", exact: true }).click();
                 await form.waitFor({ state: "hidden" });
@@ -3462,7 +3463,7 @@ print(json.dumps({'text': text, 'links': links}))
             const layout = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const mode = layout.getByLabel("PDF output mode", { exact: true });
             const addresses = layout.getByLabel("Web addresses beside links", { exact: true });
-            const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+            const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
             const apply = async () => {
                 await layout.getByRole("button", { name: "Apply publishing layout", exact: true }).click();
                 await layout.waitFor({ state: "hidden" });
@@ -3552,7 +3553,7 @@ print(json.dumps({'text': text, 'links': links}))
             const fitted = documentBytes(heading, attributes + ":autofit-option:\n", body, "crlf");
             const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const autofit = form.getByLabel("Fit verbatim blocks to PDF width", { exact: true });
-            const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+            const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
             const apply = async () => {
                 await form.getByRole("button", { name: "Apply publishing layout", exact: true }).click();
                 await form.waitFor({ state: "hidden" });
@@ -3601,7 +3602,7 @@ print(json.dumps({'text': text, 'links': links}))
             const disabled = documentBytes(heading, attributes + ":!scripts:\n", body, "crlf");
             const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const scripts = form.getByLabel("Chinese and Japanese line breaks", { exact: true });
-            const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+            const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
             const apply = async () => {
                 await form.getByRole("button", { name: "Apply publishing layout", exact: true }).click();
                 await form.waitFor({ state: "hidden" });
@@ -3653,7 +3654,7 @@ print(json.dumps({'text': text, 'links': links}))
             const disabled = documentBytes(heading, attributes + ":!hyphens:\n", body, "crlf");
             const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const hyphens = form.getByLabel("Word hyphenation", { exact: true });
-            const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+            const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
             const applyButton = () => form.getByRole("button", { name: "Apply publishing layout", exact: true });
             const apply = async () => {
                 await applyButton().click();
@@ -3729,7 +3730,7 @@ print(json.dumps({'text': text, 'links': links}))
             const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const prefixes = form.getByLabel("Web address prefixes", { exact: true });
             const addresses = form.getByLabel("Web addresses beside links", { exact: true });
-            const openLayout = () => page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+            const openLayout = () => chooseCommand(page, "document", "PDF publishing layout…");
             const apply = async () => {
                 await form.getByRole("button", { name: "Apply publishing layout", exact: true }).click();
                 await form.waitFor({ state: "hidden" });
@@ -3813,7 +3814,7 @@ print(json.dumps([uri for uri in uris if uri]))
             const text = form.getByLabel("Custom revision label", { exact: true });
             const canvas = page.frameLocator(".preview > iframe");
             const openRevision = async () => {
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 await form.getByText("Revision information", { exact: true }).click();
             };
             const apply = async () => {
@@ -3889,7 +3890,7 @@ print(json.dumps([uri for uri in uris if uri]))
             const stripes = form.getByLabel("Table row shading", { exact: true });
             const canvas = page.frameLocator(".preview > iframe");
             const openTableDefaults = async () => {
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 await form.getByText("Table defaults", { exact: true }).click();
             };
             const apply = async () => {
@@ -3987,7 +3988,7 @@ print(json.dumps([page_style(page) for page in pdf.pages]))
             const original = documentBytes(heading, attributes, body, "crlf");
             const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const openLayout = async () => {
-                await page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("PDF bookmarks and opening view", { exact: true }).click();
             };
             const apply = async () => {
@@ -4056,7 +4057,7 @@ print(json.dumps([page_style(page) for page in pdf.pages]))
             const override = documentBytes(heading, settings, body, "crlf");
             const form = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const openLayout = async () => {
-                await page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await form.getByText("PDF bookmarks and opening view", { exact: true }).click();
             };
             const apply = async () => {
@@ -4319,7 +4320,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const original = documentBytes(heading, attributes, body, "crlf");
             const form = page.getByRole("form", { name: "Document settings", exact: true });
             const openLayout = async () => {
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 await form.getByText("Contents, numbering, and page layout", { exact: true }).click();
             };
             const apply = async () => {
@@ -4392,7 +4393,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const original = documentBytes(heading, attributes, body, "crlf");
             const layout = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const openFields = async () => {
-                await page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await layout.getByText("Template header and footer fields", { exact: true }).click();
             };
             const apply = async () => {
@@ -4437,7 +4438,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const body = "Keep this document.\n";
             const original = documentBytes(title, attributes, body, "crlf");
             await open(page, "unavailable-template", original, title);
-            await page.getByRole("button", { name: "Document settings", exact: true }).click();
+            await chooseCommand(page, "document", "Document settings");
             const settings = page.getByRole("form", { name: "Document settings", exact: true });
             const unavailable = settings.getByRole("option", { name: `${label} (unavailable)`, exact: true });
             const option = await unavailable.evaluate((element) => ({ disabled: element.disabled, selected: element.selected }));
@@ -4446,7 +4447,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             await settings.getByRole("button", { name: "Cancel", exact: true }).click();
             assertSaved("the unavailable imported template and source stay intact", original, await save(page));
 
-            await page.getByRole("button", { name: "Document settings", exact: true }).click();
+            await chooseCommand(page, "document", "Document settings");
             await settings.getByRole("combobox", { name: "Template", exact: true }).selectOption({ label: process.env.PDF_TABLE_TEMPLATE });
             await settings.getByRole("button", { name: "Apply settings", exact: true }).click();
             await settings.waitFor({ state: "hidden" });
@@ -4464,7 +4465,7 @@ print(json.dumps({'pageText': [page.extract_text() for page in pdf.pages], 'outl
             const original = documentBytes(heading, attributes, body, "crlf");
             const layout = page.getByRole("form", { name: "PDF publishing layout", exact: true });
             const openFields = async () => {
-                await page.getByRole("button", { name: "PDF publishing layout…", exact: true }).click();
+                await chooseCommand(page, "document", "PDF publishing layout…");
                 await layout.getByText("Page artwork", { exact: true }).click();
             };
             const apply = async () => {

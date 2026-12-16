@@ -1,5 +1,6 @@
 //! Maps the table of contents title and entries to their AsciiDoc source.
 
+use crate::i18n::{tr, ui};
 use std::{
     collections::HashMap,
     ops::Range,
@@ -386,7 +387,7 @@ pub(crate) fn PlacedContentsPanel(
     let properties = RwSignal::new(initial);
     let error = RwSignal::new(None::<String>);
     view! {
-        <form class="panel authoring-panel" aria-label="Placed contents properties"
+        <form class="panel authoring-panel" aria-label=tr("Placed contents properties")
             node_ref=crate::authoring_panel::focus_panel()
             on:submit=move |event| {
                 event.prevent_default();
@@ -401,24 +402,24 @@ pub(crate) fn PlacedContentsPanel(
                 }
             }>
             <label>
-                "Canvas depth"
-                <input type="number" min="0" max="5" placeholder="Use document depth"
+                {tr("Canvas depth")}
+                <input type="number" min="0" max="5" placeholder=tr("Use document depth")
                     prop:value=move || properties.with(|current| current.depth.clone())
                     on:input=move |event| properties.update(|current| current.depth = event_target_value(&event)) />
             </label>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || properties.with(|current| current.hide_header)
                     on:change=move |event| properties.update(|current| current.hide_header = event_target_checked(&event)) />
-                "Hide printed header"
+                {tr("Hide printed header")}
             </label>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || properties.with(|current| current.hide_footer)
                     on:change=move |event| properties.update(|current| current.hide_footer = event_target_checked(&event)) />
-                "Hide printed footer"
+                {tr("Hide printed footer")}
             </label>
-            <button type="submit" class="button">"Apply contents settings"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{message}</p> })}
+            <button type="submit" class="button">{tr("Apply contents settings")}</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }

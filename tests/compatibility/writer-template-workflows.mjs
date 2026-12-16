@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
@@ -16,7 +17,7 @@ export function writerTemplateWorkflows({open, save, assertSaved, documentBytes,
                 + '[options="header"]\n|===\n|Location |Inspector\n|Warehouse |Taylor\n|===\n';
             const original = documentBytes(heading, ":title-page:\n:pagenums:\n", body, "crlf");
             await open(page, "template-library", original, heading);
-            const settings = () => page.getByRole("button", {name: "Document settings", exact: true}).click();
+            const settings = () => chooseCommand(page, "document", "Document settings");
             const form = page.getByRole("form", {name: "Document settings", exact: true});
             const template = form.getByRole("combobox", {name: "Template", exact: true});
             const edit = () => form.getByRole("button", {name: "Customize template…"}).click();

@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {extractPdfText} from "./pdf-text.mjs";
 import { execFileSync } from "node:child_process";
@@ -24,7 +25,7 @@ export function inlineEquationWorkflows({ open, preview, save, selectText, asser
             await open(page, "inline-equation-draft", Buffer.from(original), heading);
             await hidden();
             assert.equal(await selectText(paragraph, "quantity", true), true);
-            await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+            await chooseCommand(page, "insert", "Insert inline element…");
             await create.getByRole("combobox", { name: "Element type", exact: true }).selectOption({ label: "Equation" });
             await expression(create).fill("a < b");
             await notation(create).selectOption({ label: "AsciiMath" });
@@ -101,7 +102,7 @@ export function inlineEquationWorkflows({ open, preview, save, selectText, asser
             const select = (name, label) => page.getByRole("combobox", {name, exact: true}).selectOption({label});
             const input = name => page.getByRole("textbox", {name, exact: true});
             const sample = page.locator(".equation-sample math");
-            await button("Insert inline element…").click();
+            await chooseCommand(page, "insert", "Insert inline element…");
             await select("Element type", "Equation");
             await select("Notation", "LaTeX");
             await button("Build visually").click();
@@ -122,7 +123,7 @@ export function inlineEquationWorkflows({ open, preview, save, selectText, asser
             await input("Under the root").press("Escape");
             assertSaved("cancel a change inside a fraction", Buffer.from(expected), await save(page));
             await canvas.getByText("Next instruction.", {exact: true}).click();
-            await button("Insert equation…").click();
+            await chooseCommand(page, "insert", "Insert equation…");
             await select("Notation","AsciiMath");
             await button("Build visually").click();
             await select("Expression type","Power");

@@ -1,5 +1,6 @@
 //! Conditions whose boundaries belong to a whole source-backed block.
 
+use crate::i18n::{tr, ui};
 use asciidoc_parser::{
     Document, HasSpan,
     blocks::{Block, BlockSelector, FindBlocks, IsBlock, ListType, SimpleBlockStyle},
@@ -1582,7 +1583,7 @@ pub(crate) fn ConditionalPanel(
         Err(message) => error.set(Some(message)),
     };
     view! {
-        <form class="panel image-panel" aria-label="Content condition"
+        <form node_ref=crate::authoring_panel::focus_panel() class="panel image-panel" aria-label=tr("Content condition")
             on:submit=move |event| {
                 event.prevent_default();
                 let selected = condition_type.get_untracked();
@@ -1606,47 +1607,47 @@ pub(crate) fn ConditionalPanel(
                     cancel.run(());
                 }
             }>
-            <label>"Condition type"
-                <select aria-label="Condition type" prop:value=move || condition_type.get()
+            <label>{tr("Condition type")}
+                <select aria-label=tr("Condition type") prop:value=move || condition_type.get()
                     on:change=move |event| {
                         condition_type.set(event_target_value(&event));
                         error.set(None);
                     }>
-                    <option value="presence">"Block attribute condition"</option>
-                    {(!group).then(|| view! { <option value="single-line">"Single-line attribute condition"</option> })}
-                    <option value="comparison">"Compare values"</option>
+                    <option value="presence">{tr("Block attribute condition")}</option>
+                    {(!group).then(|| view! { <option value="single-line">{tr("Single-line attribute condition")}</option> })}
+                    <option value="comparison">{tr("Compare values")}</option>
                 </select>
             </label>
             <Show when=move || condition_type.get() != "comparison">
-              <label>"Include block"
-                <select aria-label="Include block"
+              <label>{tr("Include block")}
+                <select aria-label=tr("Include block")
                     prop:value=move || if when.get() == When::Unset { "unset" } else { "set" }
                     on:change=move |event| {
                         when.set(if event_target_value(&event) == "unset" { When::Unset } else { When::Set });
                     }>
-                    <option value="set">"When the condition matches"</option>
-                    <option value="unset">"Unless the condition matches"</option>
+                    <option value="set">{tr("When the condition matches")}</option>
+                    <option value="unset">{tr("Unless the condition matches")}</option>
                 </select>
               </label>
-              <label>"Condition matches"
-                <select aria-label="Condition matches"
+              <label>{tr("Condition matches")}
+                <select aria-label=tr("Condition matches")
                     prop:value=move || if matches.get() == Match::All { "all" } else { "any" }
                     on:change=move |event| {
                         matches.set(if event_target_value(&event) == "all" { Match::All } else { Match::Any });
                     }>
-                    <option value="any">"Any attribute is set"</option>
-                    <option value="all">"All attributes are set"</option>
+                    <option value="any">{tr("Any attribute is set")}</option>
+                    <option value="all">{tr("All attributes are set")}</option>
                 </select>
               </label>
-              <label>"Attributes"
+              <label>{tr("Attributes")}
                 <input type="text" autofocus placeholder="print, technician"
                     prop:value=move || attributes.get()
                     on:input=move |event| attributes.set(event_target_value(&event)) />
               </label>
             </Show>
             <Show when=move || condition_type.get() == "comparison">
-              <label>"Value type"
-                <select aria-label="Value type" prop:value=move || match kind.get() {
+              <label>{tr("Value type")}
+                <select aria-label=tr("Value type") prop:value=move || match kind.get() {
                     ValueType::Text => "text", ValueType::Number => "number", ValueType::Boolean => "boolean",
                 } on:change=move |event| {
                     kind.set(match event_target_value(&event).as_str() {
@@ -1655,14 +1656,14 @@ pub(crate) fn ConditionalPanel(
                         _ => ValueType::Text,
                     });
                 }>
-                    <option value="text">"Text"</option>
-                    <option value="number">"Number"</option>
-                    <option value="boolean">"True or false"</option>
+                    <option value="text">{tr("Text")}</option>
+                    <option value="number">{tr("Number")}</option>
+                    <option value="boolean">{tr("True or false")}</option>
                 </select>
               </label>
               <OperandFields name="Left" operand=left kind />
-              <label>"Comparison"
-                <select aria-label="Comparison" prop:value=move || Relation::OPTIONS.iter()
+              <label>{tr("Comparison")}
+                <select aria-label=tr("Comparison") prop:value=move || Relation::OPTIONS.iter()
                     .find(|&&(op, _, _, _)| op == relation.get()).map_or("eq", |&(_, key, _, _)| key)
                     on:change=move |event| {
                         let value = event_target_value(&event);
@@ -1671,16 +1672,16 @@ pub(crate) fn ConditionalPanel(
                         }
                     }>
                     {Relation::OPTIONS.into_iter().map(|(_, key, _, label)| view! {
-                        <option value=key>{label}</option>
+                        <option value=key>{ui(label)}</option>
                     }).collect_view()}
                 </select>
               </label>
               <OperandFields name="Right" operand=right kind />
             </Show>
-            <button type="submit" class="button">"Apply condition"</button>
-            {existing.then(|| view! { <button type="button" class="button" on:click=move |_| submit(None)>"Remove condition"</button> })}
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            <button type="submit" class="button">{tr("Apply condition")}</button>
+            {existing.then(|| view! { <button type="button" class="button" on:click=move |_| submit(None)>{tr("Remove condition")}</button> })}
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }
@@ -1693,7 +1694,7 @@ fn OperandFields(
 ) -> impl IntoView {
     let attribute = move || matches!(operand.get(), Operand::Attribute(_));
     let bool_value = move || !attribute() && kind.get() == ValueType::Boolean;
-    let value_label = move || format!("{name} {}", if attribute() { "attribute" } else { "value" });
+    let value_label = move || crate::i18n::text(format!("{name} {}", if attribute() { "attribute" } else { "value" }));
     let value = move || match operand.get() {
         Operand::Attribute(value) | Operand::Value(value) => value,
     };
@@ -1705,8 +1706,8 @@ fn OperandFields(
         });
     };
     view! {
-        <label>{format!("{name} operand")}
-            <select aria-label=format!("{name} operand")
+        <label>{crate::i18n::ui(format!("{name} operand"))}
+            <select aria-label=crate::i18n::ui(format!("{name} operand"))
                 prop:value=move || if attribute() { "attribute" } else { "value" }
                 on:change=move |event| {
                     operand.set(if event_target_value(&event) == "attribute" {
@@ -1715,8 +1716,8 @@ fn OperandFields(
                         Operand::Value(String::new())
                     });
                 }>
-                <option value="attribute">"Document attribute"</option>
-                <option value="value">"Value"</option>
+                <option value="attribute">{tr("Document attribute")}</option>
+                <option value="value">{tr("Value")}</option>
             </select>
         </label>
         <label>{value_label}
@@ -1726,9 +1727,9 @@ fn OperandFields(
             }>
                 <select aria-label=value_label prop:value=value
                     on:change=move |event| set_value(event_target_value(&event))>
-                    <option value="">"Choose a value"</option>
-                    <option value="true">"True"</option>
-                    <option value="false">"False"</option>
+                    <option value="">{tr("Choose a value")}</option>
+                    <option value="true">{tr("True")}</option>
+                    <option value="false">{tr("False")}</option>
                 </select>
             </Show>
         </label>

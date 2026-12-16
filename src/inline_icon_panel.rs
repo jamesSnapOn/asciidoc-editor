@@ -1,5 +1,6 @@
 //! The visual editor for a named inline icon already in a document.
 
+use crate::i18n::{tr, ui};
 use leptos::{html, prelude::*};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, KeyboardEvent};
@@ -51,7 +52,7 @@ pub(crate) fn InlineIconPanel(
         }
     });
     view! {
-        <form class="panel image-panel" aria-label="Edit icon"
+        <form class="panel image-panel" aria-label=tr("Edit icon")
             on:submit=move |event| {
                 event.prevent_default();
                 let mut requested = draft.get_untracked();
@@ -67,8 +68,8 @@ pub(crate) fn InlineIconPanel(
                     cancel.run(());
                 }
             }>
-            <label>"Icon name"
-                <input type="text" node_ref=name placeholder="Use saved icon name" prop:value=move || draft.with(|values| {
+            <label>{tr("Icon name")}
+                <input type="text" node_ref=name placeholder=tr("Use saved icon name") prop:value=move || draft.with(|values| {
                     if values.name.contains('{') {
                         effective_name.get_value().unwrap_or_default()
                     } else {
@@ -79,7 +80,7 @@ pub(crate) fn InlineIconPanel(
             </label>
             <Show when=move || font_mode>
             <button type="button" class="button" aria-expanded=move || picker_open.get().to_string()
-                on:click=move |_| picker_open.update(|open| *open = !*open)>"Find icon…"</button>
+                on:click=move |_| picker_open.update(|open| *open = !*open)>{tr("Find icon…")}</button>
             <Show when=move || picker_open.get()>
                 <IconPicker select=Callback::new(move |choice: GlyphChoice| {
                     draft.update(|values| {
@@ -92,29 +93,29 @@ pub(crate) fn InlineIconPanel(
                     }
                 }) />
             </Show>
-            <label>"Font icon set"
-                <select aria-label="Font icon set" on:change=move |event| {
+            <label>{tr("Font icon set")}
+                <select aria-label=tr("Font icon set") on:change=move |event| {
                     let value = event_target_value(&event);
                     if value != "saved" {
                         draft.update(|state| state.font_set = (!value.is_empty()).then_some(value));
                     }
                 }>
-                    <option value="" prop:selected=move || draft.with(|state| state.font_set.is_none())>"Use document icon set"</option>
+                    <option value="" prop:selected=move || draft.with(|state| state.font_set.is_none())>{tr("Use document icon set")}</option>
                     <Show when=move || draft.with(|state| state.font_set.as_deref().is_some_and(|set| !FONT_SETS.iter().any(|(value, _)| *value == set)))>
                         <option value="saved" selected=true>{move || saved_font_set.get_value()}</option>
                     </Show>
                     {FONT_SETS.into_iter().map(|(value, label)| view! {
-                        <option value=value prop:selected=move || draft.with(|state| state.font_set.as_deref() == Some(value))>{label}</option>
+                        <option value=value prop:selected=move || draft.with(|state| state.font_set.as_deref() == Some(value))>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"Icon size"
-                <select aria-label="Icon size" on:change=move |event| draft.update(|values| values.size = event_target_value(&event))>
+            <label>{tr("Icon size")}
+                <select aria-label=tr("Icon size") on:change=move |event| draft.update(|values| values.size = event_target_value(&event))>
                     <Show when=move || draft.with(|values| !SIZES.iter().any(|(size, _)| *size == values.size))>
-                        <option value=move || draft.with(|values| values.size.clone()) selected=true>"Use saved size"</option>
+                        <option value=move || draft.with(|values| values.size.clone()) selected=true>{tr("Use saved size")}</option>
                     </Show>
                     {SIZES.into_iter().map(|(value, label)| view! {
-                        <option value=value prop:selected=move || draft.with(|values| values.size == value)>{label}</option>
+                        <option value=value prop:selected=move || draft.with(|values| values.size == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
@@ -131,26 +132,26 @@ pub(crate) fn InlineIconPanel(
                         }) />
                 })}
             </Show>
-            <label>"Alternative text"
-                <input type="text" placeholder="Use the icon name" prop:value=move || alt_text.get()
+            <label>{tr("Alternative text")}
+                <input type="text" placeholder=tr("Use the icon name") prop:value=move || alt_text.get()
                     on:input=move |event| {
                         let text = event_target_value(&event);
                         alt_text.set(text.clone());
                         draft.update(|values| values.alt = text);
                     } />
             </label>
-            <label>"Icon roles"
+            <label>{tr("Icon roles")}
                 <input type="text" prop:value=move || draft.with(|values| values.role.clone())
                     on:input=move |event| draft.update(|values| values.role = event_target_value(&event)) />
             </label>
-            <label>"Icon link destination"
+            <label>{tr("Icon link destination")}
                 <input type="text" prop:value=move || draft.with(|values| values.link.clone())
                     on:input=move |event| draft.update(|values| values.link = event_target_value(&event)) />
             </label>
             <LinkBehaviorFields behavior />
-            <button type="submit" class="button">"Apply icon"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! {<p class="image-error" role="alert">{message}</p>})}
+            <button type="submit" class="button">{tr("Apply icon")}</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! {<p class="image-error" role="alert">{ui(message)}</p>})}
         </form>
     }
 }
@@ -168,7 +169,7 @@ fn IconPicker(select: Callback<GlyphChoice>) -> impl IntoView {
     });
     Effect::new(move |_| choices.with(|choices| font_icons::load_choices(&document(), choices)));
     view! {
-        <section class="icon-picker" aria-label="Find icon">
+        <section class="icon-picker" aria-label=tr("Find icon")>
             <style>{font_icons::STYLE}</style>
             <style>{r#"
                 .icon-picker {flex-basis:100%}
@@ -177,7 +178,7 @@ fn IconPicker(select: Callback<GlyphChoice>) -> impl IntoView {
                 .icon-picker button i {font-size:1.15rem}
                 .icon-picker button small {display:block}
             "#}</style>
-            <label>"Search icons"
+            <label>{tr("Search icons")}
                 <input type="search" node_ref=search on:input=move |event| query.set(event_target_value(&event))
                     on:keydown=move |event: KeyboardEvent| match event.key().as_str() {
                         "Enter" => {
@@ -197,9 +198,9 @@ fn IconPicker(select: Callback<GlyphChoice>) -> impl IntoView {
                     } />
             </label>
             <Show when=move || !query.with(|text| text.trim().is_empty()) && choices.with(Vec::is_empty)>
-                <p role="status">"No matching icons"</p>
+                <p role="status">{tr("No matching icons")}</p>
             </Show>
-            <ul aria-label="Matching icons" node_ref=results>
+            <ul aria-label=tr("Matching icons") node_ref=results>
                 <For each=move || choices.get() key=|choice| (choice.set, choice.name)
                     children=move |choice| {
                         let name = choice.name.replace('-', " ");
@@ -207,7 +208,7 @@ fn IconPicker(select: Callback<GlyphChoice>) -> impl IntoView {
                         let label = format!("{name} ({family})");
                         view! {
                             <li>
-                                <button type="button" class="button" aria-label=label on:click=move |_| select.run(choice)>
+                                <button type="button" class="button" aria-label=ui(label) on:click=move |_| select.run(choice)>
                                     <i aria-hidden="true" data-ade-icon-face=choice.set>
                                         <span class="ade-icon-glyph">{choice.codepoint.to_string()}</span>
                                     </i>

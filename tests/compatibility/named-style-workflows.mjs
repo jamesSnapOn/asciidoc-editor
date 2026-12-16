@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {mkdtemp, rm, writeFile} from "node:fs/promises";
@@ -25,7 +26,7 @@ export function namedStyleWorkflows({open, save, assertSaved, documentBytes, pre
             const styled = text => frame.locator("span.tagged").filter({hasText: text.replace(/ +/g, " ")});
             const openPicker = async text => {
                 await styled(text).click();
-                await page.getByRole("button", {name: "Phrase style…", exact: true}).click();
+                await chooseCommand(page, "style", "Phrase style…");
                 await picker.waitFor();
             };
             const original = documentBytes(heading, "", body, "crlf");
@@ -108,7 +109,8 @@ export function namedStyleWorkflows({open, save, assertSaved, documentBytes, pre
             const settings = page.getByRole("form", { name: "Document settings", exact: true });
             const style = page.getByRole("form", { name: "Named style", exact: true });
             const openStyle = async (label) => {
-                await page.getByRole("button", { name: label, exact: true }).click();
+                if (label === "Phrase style…") await chooseCommand(page, "style", label);
+                else await page.getByRole("button", { name: label, exact: true }).click();
                 await style.waitFor();
             };
             const choose = async (label, value) => {
@@ -119,7 +121,7 @@ export function namedStyleWorkflows({open, save, assertSaved, documentBytes, pre
 
             await open(page, "named-styles", document("", body), heading);
             if (!fixed) {
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 await settings.getByRole("combobox", { name: "Template", exact: true }).selectOption({ label: "Named Writer Style" });
                 await settings.getByRole("button", { name: "Apply settings", exact: true }).click();
                 await settings.waitFor({ state: "hidden" });
@@ -188,7 +190,7 @@ export function namedStyleWorkflows({open, save, assertSaved, documentBytes, pre
                 await openStyle("Named paragraph style…");
                 assert.equal(await style.getByLabel("Paragraph style", { exact: true }).inputValue(), "service-critical");
                 await style.getByRole("button", { name: "Cancel", exact: true }).click();
-                await page.getByRole("button", { name: "Document settings", exact: true }).click();
+                await chooseCommand(page, "document", "Document settings");
                 assert.equal(await settings.getByRole("combobox", { name: "Template", exact: true }).locator("option:checked").textContent(), "Named Writer Style");
                 await settings.getByRole("button", { name: "Apply settings", exact: true }).click();
                 assertSaved("theme selection preserves the authored attributes and directory alias", referenced, await save(page));

@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function tagWorkflows({open, preview, save, documentBytes, assertSaved, dragBetweenText, publishedPages}) {
@@ -19,7 +20,7 @@ export function tagWorkflows({open, preview, save, documentBytes, assertSaved, d
             const name = form => form.getByLabel("Tag name", {exact: true});
             const openTag = async () => {
                 await dragBetweenText(page, first.locator("strong"), 2, last, 8);
-                await page.getByRole("button", {name: "Tag selected blocks…", exact: true}).click();
+                await chooseCommand(page, "review", "Tag selected blocks…");
             };
             await open(page, "tag-selected-content", original, title);
             const initialOutput = publishedPages ? await publishedPages(page) : null;

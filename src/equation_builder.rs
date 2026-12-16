@@ -1,5 +1,6 @@
 //! A shared visual expression tree for inline and display math. Only recognize
 //! syntax we can put back exactly. Imported notation remains available as-is.
+use crate::i18n::{tr, ui};
 use crate::equation_edit::EquationNotation;
 use leptos::prelude::*;
 
@@ -289,8 +290,8 @@ pub(crate) fn EquationBuilder(
                 else { "Build a replacement" }}
         </button>
         <Show when=move || active.get()>
-            <div class="equation-builder" role="group" aria-label="Visual equation">
-                <div class="equation-sample" aria-label="Equation preview"
+            <div class="equation-builder" role="group" aria-label=tr("Visual equation")>
+                <div class="equation-sample" aria-label=tr("Equation preview")
                     inner_html=move || tree.with(|e| format!("<math display=\"block\">{}</math>",e.format(None))) />
                 <div class="equation-fields">
                     {move || {
@@ -309,8 +310,8 @@ pub(crate) fn EquationBuilder(
                             let indent = format!("{}rem", path.len().min(8));
                             inputs.push(view! {
                                 <div class="equation-row" style:margin-left=indent>
-                                    <label>{label}
-                                        <select aria-label=shape on:change=move |event| {
+                                    <label>{ui(label)}
+                                        <select aria-label=ui(shape) on:change=move |event| {
                                             let Ok(index) = event_target_value(&event).parse::<usize>() else {return;};
                                             if index >= OPS.len() {return;}
                                             tree.update(|e| e.at(&change).set_kind(index));
@@ -318,14 +319,14 @@ pub(crate) fn EquationBuilder(
                                             publish();
                                         }>
                                             {OPS.iter().enumerate().map(|(i,op)| view! {
-                                                <option value=i.to_string() selected=i==node.kind>{op.label}</option>
+                                                <option value=i.to_string() selected=i==node.kind>{ui(op.label)}</option>
                                             }).collect_view()}
                                         </select>
                                     </label>
                                     {(node.kind==0).then(|| view! {
-                                        <input aria-label=label type="text" required pattern=r"[\p{L}\p{N}.,+\- ]*"
-                                            title="Enter a number or a variable. Use the type menu to nest an operation."
-                                            placeholder="Number or variable" prop:value=node.value
+                                        <input aria-label=ui(label) type="text" required pattern=r"[\p{L}\p{N}.,+\- ]*"
+                                            title=tr("Enter a number or a variable. Use the type menu to nest an operation.")
+                                            placeholder=tr("Number or variable") prop:value=node.value
                                             on:input=move |event| {
                                                 tree.update(|e| e.at(&path).value=event_target_value(&event));
                                                 publish();

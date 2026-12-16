@@ -40,7 +40,7 @@ try {
     for (const [index, page] of pages.entries()) {
         await page.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
         const [launch] = await Promise.all([
-            page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "GET"),
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/project" && response.request().method() === "GET"),
             page.goto(url.href),
         ]);
         const metadata = await launch.json();

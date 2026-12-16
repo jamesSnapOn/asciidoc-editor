@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
@@ -25,7 +26,7 @@ export function imageWidthInheritanceWorkflows({open, save, assertSaved, documen
             const unit = form.getByLabel("PDF width unit", { exact: true });
             const settings = page.getByRole("form", { name: "Document settings", exact: true });
             const templatePicker = settings.getByRole("combobox", { name: "Template", exact: true });
-            const openSettings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+            const openSettings = () => chooseCommand(page, "document", "Document settings");
             const editImage = async () => {
                 await image.hover();
                 await frame.getByRole("button", { name: "Edit image", exact: true }).click();

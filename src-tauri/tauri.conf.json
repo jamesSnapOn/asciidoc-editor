@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AsciiDoc Editor",
+  "version": "0.2.0",
+  "identifier": "io.github.jamessnapon.asciidoc-editor.review",
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/editor.ico"]
+  }
+}

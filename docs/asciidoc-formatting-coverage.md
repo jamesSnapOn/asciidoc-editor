@@ -21,6 +21,10 @@ make its contents visually editable. The row notes describe limits on
 operations where the editor cannot identify the intended source or would
 otherwise change another destination.
 
+Row 32 includes a [two-manual variable check](paligo-workflows.md#reference-exercise).
+It starts from each configured manual. Choosing the publication and placement
+from an independently opened topic is a separate [proposed workflow](wysiwyg-editor-spec.md#variables-and-publication-context).
+
 ## Checking a writer’s documents
 
 Use the [local document audit](asciidoc-compatibility.md#checking-a-project-for-protected-prose)

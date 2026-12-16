@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function passthroughBlockWorkflows({open, preview, save, assertSaved, documentBytes, publishedPages}) {
@@ -63,7 +64,7 @@ export function passthroughBlockWorkflows({open, preview, save, assertSaved, doc
             const canvas = preview(page);
             await open(page, "literal-comparisons", original, title);
             await canvas.getByText("Before.", {exact: true}).click();
-            await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+            await chooseCommand(page, "insert", "Insert block…");
             const form = page.getByRole("form", {name: "Insert block", exact: true});
             await form.getByLabel("Block type", {exact: true}).selectOption({label: "Plain passthrough"});
             await form.getByLabel("Text", {exact: true}).fill("A < B & C > D");
@@ -144,7 +145,7 @@ export function passthroughBlockWorkflows({open, preview, save, assertSaved, doc
             const canvas = preview(page);
             await open(page, "insert-plain-passthrough", original, title);
             await canvas.getByText(before, {exact: true}).click();
-            await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+            await chooseCommand(page, "insert", "Insert block…");
             const form = page.getByRole("form", {name: "Insert block", exact: true});
             await form.getByLabel("Block type", {exact: true}).selectOption({label: "Plain passthrough"});
             const field = form.getByLabel("Text", {exact: true});

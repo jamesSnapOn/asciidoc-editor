@@ -1,5 +1,6 @@
 //! Visual settings for media block macros.
 
+use crate::i18n::{tr, ui};
 use leptos::{html, prelude::*};
 use wasm_bindgen_futures::spawn_local;
 use web_sys::KeyboardEvent;
@@ -41,7 +42,7 @@ pub(crate) fn MediaPropertiesPanel(
     };
 
     view! {
-        <form class="panel image-panel" aria-label=dialog node_ref=crate::authoring_panel::focus_panel()
+        <form class="panel image-panel" aria-label=ui(dialog) node_ref=crate::authoring_panel::focus_panel()
             on:submit=move |event| {
                 event.prevent_default();
                 if poster_loading.get_untracked() {
@@ -62,8 +63,8 @@ pub(crate) fn MediaPropertiesPanel(
         >
             <Show when=move || video>
                 <label>
-                    "Video source"
-                    <select class="button" aria-label="Video source"
+                    {tr("Video source")}
+                    <select class="button" aria-label=tr("Video source")
                         on:change=move |event| {
                             cancel_poster_read();
                             let value = event_target_value(&event);
@@ -74,9 +75,9 @@ pub(crate) fn MediaPropertiesPanel(
                                 settings.poster = if value.is_empty() { previous_poster.get_untracked() } else { value };
                             });
                         }>
-                        <option value="" selected=move || provider.get().is_empty()>"URL or path"</option>
-                        <option value="youtube" selected=move || provider.get() == "youtube">"YouTube"</option>
-                        <option value="vimeo" selected=move || provider.get() == "vimeo">"Vimeo"</option>
+                        <option value="" selected=move || provider.get().is_empty()>{tr("URL or path")}</option>
+                        <option value="youtube" selected=move || provider.get() == "youtube">{tr("YouTube")}</option>
+                        <option value="vimeo" selected=move || provider.get() == "vimeo">{tr("Vimeo")}</option>
                     </select>
                 </label>
             </Show>
@@ -92,7 +93,7 @@ pub(crate) fn MediaPropertiesPanel(
             </label>
             <Show when=move || provider.get().is_empty()>
                 {move || project_media_owner.get().map(|owner| {
-                    use crate::pdf_preview::ProjectFileKind;
+                    use crate::project::ProjectFileKind;
                     let (kind, label) = if video {
                         (ProjectFileKind::Video, "Choose project video…")
                     } else {
@@ -113,7 +114,7 @@ pub(crate) fn MediaPropertiesPanel(
             <MediaInput settings label="Caption" read=|settings| &settings.title write=|settings, value| settings.title = value />
             <Show when=move || video && provider.get().is_empty()>
                 <label>
-                    "Poster image URL or path"
+                    {tr("Poster image URL or path")}
                     <input type="text" prop:value=move || settings.with(|settings| {
                         if settings.poster.starts_with("data:image/") { String::new() } else { settings.poster.clone() }
                     }) on:input=move |event| {
@@ -124,7 +125,7 @@ pub(crate) fn MediaPropertiesPanel(
                     } />
                 </label>
                 <input type="file" node_ref=poster_input accept="image/png,image/jpeg,image/svg+xml"
-                    aria-label="Upload poster image" hidden
+                    aria-label=tr("Upload poster image") hidden
                     on:change=move |event| {
                         let input = event_target::<web_sys::HtmlInputElement>(&event);
                         let Some(file) = input.files().and_then(|files| files.item(0)) else { return };
@@ -156,7 +157,7 @@ pub(crate) fn MediaPropertiesPanel(
                     } />
                 <button type="button" class="button" node_ref=choose_poster on:click=move |_| {
                     if let Some(input) = poster_input.get() { input.click(); }
-                }>"Choose poster image…"</button>
+                }>{tr("Choose poster image…")}</button>
                 {move || project_media_owner.get().map(|owner| view! {
                     <crate::include_panel::ProjectAssetPicker owner label="Choose project poster…"
                         choose=Callback::new(move |path| match select_project_media.run(path) {
@@ -170,7 +171,7 @@ pub(crate) fn MediaPropertiesPanel(
                         }) />
                 })}
                 <Show when=move || settings.with(|values| values.poster.starts_with("data:image/"))>
-                    <small>{move || poster_name.get().unwrap_or_else(|| "Embedded poster image".into())}</small>
+                    <small>{move || poster_name.get().unwrap_or_else(|| crate::i18n::text("Embedded poster image"))}</small>
                 </Show>
                 <Show when=move || settings.with(|values| !values.poster.is_empty())>
                     <button type="button" class="button" on:click=move |_| {
@@ -178,15 +179,15 @@ pub(crate) fn MediaPropertiesPanel(
                         poster_name.set(None);
                         error.set(None);
                         settings.update(|values| values.poster.clear());
-                    }>"Remove poster image"</button>
+                    }>{tr("Remove poster image")}</button>
                 </Show>
             </Show>
             <div class="authoring-actions">
-                <button class="button" type="submit" disabled=poster_loading>"Apply media properties"</button>
-                <button class="button" type="button" on:click=move |_| cancel.run(())>"Cancel"</button>
+                <button class="button" type="submit" disabled=poster_loading>{tr("Apply media properties")}</button>
+                <button class="button" type="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
             </div>
             <details class="document-layout">
-                <summary class="button">"Playback"</summary>
+                <summary class="button">{tr("Playback")}</summary>
                 <div class="document-layout-fields">
                     <MediaInput settings label="Start (seconds)" input_type="number" min="0" step="any"
                         read=|settings| &settings.start write=|settings, value| settings.start = value />
@@ -211,7 +212,7 @@ pub(crate) fn MediaPropertiesPanel(
             </details>
             <Show when=move || video>
                 <details class="document-layout">
-                    <summary class="button">"Size and alignment"</summary>
+                    <summary class="button">{tr("Size and alignment")}</summary>
                     <div class="document-layout-fields">
                         <MediaInput settings label="Width (px)" input_type="number" min="1" step="1"
                             read=|settings| &settings.width write=|settings, value| settings.width = value />
@@ -226,7 +227,7 @@ pub(crate) fn MediaPropertiesPanel(
             </Show>
             <Show when=move || provider.get() == "youtube">
                 <details class="document-layout">
-                    <summary class="button">"YouTube settings"</summary>
+                    <summary class="button">{tr("YouTube settings")}</summary>
                     <div class="document-layout-fields">
                         <MediaSelect settings label="Theme" read=|settings| &settings.theme write=|settings, value| settings.theme = value
                             choices=&[("", "YouTube default"), ("dark", "Dark"), ("light", "Light")] />
@@ -238,7 +239,7 @@ pub(crate) fn MediaPropertiesPanel(
                     </div>
                 </details>
             </Show>
-            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{message}</p> })}
+            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }
@@ -247,11 +248,11 @@ pub(crate) fn MediaPropertiesPanel(
 pub(crate) fn SvgPropertiesFields(settings: RwSignal<SvgProperties>) -> impl IntoView {
     view! {
         <details class="image-layout">
-            <summary class="button">"SVG display"</summary>
+            <summary class="button">{tr("SVG display")}</summary>
             <div class="image-layout-fields">
                 <label>
-                    "Display as"
-                    <select aria-label="SVG display mode" on:change=move |event| {
+                    {tr("Display as")}
+                    <select aria-label=tr("SVG display mode") on:change=move |event| {
                         let mode = match event_target_value(&event).as_str() {
                             "inline" => SvgMode::Inline,
                             "interactive" => SvgMode::Interactive,
@@ -261,13 +262,13 @@ pub(crate) fn SvgPropertiesFields(settings: RwSignal<SvgProperties>) -> impl Int
                     }>
                         {[("static", "Image", SvgMode::Static), ("inline", "Inline SVG", SvgMode::Inline), ("interactive", "Interactive SVG", SvgMode::Interactive)]
                             .into_iter().map(|(value, label, mode)| view! {
-                                <option value=value selected=move || settings.with(|settings| settings.mode == mode)>{label}</option>
+                                <option value=value selected=move || settings.with(|settings| settings.mode == mode)>{ui(label)}</option>
                             }).collect_view()}
                     </select>
                 </label>
                 <Show when=move || settings.with(|settings| settings.mode == SvgMode::Interactive)>
                     <label>
-                        "Fallback image URL or path"
+                        {tr("Fallback image URL or path")}
                         <input type="text" prop:value=move || settings.with(|settings| settings.fallback.clone())
                             on:input=move |event| settings.update(|settings| settings.fallback = event_target_value(&event)) />
                     </label>
@@ -290,8 +291,8 @@ fn MediaInput(
 ) -> impl IntoView {
     view! {
         <label class=if input_type == "text" { "image-field" } else { "" }>
-            {label}
-            <input type=input_type min=min step=step placeholder=placeholder prop:value=move || settings.with(|settings| read(settings).clone())
+            {tr(label)}
+            <input type=input_type min=min step=step placeholder=tr(placeholder) prop:value=move || settings.with(|settings| read(settings).clone())
                 on:input=move |event| settings.update(|settings| write(settings, event_target_value(&event))) />
         </label>
     }
@@ -308,7 +309,7 @@ fn MediaOption(
         <label class="table-option">
             <input type="checkbox" prop:checked=move || settings.with(read)
                 on:change=move |event| settings.update(|settings| write(settings, event_target_checked(&event))) />
-            {label}
+            {tr(label)}
         </label>
     }
 }
@@ -323,16 +324,16 @@ fn MediaSelect(
 ) -> impl IntoView {
     view! {
         <label>
-            {label}
-            <select aria-label=label on:change=move |event| settings.update(|settings| write(settings, event_target_value(&event)))>
+            {tr(label)}
+            <select aria-label=ui(label) on:change=move |event| settings.update(|settings| write(settings, event_target_value(&event)))>
                 {choices.iter().map(|&(value, title)| view! {
-                    <option value=value selected=move || settings.with(|settings| read(settings) == value)>{title}</option>
+                    <option value=value selected=move || settings.with(|settings| read(settings) == value)>{ui(title)}</option>
                 }).collect_view()}
                 {move || {
                     let value = settings.with(|settings| read(settings).clone());
                     (!choices.iter().any(|&(choice, _)| choice == value)).then(|| {
                         let label = value.clone();
-                        view! { <option value=value selected=true>{label}</option> }
+                        view! { <option value=value selected=true>{ui(label)}</option> }
                     })
                 }}
             </select>

@@ -1,0 +1,491 @@
+/* Desktop workspace. The file row and writing tools never change their
+   position when the selection changes. The document runs in its own iframe. */
+.asciidoc-editor {
+  container: editor / inline-size;
+  --active-tint: color-mix(in srgb, var(--_ade-accent) 11%, var(--_ade-bg));
+  --hover-tint: color-mix(in srgb, var(--_ade-fg) 6%, var(--_ade-bg));
+  --sheet-edge: 1px solid var(--_ade-border);
+  --dock-width: clamp(314px, 26cqw, 380px);
+}
+.asciidoc-editor[data-ade-theme="light"] {
+  --_ade-bg-context: var(--ade-bg-context, #edf0f3);
+  --_ade-bg-raised: var(--ade-bg-raised, #f7f9fa);
+  --_ade-border: var(--ade-border, #dce1e6);
+  --_ade-fg: var(--ade-fg, #24313d);
+  --_ade-fg-dim: var(--ade-fg-dim, #5b6976);
+  --_ade-accent: var(--ade-accent, #086b60);
+  --_ade-selection: var(--ade-selection, #c0e8e2);
+}
+.asciidoc-editor .workspace-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  background: var(--_ade-bg-context);
+}
+.asciidoc-editor .panes {
+  grid-area: 1 / 1;
+  grid-template-rows: minmax(0, 1fr);
+  position: static;
+}
+.asciidoc-editor .panes.rich {
+  padding: clamp(12px, 1.65cqw, 28px) clamp(12px, 2cqw, 32px) 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.asciidoc-editor .rich .preview {
+  border: var(--sheet-edge);
+  border-bottom: 0;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--_ade-shadow) 40%, transparent);
+}
+.asciidoc-editor :is(.pdf-hidden, .dock-closed, .context.inactive),
+.asciidoc-editor .workspace-body:has(.pdf-pane) .panel { display: none !important; }
+.asciidoc-editor .pdf-pane { grid-area: 1 / 1 / -1 / -1; }
+.asciidoc-editor .pdf-pane .pdf-profile { white-space: normal; flex: 1; }
+.asciidoc-editor .editor-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  pointer-events: none;
+}
+.asciidoc-editor :is(button, summary, label[role="button"]):focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: -2px;
+}
+
+/* File and writing rows */
+.asciidoc-editor .workspace-bar {
+  position: relative;
+  z-index: 30;
+  display: block;
+  padding: 0;
+  background: var(--_ade-bg);
+  border-bottom: var(--sheet-edge);
+}
+.asciidoc-editor .workspace-bar :is(.file-row, .command-row) {
+  display: flex;
+  align-items: center;
+  padding: 6px 16px;
+  gap: 8px;
+  min-height: 46px;
+}
+.asciidoc-editor .workspace-bar .file-row {
+  min-height: 56px;
+  gap: 16px;
+  border-bottom: var(--sheet-edge);
+}
+.asciidoc-editor .workspace-bar .file-row:has(.project-browser),
+.asciidoc-editor .workspace-bar .file-row:has(.project-browser) .file-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+/* Reserve space for the commands before truncating a long manual name. */
+@container editor (width >= 1080px) {
+  .asciidoc-editor .workspace-bar .file-row:has(.project-browser) .file-name {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .asciidoc-editor .file-row:has(.project-browser) .file-name + .spacer { display: none; }
+}
+.asciidoc-editor .workspace-bar .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 680;
+  letter-spacing: -.025em;
+}
+.asciidoc-editor .brand-mark {
+  display: grid;
+  place-items: center;
+  background: var(--_ade-accent);
+  color: var(--_ade-accent-fg);
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.asciidoc-editor .brand-mark .editor-icon { width: 22px; height: 22px; }
+.asciidoc-editor .workspace-bar .file-row .file-name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline-start: 16px;
+  border-inline-start: var(--sheet-edge);
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor :is(.workspace-bar, .selection-dock) .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--_ade-radius);
+  color: var(--_ade-fg);
+  font-weight: 500;
+  line-height: 1.4;
+  min-height: 32px;
+}
+.asciidoc-editor :is(.workspace-bar, .selection-dock) .button:not(:disabled):hover,
+.asciidoc-editor .selection-dock summary:hover {
+  background: var(--hover-tint);
+  color: var(--_ade-fg-hover);
+}
+.asciidoc-editor :is(.workspace-bar, .selection-dock) .button.active,
+.asciidoc-editor .workspace-bar details[open] > summary.button {
+  color: var(--_ade-accent);
+  background: var(--active-tint);
+}
+.asciidoc-editor .workspace-bar .button.icon {
+  min-width: 0;
+  width: 33px;
+  padding: 0;
+}
+.asciidoc-editor .workspace-bar .modes {
+  padding: 3px;
+  gap: 0;
+  border-radius: 7px;
+  background: var(--_ade-bg-context);
+}
+.asciidoc-editor .workspace-bar .modes .button {
+  min-height: 26px;
+  padding: 4px 11px;
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .workspace-bar .modes .button.active {
+  background: var(--_ade-bg);
+  color: var(--_ade-accent);
+  box-shadow: 0 1px 3px var(--_ade-shadow);
+  font-weight: 650;
+}
+.asciidoc-editor .workspace-bar .tools { align-items: center; gap: 2px; }
+.asciidoc-editor .workspace-bar .tools:not(:has(button, details, label)),
+.asciidoc-editor .workspace-bar :is(.file-row, .command-row):not(:has(button, summary, label, .brand)) { display: none; }
+.asciidoc-editor .workspace-bar .file-actions {
+  gap: 5px;
+  border-inline-start: var(--sheet-edge);
+  padding-inline-start: 10px;
+}
+.asciidoc-editor .file-actions .button.save-copy { border-color: var(--_ade-border); }
+.asciidoc-editor .file-actions .button.preview-action,
+.asciidoc-editor .file-actions .button.save-copy:last-child {
+  background: var(--_ade-accent);
+  color: var(--_ade-accent-fg);
+}
+.asciidoc-editor .file-actions .button:is(.preview-action,.save-copy:last-child):hover {
+  background: color-mix(in srgb, var(--_ade-accent) 88%, black);
+  color: var(--_ade-accent-fg);
+}
+.asciidoc-editor .command-row > :is(.tools:has(button, details), .command-menu) ~ .tools {
+  border-inline-start: var(--sheet-edge);
+  padding-inline-start: 8px;
+}
+.asciidoc-editor .command-menu { position: relative; }
+.asciidoc-editor .command-menu > summary { position: relative; list-style: none; user-select: none; }
+.asciidoc-editor .command-menu > summary::-webkit-details-marker { display: none; }
+.asciidoc-editor .command-menu > summary:not(.icon) .editor-icon:last-child { width: 13px; }
+.asciidoc-editor .command-menu[data-command-menu="style"] > summary {
+  width: 132px;
+  justify-content: space-between;
+  border-color: var(--_ade-border);
+}
+.asciidoc-editor .command-menu[data-command-menu="style"] > summary span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.asciidoc-editor .workspace-bar .command-list {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 1;
+  width: min(264px, 95cqw);
+  max-height: calc(100vh - 128px);
+  overflow: auto;
+  padding: 5px;
+  background: var(--_ade-bg);
+  border: var(--sheet-edge);
+  box-shadow: 0 6px 24px var(--_ade-shadow);
+  border-radius: 8px;
+  scrollbar-width: thin;
+}
+.asciidoc-editor .menu-tools .command-list { left: auto; right: 0; width: min(296px, 95cqw); }
+.asciidoc-editor .workspace-bar .command-list .button {
+  width: 100%;
+  justify-content: flex-start;
+  white-space: normal;
+  font-weight: 450;
+  gap: 10px;
+}
+.asciidoc-editor .command-list :is(.editor-icon, .style-key) {
+  width: 17px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .text-style-menu .command-list { width: 190px; }
+.asciidoc-editor .text-style-menu .command-list .button:last-child { border-top: var(--sheet-edge); }
+
+/* The selection changes the contents of the dock, never its width. */
+.asciidoc-editor .selection-dock {
+  grid-area: 1 / 2;
+  width: var(--dock-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--_ade-bg);
+  border-inline-start: var(--sheet-edge);
+}
+.asciidoc-editor .dock-tabs {
+  flex: none;
+  display: flex;
+  border-bottom: var(--sheet-edge);
+  padding: 0 12px;
+}
+.asciidoc-editor .dock-tabs .button {
+  flex: 1;
+  border-radius: 0;
+  padding: 13px 4px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .dock-tabs .button[aria-pressed="true"] {
+  color: var(--_ade-accent);
+  font-weight: 650;
+  box-shadow: inset 0 -2px var(--_ade-accent);
+}
+.asciidoc-editor .selection-dock :is(.toolbar.context, .section-tree) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 2px;
+  padding: 12px;
+  background: transparent;
+  border: none;
+  scrollbar-width: thin;
+}
+.asciidoc-editor .selection-dock :is(.toolbar.context, .section-tree) .button {
+  flex: none;
+  white-space: normal;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  font-weight: 450;
+  gap: 10px;
+}
+.asciidoc-editor .selection-dock .section-tree .button[data-depth="2"] { font-weight: 600; }
+.asciidoc-editor .selection-dock .section-tree .button[data-depth]::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  background: var(--_ade-fg-dim);
+  border-radius: 50%;
+  opacity: .65;
+}
+.asciidoc-editor .selection-dock .button.outline-add {
+  flex: none;
+  border: var(--sheet-edge);
+  margin: 12px 16px 16px;
+  color: var(--_ade-accent);
+}
+.asciidoc-editor .selection-dock .context .chip {
+  color: var(--_ade-fg);
+  background: transparent;
+  font-weight: 650;
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: -.01em;
+  padding: 4px 10px 8px;
+}
+.asciidoc-editor .selection-dock .hint {
+  white-space: normal;
+  margin: 6px 10px;
+  font-style: normal;
+}
+.asciidoc-editor .context .tool-group-label {
+  margin: 9px 0 2px;
+  padding: 11px 10px 3px;
+  border-top: var(--sheet-edge);
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .context .tool-group-label:not(:has(+ button)) { display: none; }
+.asciidoc-editor .context .button.danger { color: var(--_ade-danger); }
+.asciidoc-editor .context .button.danger:hover { color: var(--_ade-danger); background: var(--_ade-danger-bg); }
+.asciidoc-editor .context .block-actions summary {
+  list-style: disclosure-closed inside;
+  border-radius: var(--_ade-radius);
+  padding: 7px 10px;
+  white-space: normal;
+}
+.asciidoc-editor .context .block-actions[open] > summary { list-style-type: disclosure-open; }
+.asciidoc-editor .context .block-actions .button { margin: 0; width: 100%; padding-inline-start: 20px; }
+.asciidoc-editor .context .text-style-actions {
+  position: static;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: none;
+  padding: 3px;
+  gap: 2px;
+}
+.asciidoc-editor .status {
+  background: var(--_ade-bg);
+  white-space: normal;
+  overflow: auto;
+  max-height: 4.8em;
+  overflow-wrap: anywhere;
+  padding: 6px 18px;
+  font-size: 12px;
+}
+.asciidoc-editor .status .ok { color: var(--_ade-accent); }
+.asciidoc-editor .status .ok::before { content: "✓ "; }
+
+@container editor (width < 1560px) {
+  .asciidoc-editor .file-row:has(.project-browser) .file-actions .button[aria-label] span { display: none; }
+  .asciidoc-editor .file-row:has(.project-browser) .file-actions .button { padding-inline: 6px; }
+}
+@container editor (width < 1240px) {
+  .asciidoc-editor .workspace-bar :is(.command-row, .file-row) { gap: 6px; padding-inline: 10px; }
+  .asciidoc-editor .workspace-bar .command-row > .tools { gap: 1px; padding-inline-start: 4px; }
+  .asciidoc-editor .workspace-bar .button.icon { width: 30px; }
+  .asciidoc-editor .menu-tools summary.button { padding-inline: 6px; gap: 4px; }
+  .asciidoc-editor .file-actions .button[aria-label] span { display: none; }
+  .asciidoc-editor .workspace-bar .file-actions .button { padding-inline: 6px; }
+}
+@container editor (width < 1080px) {
+  .asciidoc-editor .menu-tools summary .editor-icon:first-child { display: none; }
+  .asciidoc-editor .workspace-bar .command-row > .tools { padding-inline-start: 3px; }
+  .asciidoc-editor .workspace-bar :is(.file-row, .command-row) { flex-wrap: wrap; }
+  .asciidoc-editor .workspace-bar .file-row .file-name { display: none; }
+  .asciidoc-editor .workspace-bar .file-actions { flex-wrap: wrap; max-width: 100%; }
+  .asciidoc-editor .workspace-bar .file-row:has(.file-actions .active) .brand { display: none; }
+  .asciidoc-editor .workspace-bar .file-row:has(.preferences) .file-actions { max-width: calc(100% - 60px); }
+}
+@container editor (width < 980px) {
+  .asciidoc-editor .workspace-bar .command-row { padding-inline: 6px; gap: 3px; }
+  .asciidoc-editor .command-row .button.icon { width: 28px; }
+  .asciidoc-editor .command-row .menu-tools summary.button { padding-inline: 4px; }
+}
+@container editor (width < 860px) {
+  .asciidoc-editor .workspace-bar .file-row { flex-wrap: wrap; }
+  .asciidoc-editor .workspace-bar .menu-tools { order: 2; }
+  .asciidoc-editor .workspace-body { --dock-width: clamp(220px, 40cqw, 310px); }
+  .asciidoc-editor .workspace-bar .command-row .tools { flex-wrap: wrap; }
+}
+
+/* A disclosure is a vertical set of commands, even when its trigger
+   belongs to a non-wrapping toolbar. */
+.asciidoc-editor .workspace-bar .command-list,
+.asciidoc-editor .context .block-actions { white-space: normal; }
+.asciidoc-editor .workspace-bar .command-list .button,
+.asciidoc-editor .context .block-actions .button { display: flex; }
+.asciidoc-editor .selection-dock .section-tree .button[data-depth="1"] {
+  margin-bottom: 5px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.asciidoc-editor .selection-dock .section-tree .button[data-depth="1"]::before { display: none; }
+.asciidoc-editor .selection-dock .section-tree .button[data-depth]:not([data-depth="1"], [data-depth="2"])::before {
+  background: transparent;
+  border: 1px solid var(--_ade-fg-dim);
+}
+.asciidoc-editor .workspace-bar .command-menu[data-align="start"] .command-list { left: 0; right: auto; }
+.asciidoc-editor .workspace-bar .command-menu[data-align="end"] .command-list { left: auto; right: 0; }
+.asciidoc-editor .workspace-body .dock-switch {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  z-index: 1;
+}
+.asciidoc-editor .workspace-body:has(.dock-switch) .dock-tabs { padding-right: 40px; }
+
+.asciidoc-editor .workspace-bar .project-browser {
+  font-weight: 650;
+  max-width: min(230px, 30cqi);
+  min-width: 62px;
+  color: var(--_ade-accent);
+}
+.asciidoc-editor .project-browser span {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .project-browser .editor-icon { flex-shrink: 0; }
+
+/* Desktop preferences affect the controls. The document iframe has its own palette. */
+.asciidoc-editor[data-ade-theme="dark"] { color-scheme: dark; }
+.asciidoc-editor[data-ade-theme="light"] { color-scheme: light; }
+.asciidoc-editor[data-ade-theme="auto"] { color-scheme: light dark; }
+@media (prefers-color-scheme: light) {
+  .asciidoc-editor[data-ade-theme="auto"] {
+    --_ade-bg-context: var(--ade-bg-context, #edf0f3);
+    --_ade-bg-raised: var(--ade-bg-raised, #f7f9fa);
+    --_ade-border: var(--ade-border, #dce1e6);
+    --_ade-fg: var(--ade-fg, #24313d);
+    --_ade-fg-dim: var(--ade-fg-dim, #5b6976);
+    --_ade-accent: var(--ade-accent, #086b60);
+    --_ade-selection: var(--ade-selection, #c0e8e2);
+  }
+}
+.asciidoc-editor .preview iframe { color-scheme: light; }
+.asciidoc-editor .workspace-bar .preferences { margin-left: auto; }
+.asciidoc-editor .preferences > summary.button {
+  gap: 5px;
+  padding-inline: 5px;
+  font-size: 12px;
+}
+.asciidoc-editor .preferences .command-list {
+  left: auto;
+  right: 0;
+  width: min(250px, 95cqw);
+  padding: 14px;
+}
+.asciidoc-editor .preferences fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.asciidoc-editor .preferences fieldset + fieldset { margin-top: 12px; }
+.asciidoc-editor .preferences legend {
+  padding: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .preferences .preference-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 6px;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--_ade-bg-context);
+}
+.asciidoc-editor .preferences .command-list .button {
+  min-width: 0;
+  justify-content: center;
+  font-size: 12px;
+  min-height: 28px;
+  padding: 3px 6px;
+}
+.asciidoc-editor .preferences .command-list .button[aria-pressed="true"] {
+  background: var(--_ade-bg);
+  color: var(--_ade-accent);
+  font-weight: 650;
+  box-shadow: 0 1px 3px var(--_ade-shadow);
+}
+.asciidoc-editor:lang(sv) .panel.link-panel:not([aria-label]):has(> .link-picker:first-child)::before {
+  content: "Redigera länk";
+}

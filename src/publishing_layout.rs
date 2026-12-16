@@ -1,5 +1,6 @@
 //! Source-backed publishing overrides for Asciidoctor PDF.
 
+use crate::i18n::{tr, ui};
 use std::sync::LazyLock;
 
 use asciidoc_parser::document::InterpretedValue;
@@ -1912,7 +1913,7 @@ pub(crate) fn PublishingLayoutPanel(
         ("hidden", "Hide document title", TitlePage::HideTitle),
     ];
     view! {
-        <form class="panel image-panel" aria-label="PDF publishing layout" node_ref=crate::authoring_panel::focus_panel()
+        <form class="panel image-panel" aria-label=tr("PDF publishing layout") node_ref=crate::authoring_panel::focus_panel()
             on:submit=move |event| {
                 event.prevent_default();
                 match apply.run(settings.get_untracked()) {
@@ -1927,75 +1928,77 @@ pub(crate) fn PublishingLayoutPanel(
                 }
             }
         >
-            <label>"Title page"
-                <select data-panel-focus=artwork_focus.is_none().then_some("") aria-label="Title page" on:change=move |event| {
+            <label>{tr("Title page")}
+                <select data-panel-focus=artwork_focus.is_none().then_some("") aria-label=tr("Title page") on:change=move |event| {
                     let value = event_target_value(&event);
                     if let Some((_, _, title)) = titles.iter().find(|(key, _, _)| *key == value) {
                         settings.update(|state| state.title_page = *title);
                     }
                 }>
                     {titles.into_iter().map(|(key, label, title)| view! {
-                        <option value=key selected=move || settings.with(|state| state.title_page == title)>{label}</option>
+                        <option value=key selected=move || settings.with(|state| state.title_page == title)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
             <CoverFields settings error pending=pending_artwork side=CoverSide::Front project_artwork_owner />
             <CoverFields settings error pending=pending_artwork side=CoverSide::Back project_artwork_owner />
-            <label>"Page margins"
-                <input type="text" aria-label="Page margins" placeholder="1in 0.75in" aria-describedby="publishing-margin-help"
+            <h3 class="sheet-group">{tr("Page layout")}</h3>
+            <label>{tr("Page margins")}
+                <input type="text" aria-label=tr("Page margins") placeholder="1in 0.75in" aria-describedby="publishing-margin-help"
                     prop:value=move || settings.with(|state| state.margins.clone())
                     on:input=move |event| settings.update(|state| state.margins = event_target_value(&event)) />
-                <small id="publishing-margin-help">"Use one to four values in top, right, bottom, left order. Leave blank for template margins."</small>
+                <small id="publishing-margin-help">{tr("Use one to four values in top, right, bottom, left order. Leave blank for template margins.")}</small>
             </label>
-            <label>"Rotated page margins"
-                <input type="text" aria-label="Rotated page margins" placeholder="0.5in 0.75in" aria-describedby="publishing-margin-help"
+            <label>{tr("Rotated page margins")}
+                <input type="text" aria-label=tr("Rotated page margins") placeholder="0.5in 0.75in" aria-describedby="publishing-margin-help"
                     prop:value=move || settings.with(|state| state.rotated_margins.clone())
                     on:input=move |event| settings.update(|state| state.rotated_margins = event_target_value(&event)) />
             </label>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || settings.with(|state| state.page_numbers)
                     on:change=move |event| settings.update(|state| state.page_numbers = event_target_checked(&event)) />
-                "Show page numbers"
+                {tr("Show page numbers")}
             </label>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || settings.with(|state| state.running_header)
                     on:change=move |event| settings.update(|state| state.running_header = event_target_checked(&event)) />
-                "Show running headers"
+                {tr("Show running headers")}
             </label>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || settings.with(|state| state.running_footer)
                     on:change=move |event| settings.update(|state| state.running_footer = event_target_checked(&event)) />
-                "Show running footers"
+                {tr("Show running footers")}
             </label>
-            <label>"Folio placement"
-                <select aria-label="Folio placement" aria-describedby="publishing-folio-help"
+            <label>{tr("Folio placement")}
+                <select aria-label=tr("Folio placement") aria-describedby="publishing-folio-help"
                     on:change=move |event| settings.update(|state| state.folio_placement = event_target_value(&event))>
                     {move || settings.with(|state| {
                         (!FOLIO_PLACEMENTS.iter().any(|&(value, _)| value == state.folio_placement))
-                            .then(|| view! { <option value=state.folio_placement.clone() selected>"Use saved setting"</option> })
+                            .then(|| view! { <option value=state.folio_placement.clone() selected>{tr("Use saved setting")}</option> })
                     })}
                     {FOLIO_PLACEMENTS.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.folio_placement == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.folio_placement == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
-                <small id="publishing-folio-help">"Choose which page numbers determine the template’s left and right sides."</small>
+                <small id="publishing-folio-help">{tr("Choose which page numbers determine the template’s left and right sides.")}</small>
             </label>
-            <label>"PDF output mode"
-                <select aria-label="PDF output mode" on:change=move |event| {
+            <h3 class="sheet-group">{tr("File settings")}</h3>
+            <label>{tr("PDF output mode")}
+                <select aria-label=tr("PDF output mode") on:change=move |event| {
                     if let Some(output) = PdfChoice::selected(event_target_value(&event), &PDF_OUTPUT_MODES) {
                         settings.update(|state| state.output_mode = output);
                     }
                 }>
                     <Show when=move || settings.with(|state| state.output_mode.choice(&PDF_OUTPUT_MODES) == "saved")>
-                        <option value="saved" selected>"Use saved setting"</option>
+                        <option value="saved" selected>{tr("Use saved setting")}</option>
                     </Show>
                     {PDF_OUTPUT_MODES.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.output_mode.choice(&PDF_OUTPUT_MODES) == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.output_mode.choice(&PDF_OUTPUT_MODES) == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"Minimum PDF version"
-                <select aria-label="Minimum PDF version" on:change=move |event| {
+            <label>{tr("Minimum PDF version")}
+                <select aria-label=tr("Minimum PDF version") on:change=move |event| {
                     if let Some(version) = PdfChoice::selected(event_target_value(&event), &PDF_VERSIONS) {
                         settings.update(|state| state.pdf_version = version);
                     }
@@ -2007,113 +2010,115 @@ pub(crate) fn PublishingLayoutPanel(
                         })}</option>
                     </Show>
                     {PDF_VERSIONS.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.pdf_version.choice(&PDF_VERSIONS) == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.pdf_version.choice(&PDF_VERSIONS) == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"PDF content compression"
-                <select aria-label="PDF content compression" on:change=move |event| {
+            <label>{tr("PDF content compression")}
+                <select aria-label=tr("PDF content compression") on:change=move |event| {
                     let choice = event_target_value(&event);
                     if let Some((_, _, compression)) = PDF_COMPRESSION.iter().find(|(value, _, _)| *value == choice) {
                         settings.update(|state| state.pdf_compression = *compression);
                     }
                 }>
                     {PDF_COMPRESSION.into_iter().map(|(value, label, compression)| view! {
-                        <option value=value selected=move || settings.with(|state| state.pdf_compression == compression)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.pdf_compression == compression)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"Reproducible PDF"
-                <select aria-label="Reproducible PDF" on:change=move |event| {
+            <label>{tr("Reproducible PDF")}
+                <select aria-label=tr("Reproducible PDF") on:change=move |event| {
                     let choice = event_target_value(&event);
                     if let Some((_, _, reproducibility)) = PDF_REPRODUCIBILITY.iter().find(|(value, _, _)| *value == choice) {
                         settings.update(|state| state.pdf_reproducibility = *reproducibility);
                     }
                 }>
                     {PDF_REPRODUCIBILITY.into_iter().map(|(value, label, reproducibility)| view! {
-                        <option value=value selected=move || settings.with(|state| state.pdf_reproducibility == reproducibility)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.pdf_reproducibility == reproducibility)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"PDF text alignment"
-                <select aria-label="PDF text alignment" on:change=move |event| {
+            <h3 class="sheet-group">{tr("Text and links")}</h3>
+            <label>{tr("PDF text alignment")}
+                <select aria-label=tr("PDF text alignment") on:change=move |event| {
                     if let Some(alignment) = PdfChoice::selected(event_target_value(&event), &PDF_TEXT_ALIGNMENTS) {
                         settings.update(|state| state.text_alignment = alignment);
                     }
                 }>
                     <Show when=move || settings.with(|state| state.text_alignment.choice(&PDF_TEXT_ALIGNMENTS) == "saved")>
-                        <option value="saved" selected>"Use saved alignment"</option>
+                        <option value="saved" selected>{tr("Use saved alignment")}</option>
                     </Show>
                     {PDF_TEXT_ALIGNMENTS.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.text_alignment.choice(&PDF_TEXT_ALIGNMENTS) == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.text_alignment.choice(&PDF_TEXT_ALIGNMENTS) == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"Screen PDF index references"
-                <select aria-label="Screen PDF index references" aria-describedby="publishing-index-refs-help" on:change=move |event| {
+            <label>{tr("Screen PDF index references")}
+                <select aria-label=tr("Screen PDF index references") aria-describedby="publishing-index-refs-help" on:change=move |event| {
                     if let Some(references) = PdfChoice::selected(event_target_value(&event), &PDF_INDEX_REFERENCES) {
                         settings.update(|state| state.index_references = references);
                     }
                 }>
                     <Show when=move || settings.with(|state| state.index_references.choice(&PDF_INDEX_REFERENCES) == "saved")>
-                        <option value="saved" selected>"Use saved index style"</option>
+                        <option value="saved" selected>{tr("Use saved index style")}</option>
                     </Show>
                     {PDF_INDEX_REFERENCES.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.index_references.choice(&PDF_INDEX_REFERENCES) == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.index_references.choice(&PDF_INDEX_REFERENCES) == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
-                <small id="publishing-index-refs-help">"A linked range opens its first occurrence. Print and prepress use page ranges without links."</small>
+                <small id="publishing-index-refs-help">{tr("A linked range opens its first occurrence. Print and prepress use page ranges without links.")}</small>
             </label>
-            <label>"Web addresses beside links"
-                <select aria-label="Web addresses beside links" on:change=move |event| {
+            <label>{tr("Web addresses beside links")}
+                <select aria-label=tr("Web addresses beside links") on:change=move |event| {
                     let choice = event_target_value(&event);
                     if let Some((_, _, appearance)) = LINK_ADDRESSES.iter().find(|(value, _, _)| *value == choice) {
                         settings.update(|state| state.link_addresses = *appearance);
                     }
                 }>
                     {LINK_ADDRESSES.into_iter().map(|(value, label, appearance)| view! {
-                        <option value=value selected=move || settings.with(|state| state.link_addresses == appearance)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.link_addresses == appearance)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
-            <label>"Web address prefixes"
-                <select aria-label="Web address prefixes" aria-describedby="publishing-link-prefixes-help" on:change=move |event| {
+            <label>{tr("Web address prefixes")}
+                <select aria-label=tr("Web address prefixes") aria-describedby="publishing-link-prefixes-help" on:change=move |event| {
                     let choice = event_target_value(&event);
                     if let Some((_, _, appearance)) = LINK_PREFIXES.iter().find(|(value, _, _)| *value == choice) {
                         settings.update(|state| state.link_prefixes = *appearance);
                     }
                 }>
                     {LINK_PREFIXES.into_iter().map(|(value, label, appearance)| view! {
-                        <option value=value selected=move || settings.with(|state| state.link_prefixes == appearance)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.link_prefixes == appearance)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
-                <small id="publishing-link-prefixes-help">"Hiding prefixes displays https://example.com as example.com. Links keep their full destination."</small>
+                <small id="publishing-link-prefixes-help">{tr("Hiding prefixes displays https://example.com as example.com. Links keep their full destination.")}</small>
             </label>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || settings.with(|state| state.autofit_verbatim)
                     on:change=move |event| settings.update(|state| state.autofit_verbatim = event_target_checked(&event)) />
-                "Fit verbatim blocks to PDF width"
+                {tr("Fit verbatim blocks to PDF width")}
             </label>
             <LineBreakingFields settings />
             <PdfContentsDigits settings />
-            <label>"PDF footnotes heading"
-                <input type="text" placeholder="Use publishing default"
+            <h3 class="sheet-group">{tr("Notes and numbering")}</h3>
+            <label>{tr("PDF footnotes heading")}
+                <input type="text" placeholder=tr("Use publishing default")
                     prop:value=move || settings.with(|state| state.footnotes_title.clone().unwrap_or_default())
                     on:input=move |event| {
                         let title = event_target_value(&event);
                         settings.update(|state| state.footnotes_title = (!title.is_empty()).then_some(title));
                     } />
             </label>
-            <button type="button" class="button" aria-label="Reset PDF footnotes heading"
+            <button type="button" class="button" aria-label=tr("Reset PDF footnotes heading")
                 disabled=move || settings.with(|state| state.footnotes_title.is_none())
-                on:click=move |_| settings.update(|state| state.footnotes_title = None)>"Use publishing default"</button>
+                on:click=move |_| settings.update(|state| state.footnotes_title = None)>{tr("Use publishing default")}</button>
             <FirstSequenceNumber settings item=NumberedItem::Footnote />
             <Show when=move || settings.with(|state| state.book)>
                 <FirstSequenceNumber settings item=NumberedItem::Chapter />
             </Show>
             <FirstAppendixLetter settings />
-            <label>"Cross-reference labels"
-                <select aria-label="Cross-reference labels" on:change=move |event| {
+            <label>{tr("Cross-reference labels")}
+                <select aria-label=tr("Cross-reference labels") on:change=move |event| {
                     if let Some(style) = PdfChoice::selected(event_target_value(&event), &XREF_LABEL_STYLES) {
                         settings.update(|state| state.xref_style = style);
                     }
@@ -2127,13 +2132,13 @@ pub(crate) fn PublishingLayoutPanel(
                         })}</option>
                     </Show>
                     {XREF_LABEL_STYLES.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.xref_style.choice(&XREF_LABEL_STYLES) == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.xref_style.choice(&XREF_LABEL_STYLES) == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
             <ReferenceNameFields settings />
             <details>
-                <summary>"Caption numbering"</summary>
+                <summary>{tr("Caption numbering")}</summary>
                 {CAPTION_SPECS.into_iter().enumerate().map(|(index, spec)| view! {
                     <CaptionLabelFields settings index spec />
                     <FirstSequenceNumber settings item=spec.item />
@@ -2145,9 +2150,11 @@ pub(crate) fn PublishingLayoutPanel(
             <PdfMetadataFields settings />
             <RunningContentFields settings />
             <PageArtworkFields settings error pending=pending_artwork project_artwork_owner artwork_focus />
-            <button type="submit" class="button" disabled=move || pending_artwork.get() != 0>"Apply publishing layout"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
+            <div class="sheet-footer">
+                <button type="submit" class="button" disabled=move || pending_artwork.get() != 0>{tr("Apply publishing layout")}</button>
+                <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            </div>
         </form>
     }
 }
@@ -2161,37 +2168,37 @@ fn LineBreakingFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
         settings.with(|state| state.hyphens.choice(LineBreakingField::Hyphens) == choice)
     };
     view! {
-        <label>"Chinese and Japanese line breaks"
-            <select aria-label="Chinese and Japanese line breaks" on:change=move |event| {
+        <label>{tr("Chinese and Japanese line breaks")}
+            <select aria-label=tr("Chinese and Japanese line breaks") on:change=move |event| {
                 if let Some(value) = LineBreakingSetting::from_choice(LineBreakingField::Scripts, event_target_value(&event)) {
                     settings.update(|state| state.scripts = value);
                 }
             }>
                 <Show when=move || scripts_choice("saved")>
-                    <option value="saved" selected>"Use saved setting"</option>
+                    <option value="saved" selected>{tr("Use saved setting")}</option>
                 </Show>
-                <option value="" selected=move || scripts_choice("")>"Use publishing default"</option>
-                <option value="cjk" selected=move || scripts_choice("cjk")>"Enable"</option>
-                <option value="off" selected=move || scripts_choice("off")>"Use standard line breaks"</option>
+                <option value="" selected=move || scripts_choice("")>{tr("Use publishing default")}</option>
+                <option value="cjk" selected=move || scripts_choice("cjk")>{tr("Enable")}</option>
+                <option value="off" selected=move || scripts_choice("off")>{tr("Use standard line breaks")}</option>
             </select>
         </label>
-        <label>"Word hyphenation"
-            <select aria-label="Word hyphenation" aria-describedby="publishing-hyphens-help" on:change=move |event| {
+        <label>{tr("Word hyphenation")}
+            <select aria-label=tr("Word hyphenation") aria-describedby="publishing-hyphens-help" on:change=move |event| {
                 if let Some(value) = LineBreakingSetting::from_choice(LineBreakingField::Hyphens, event_target_value(&event)) {
                     settings.update(|state| state.hyphens = value);
                 }
             }>
                 <Show when=move || hyphens_choice("saved")>
-                    <option value="saved" selected>"Use saved setting"</option>
+                    <option value="saved" selected>{tr("Use saved setting")}</option>
                 </Show>
-                <option value="" selected=move || hyphens_choice("")>"Use publishing default"</option>
-                <option value="off" selected=move || hyphens_choice("off")>"Off"</option>
-                <option value="language" selected=move || hyphens_choice("language")>"Use document language"</option>
+                <option value="" selected=move || hyphens_choice("")>{tr("Use publishing default")}</option>
+                <option value="off" selected=move || hyphens_choice("off")>{tr("Off")}</option>
+                <option value="language" selected=move || hyphens_choice("language")>{tr("Use document language")}</option>
                 {HYPHENATION_DICTIONARIES.iter().map(|&(code, label)| view! {
-                    <option value=code selected=move || hyphens_choice(code)>{label}</option>
+                    <option value=code selected=move || hyphens_choice(code)>{ui(label)}</option>
                 }).collect_view()}
             </select>
-            <small id="publishing-hyphens-help">"Requires hyphenation dictionaries in the publishing profile."</small>
+            <small id="publishing-hyphens-help">{tr("Requires hyphenation dictionaries in the publishing profile.")}</small>
         </label>
     }
 }
@@ -2206,14 +2213,14 @@ fn PageArtworkFields(
 ) -> impl IntoView {
     view! {
         <details open=artwork_focus.is_some()>
-            <summary>"Page artwork"</summary>
+            <summary>{tr("Page artwork")}</summary>
             <div class="document-layout-fields">
                 {ARTWORK.into_iter().enumerate().map(|(index, (_, label))| {
                     let accepts_pdf = matches!(index, 2..=4);
                     let asset_kind = if accepts_pdf {
-                        crate::pdf_preview::ProjectFileKind::Artwork
+                        crate::project::ProjectFileKind::Artwork
                     } else {
-                        crate::pdf_preview::ProjectFileKind::Image
+                        crate::project::ProjectFileKind::Image
                     };
                     let revision = RwSignal::new(0_u64);
                     let previous_image = StoredValue::new(None::<ArtworkImage>);
@@ -2236,7 +2243,7 @@ fn PageArtworkFields(
                         <div>
                             {(index != 0).then(|| view! {
                                 <label class="table-option">
-                                    <input type="checkbox" aria-label=hide_label.clone() prop:checked=hidden
+                                    <input type="checkbox" aria-label=ui(&hide_label) prop:checked=hidden
                                         on:change=move |event| {
                                             revision.update(|value| *value += 1);
                                             error.set(None);
@@ -2249,12 +2256,12 @@ fn PageArtworkFields(
                                                 }
                                             });
                                         } />
-                                    {hide_label}
+                                    {ui(hide_label)}
                                 </label>
                             })}
                             <Show when=move || !hidden()>
-                            <label>{label}
-                                <input type="text" placeholder="Image URL or path"
+                            <label>{ui(label)}
+                                <input type="text" placeholder=tr("Image URL or path")
                                     data-panel-focus=(artwork_focus == Some(index)).then_some("")
                                     prop:value=move || settings.with(|state| {
                                         state.artwork[index].as_ref().filter(|image| !image.embedded())
@@ -2294,9 +2301,9 @@ fn PageArtworkFields(
                                 <LayoutArtworkFiles settings error revision index label project_artwork_owner />
                             })}
                             <Show when=move || settings.with(|state| state.artwork[index].as_ref().is_some_and(ArtworkImage::embedded))>
-                                <small>{move || if is_pdf() { "Embedded background PDF" } else { "Embedded image" }}</small>
+                                <small>{move || crate::i18n::text(if is_pdf() { "Embedded background PDF" } else { "Embedded image" })}</small>
                             </Show>
-                            <input type="file" accept={if accepts_pdf { "image/*,.pdf,application/pdf" } else { "image/*" }}
+                            <input type="file" accept={tr(if accepts_pdf { "image/*,.pdf,application/pdf" } else { "image/*" })}
                                 aria-label=upload_label.get_value() on:change=move |event| {
                                 let Some(file) = event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
                                     .and_then(|input| input.files()?.item(0)) else { return; };
@@ -2333,11 +2340,11 @@ fn PageArtworkFields(
                                         on:input=move |event| settings.update(|state| {
                                             state.artwork_pages[index] = Some(event_target_value(&event));
                                         }) />
-                                    <small>"Choose a PDF page that matches the paper size."</small>
+                                    <small>{tr("Choose a PDF page that matches the paper size.")}</small>
                                 </label>
                             </Show>
                             </Show>
-                            <button class="button" type="button" aria-label=reset_label
+                            <button class="button" type="button" aria-label=ui(reset_label)
                                 disabled=move || settings.with(|state| state.artwork[index].is_none())
                                 on:click=move |_| {
                                     revision.update(|value| *value += 1);
@@ -2346,7 +2353,7 @@ fn PageArtworkFields(
                                         state.artwork[index] = None;
                                         state.artwork_pages[index] = None;
                                     });
-                                }>"Use template default"</button>
+                                }>{tr("Use template default")}</button>
                             <Show when=move || settings.with(|state| state.artwork[index].as_ref().is_some_and(ArtworkImage::has_image_layout))>
                                 <ArtworkLayoutFields settings error location=ArtworkSlot::Page(index) label />
                             </Show>
@@ -2354,7 +2361,7 @@ fn PageArtworkFields(
                     }
                 }).collect_view()}
             </div>
-            <Show when=move || pending.get() != 0><small role="status">"Reading image…"</small></Show>
+            <Show when=move || pending.get() != 0><small role="status">{tr("Reading image…")}</small></Show>
         </details>
     }
 }
@@ -2377,15 +2384,15 @@ fn LayoutArtworkFiles(
     move || {
         project_artwork_owner.get().map(|owner| view! {
         <details>
-            <summary>{format!("Portrait and landscape files for {label}")}</summary>
-            <small>"Choose files whose paths differ only by portrait and landscape."</small>
+            <summary>{crate::i18n::ui(format!("Portrait and landscape files for {label}"))}</summary>
+            <small>{tr("Choose files whose paths differ only by portrait and landscape.")}</small>
             {[("portrait", "Portrait"), ("landscape", "Landscape")].into_iter().enumerate()
                 .map(|(orientation, (keyword, title))| view! {
-                    <p><output aria-label=format!("{title} file for {label}")>
+                    <p><output aria-label=crate::i18n::ui(format!("{title} file for {label}"))>
                         {move || paths.with(|paths| paths[orientation].clone())}
                     </output></p>
                     <crate::include_panel::ProjectAssetPicker owner=owner.clone()
-                        kind=crate::pdf_preview::ProjectFileKind::Artwork
+                        kind=crate::project::ProjectFileKind::Artwork
                         label=format!("Choose {keyword} file for {label}…")
                         choose=Callback::new(move |file: String| paths.update(|paths| paths[orientation] = file)) />
                 }).collect_view()}
@@ -2408,7 +2415,7 @@ fn LayoutArtworkFiles(
                         Ok::<(), String>(())
                     });
                     error.set(result.and_then(Result::err));
-                }>{format!("Use both files for {label}")}</button>
+                }>{crate::i18n::ui(format!("Use both files for {label}"))}</button>
         </details>
     })
     }
@@ -2453,7 +2460,7 @@ fn ArtworkLayoutFields(
     let logo = location.is_logo();
     view! {
         <details>
-            <summary>{format!("{label} placement and size")}</summary>
+            <summary>{crate::i18n::ui(format!("{label} placement and size"))}</summary>
             <div class="document-layout-fields">
                 {if logo {
                     view! {
@@ -2520,11 +2527,11 @@ fn ArtworkSelect(
         })
     };
     view! {
-        <label>{label}
+        <label>{ui(label)}
             <select on:change=move |event| change_artwork_option(
                 settings, error, location, name, &event_target_value(&event)
             )>
-                <option value="" selected=move || current().is_empty()>"Use publishing default"</option>
+                <option value="" selected=move || current().is_empty()>{tr("Use publishing default")}</option>
                 {choices.iter().map(|&(value, text)| view! {
                     <option value=value selected=move || current() == value
                         disabled=move || value == "fill" && settings.with(|state|
@@ -2604,12 +2611,12 @@ fn ArtworkMeasurement(
     };
     let unit_label = format!("{label} unit");
     view! {
-        <label>{label}
-            <input type="text" inputmode="decimal" placeholder="Publishing default"
+        <label>{ui(label)}
+            <input type="text" inputmode="decimal" placeholder=tr("Publishing default")
                 prop:value=move || read_measurement().0
                 on:input=move |event| update(&event_target_value(&event), &unit.get_untracked()) />
         </label>
-        <label>{unit_label}
+        <label>{ui(unit_label)}
             <select on:change=move |event| {
                 let selected = event_target_value(&event);
                 let amount = read_measurement().0;
@@ -2618,7 +2625,7 @@ fn ArtworkMeasurement(
             }>
                 {units.iter().filter(|(choice, _)| allowed(choice)).map(|&(value, text)| {
                     let text = if !location.is_logo() && value == "%" { "Percent of page width" } else { text };
-                    view! { <option value=value selected=move || unit.with(|unit| unit == value)>{text}</option> }
+                    view! { <option value=value selected=move || unit.with(|unit| unit == value)>{ui(text)}</option> }
                 }).collect_view()}
             </select>
         </label>
@@ -2629,20 +2636,20 @@ fn ArtworkMeasurement(
 fn PdfMetadataFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
     view! {
         <details>
-            <summary>"PDF metadata"</summary>
+            <summary>{tr("PDF metadata")}</summary>
             {PDF_METADATA.into_iter().enumerate().map(|(index, (attribute, label))| {
                 let reset = format!("Reset PDF {attribute}");
                 view! {
-                    <label>{label}
+                    <label>{ui(label)}
                         <input type="text" prop:value=move || settings.with(|state| state.pdf_metadata[index].clone().unwrap_or_default())
                             on:input=move |event| {
                                 let value = event_target_value(&event);
                                 settings.update(|state| state.pdf_metadata[index] = (!value.is_empty()).then_some(value));
                             } />
                     </label>
-                    <button class="button" type="button" aria-label=reset
+                    <button class="button" type="button" aria-label=ui(reset)
                         disabled=move || settings.with(|state| state.pdf_metadata[index].is_none())
-                        on:click=move |_| settings.update(|state| state.pdf_metadata[index] = None)>"Use publishing default"</button>
+                        on:click=move |_| settings.update(|state| state.pdf_metadata[index] = None)>{tr("Use publishing default")}</button>
                 }
             }).collect_view()}
         </details>
@@ -2654,21 +2661,21 @@ fn RunningContentFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
     let fields = settings.with_untracked(|state| state.running_fields.clone());
     (!fields.is_empty()).then(|| view! {
         <details>
-            <summary>"Template header and footer fields"</summary>
+            <summary>{tr("Template header and footer fields")}</summary>
             {fields.into_iter().enumerate().map(|(index, field)| {
                 let words = field.name.split(['_', '-']).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
                 let mut characters = words.chars();
                 let label = characters.next().map_or(words.clone(), |first| format!("{}{}", first.to_ascii_uppercase(), characters.as_str()));
                 let reset = format!("Reset {label}");
                 view! {
-                    <label>{label}
-                        <input type="text" placeholder="Template default"
+                    <label>{ui(label)}
+                        <input type="text" placeholder=tr("Template default")
                             prop:value=move || settings.with(|state| state.running_fields[index].value.clone().unwrap_or_default())
                             on:input=move |event| settings.update(|state| state.running_fields[index].value = Some(event_target_value(&event))) />
                     </label>
-                    <button class="button" type="button" aria-label=reset
+                    <button class="button" type="button" aria-label=ui(reset)
                         disabled=move || settings.with(|state| state.running_fields[index].value.is_none())
-                        on:click=move |_| settings.update(|state| state.running_fields[index].value = None)>"Use template default"</button>
+                        on:click=move |_| settings.update(|state| state.running_fields[index].value = None)>{tr("Use template default")}</button>
                 }
             }).collect_view()}
         </details>
@@ -2679,15 +2686,15 @@ fn RunningContentFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
 fn ReferenceNameFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
     view! {
         <details>
-            <summary>"Reference names"</summary>
-            <small>"Used by cross-references that show numbers."</small>
+            <summary>{tr("Reference names")}</summary>
+            <small>{tr("Used by cross-references that show numbers.")}</small>
             {XREF_PREFIXES.into_iter().enumerate().map(|(index, (_, default_label, book_only))| {
                 let label = format!("{default_label} reference prefix");
                 let reset = format!("Reset {} reference prefix", default_label.to_ascii_lowercase());
                 view! {
                     <Show when=move || !book_only || settings.with(|state| state.book)>
-                        <label>{label.clone()}
-                            <input type="text" placeholder="Number only" prop:value=move || settings.with(|state| match &state.xref_names[index] {
+                        <label>{ui(&label)}
+                            <input type="text" placeholder=tr("Number only") prop:value=move || settings.with(|state| match &state.xref_names[index] {
                                 LabelOverride::Default => default_label.into(),
                                 LabelOverride::Disabled => String::new(),
                                 LabelOverride::Label(label) => label.clone(),
@@ -2697,9 +2704,9 @@ fn ReferenceNameFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
                                 settings.update(|state| state.xref_names[index] = value);
                             } />
                         </label>
-                        <button type="button" class="button" aria-label=reset.clone()
+                        <button type="button" class="button" aria-label=ui(&reset)
                             disabled=move || settings.with(|state| state.xref_names[index] == LabelOverride::Default)
-                            on:click=move |_| settings.update(|state| state.xref_names[index] = LabelOverride::Default)>"Use publishing default"</button>
+                            on:click=move |_| settings.update(|state| state.xref_names[index] = LabelOverride::Default)>{tr("Use publishing default")}</button>
                     </Show>
                 }
             }).collect_view()}
@@ -2714,22 +2721,22 @@ fn DocumentIconFields(
 ) -> impl IntoView {
     view! {
         <details>
-            <summary>"Document icons"</summary>
-            <label>"Icon display"
-                <select aria-label="Icon display" on:change=move |event| {
+            <summary>{tr("Document icons")}</summary>
+            <label>{tr("Icon display")}
+                <select aria-label=tr("Icon display") on:change=move |event| {
                     let value = event_target_value(&event);
                     if let Some((_, _, choice)) = ICON_DISPLAYS.iter().find(|(option, _, _)| *option == value) {
                         settings.update(|state| state.icon_display = *choice);
                     }
                 }>
                     {ICON_DISPLAYS.into_iter().map(|(value, label, choice)| view! {
-                        <option value=value prop:selected=move || settings.with(|state| state.icon_display == choice)>{label}</option>
+                        <option value=value prop:selected=move || settings.with(|state| state.icon_display == choice)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
             <Show when=move || settings.with(|state| state.icon_display == IconDisplay::Font)>
-                <label>"Default font icon set"
-                    <select aria-label="Default font icon set" on:change=move |event| {
+                <label>{tr("Default font icon set")}
+                    <select aria-label=tr("Default font icon set") on:change=move |event| {
                         if let Some(choice) = PdfChoice::selected(event_target_value(&event), &FONT_ICON_SETS) {
                             settings.update(|state| state.font_icon_set = choice);
                         }
@@ -2742,14 +2749,14 @@ fn DocumentIconFields(
                             })}</option>
                         </Show>
                         {FONT_ICON_SETS.into_iter().map(|(value, label)| view! {
-                            <option value=value prop:selected=move || settings.with(|state| state.font_icon_set.choice(&FONT_ICON_SETS) == value)>{label}</option>
+                            <option value=value prop:selected=move || settings.with(|state| state.font_icon_set.choice(&FONT_ICON_SETS) == value)>{ui(label)}</option>
                         }).collect_view()}
                     </select>
                 </label>
             </Show>
             <Show when=move || settings.with(|state| state.icon_display == IconDisplay::Images)>
-                <p>"Icon folder "
-                    <output aria-label="Icon folder">
+                <p>{tr("Icon folder ")}
+                    <output aria-label=tr("Icon folder")>
                         {move || settings.with(|state| match &state.icon_folder {
                             PdfChoice::Authored(Some(folder)) => folder.clone(),
                             PdfChoice::Resolved { visible, .. } => visible.clone(),
@@ -2775,9 +2782,9 @@ fn DocumentIconFields(
                 <button type="button" class="button"
                     disabled=move || settings.with(|state| state.icon_folder == PdfChoice::Default)
                     on:click=move |_| settings.update(|state| state.icon_folder = PdfChoice::Default)
-                >"Use default icon folder"</button>
-                <label>"Icon file type"
-                    <select aria-label="Icon file type" on:change=move |event| {
+                >{tr("Use default icon folder")}</button>
+                <label>{tr("Icon file type")}
+                    <select aria-label=tr("Icon file type") on:change=move |event| {
                         if let Some(choice) = PdfChoice::selected(event_target_value(&event), &ICON_FILE_TYPES) {
                             settings.update(|state| state.icon_file_type = choice);
                         }
@@ -2789,7 +2796,7 @@ fn DocumentIconFields(
                             })}</option>
                         </Show>
                         {ICON_FILE_TYPES.into_iter().map(|(value, label)| view! {
-                            <option value=value prop:selected=move || settings.with(|state| state.icon_file_type.choice(&ICON_FILE_TYPES) == value)>{label}</option>
+                            <option value=value prop:selected=move || settings.with(|state| state.icon_file_type.choice(&ICON_FILE_TYPES) == value)>{ui(label)}</option>
                         }).collect_view()}
                     </select>
                 </label>
@@ -2802,8 +2809,8 @@ fn DocumentIconFields(
 fn AdmonitionCaptionFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
     view! {
         <details>
-            <summary>"Admonition captions"</summary>
-            <small>"These captions appear when the document uses text labels."</small>
+            <summary>{tr("Admonition captions")}</summary>
+            <small>{tr("These captions appear when the document uses text labels.")}</small>
             {ADMONITION_CAPTIONS.into_iter().enumerate().map(|(index, (_, default))| {
                 let entered = RwSignal::new(settings.with_untracked(|state| match &state.admonition_captions[index] {
                     LabelOverride::Label(label) => label.clone(),
@@ -2822,7 +2829,7 @@ fn AdmonitionCaptionFields(settings: RwSignal<PublishingLayout>) -> impl IntoVie
                     });
                 };
                 view! {
-                    <label>{format!("{default} caption")}
+                    <label>{crate::i18n::ui(format!("{default} caption"))}
                         <input type="text" placeholder=default prop:value=entered disabled=hidden
                             on:input=move |event| {
                                 let text = event_target_value(&event);
@@ -2831,7 +2838,7 @@ fn AdmonitionCaptionFields(settings: RwSignal<PublishingLayout>) -> impl IntoVie
                             } />
                     </label>
                     <label class="table-option">
-                        <input type="checkbox" aria-label=format!("Hide {default} caption")
+                        <input type="checkbox" aria-label=crate::i18n::ui(format!("Hide {default} caption"))
                             prop:checked=hidden on:change=move |event| {
                                 if event_target_checked(&event) {
                                     settings.update(|state| state.admonition_captions[index] = LabelOverride::Label(String::new()));
@@ -2839,14 +2846,14 @@ fn AdmonitionCaptionFields(settings: RwSignal<PublishingLayout>) -> impl IntoVie
                                     change_label(entered.get_untracked());
                                 }
                             } />
-                        "Hide caption"
+                        {tr("Hide caption")}
                     </label>
-                    <button type="button" class="button" aria-label=format!("Reset {default} caption")
+                    <button type="button" class="button" aria-label=crate::i18n::ui(format!("Reset {default} caption"))
                         disabled=move || settings.with(|state| state.admonition_captions[index] == LabelOverride::Default)
                         on:click=move |_| {
                             entered.set(String::new());
                             change_label(String::new());
-                        }>"Use publishing default"</button>
+                        }>{tr("Use publishing default")}</button>
                 }
             }).collect_view()}
         </details>
@@ -2887,23 +2894,23 @@ fn CaptionLabelFields(
                 };
                 settings.update(|state| state.caption_labels[index] = caption);
             } />
-            {toggle_label}
+            {ui(toggle_label)}
         </label>
         <Show when=enabled>
-            <label>{label.clone()}
-                <input type="text" placeholder="Number only" prop:value=entered on:input=move |event| {
+            <label>{ui(&label)}
+                <input type="text" placeholder=tr("Number only") prop:value=entered on:input=move |event| {
                     let label = event_target_value(&event);
                     entered.set(label.clone());
                     settings.update(|state| state.caption_labels[index] = LabelOverride::Label(label));
                 } />
             </label>
         </Show>
-        <button type="button" class="button" aria-label=reset
+        <button type="button" class="button" aria-label=ui(reset)
             disabled=move || settings.with(|state| state.caption_labels[index] == LabelOverride::Default)
             on:click=move |_| {
                 entered.set(default_label.into());
                 settings.update(|state| state.caption_labels[index] = LabelOverride::Default);
-            }>"Use publishing default"</button>
+            }>{tr("Use publishing default")}</button>
     }
 }
 
@@ -2947,7 +2954,7 @@ fn FirstSequenceNumber(settings: RwSignal<PublishingLayout>, item: NumberedItem)
         })
     };
     view! {
-        <label>{label}
+        <label>{ui(label)}
             <input type="text" inputmode="numeric" placeholder=placeholder prop:value=entered
                 on:input=move |event| {
                     let value = event_target_value(&event);
@@ -2962,12 +2969,12 @@ fn FirstSequenceNumber(settings: RwSignal<PublishingLayout>, item: NumberedItem)
                     settings.update(|state| state.starting_numbers[index] = choice);
                 } />
         </label>
-        <button type="button" class="button" aria-label=reset
+        <button type="button" class="button" aria-label=ui(reset)
             disabled=move || settings.with(|state| state.starting_numbers[index] == PdfChoice::Default)
             on:click=move |_| {
                 entered.set(String::new());
                 settings.update(|state| state.starting_numbers[index] = PdfChoice::Default);
-            }>"Use publishing default"</button>
+            }>{tr("Use publishing default")}</button>
     }
 }
 
@@ -3048,7 +3055,7 @@ fn FirstAppendixLetter(settings: RwSignal<PublishingLayout>) -> impl IntoView {
         })
     };
     view! {
-        <label>"First appendix letter"
+        <label>{tr("First appendix letter")}
             <input type="text" placeholder=placeholder prop:value=entered on:input=move |event| {
                 let value = event_target_value(&event);
                 let letter = value.trim();
@@ -3065,12 +3072,12 @@ fn FirstAppendixLetter(settings: RwSignal<PublishingLayout>) -> impl IntoView {
                 settings.update(|state| state.appendix_number = choice);
             } />
         </label>
-        <button type="button" class="button" aria-label="Reset first appendix letter"
+        <button type="button" class="button" aria-label=tr("Reset first appendix letter")
             disabled=move || settings.with(|state| state.appendix_number == PdfChoice::Default)
             on:click=move |_| {
                 entered.set(String::new());
                 settings.update(|state| state.appendix_number = PdfChoice::Default);
-            }>"Use publishing default"</button>
+            }>{tr("Use publishing default")}</button>
     }
 }
 
@@ -3104,8 +3111,8 @@ fn PdfContentsDigits(settings: RwSignal<PublishingLayout>) -> impl IntoView {
         })
     };
     view! {
-        <label>"PDF contents page-number digits"
-            <input type="text" inputmode="numeric" aria-label="PDF contents page-number digits"
+        <label>{tr("PDF contents page-number digits")}
+            <input type="text" inputmode="numeric" aria-label=tr("PDF contents page-number digits")
                 aria-describedby="publishing-toc-digits-help" placeholder=placeholder prop:value=entered
                 on:input=move |event| {
                     let value = event_target_value(&event);
@@ -3117,14 +3124,14 @@ fn PdfContentsDigits(settings: RwSignal<PublishingLayout>) -> impl IntoView {
                         PdfChoice::Authored(Some(digits))
                     });
                 } />
-            <small id="publishing-toc-digits-help">"Reserve room for longer page numbers in the table of contents."</small>
+            <small id="publishing-toc-digits-help">{tr("Reserve room for longer page numbers in the table of contents.")}</small>
         </label>
-        <button class="button" type="button" aria-label="Reset PDF contents page-number digits"
+        <button class="button" type="button" aria-label=tr("Reset PDF contents page-number digits")
             disabled=move || settings.with(|state| state.contents_page_digits == PdfChoice::Default)
             on:click=move |_| {
                 entered.set(String::new());
                 settings.update(|state| state.contents_page_digits = PdfChoice::Default);
-            }>"Use publishing default"</button>
+            }>{tr("Use publishing default")}</button>
     }
 }
 
@@ -3132,46 +3139,46 @@ fn PdfContentsDigits(settings: RwSignal<PublishingLayout>) -> impl IntoView {
 fn PdfNavigationFields(settings: RwSignal<PublishingLayout>) -> impl IntoView {
     view! {
         <details>
-            <summary>"PDF bookmarks and opening view"</summary>
+            <summary>{tr("PDF bookmarks and opening view")}</summary>
             <label class="table-option">
                 <input type="checkbox" prop:checked=move || settings.with(|state| state.navigation.bookmarks)
                     on:change=move |event| settings.update(|state| state.navigation.bookmarks = event_target_checked(&event)) />
-                "Include PDF bookmarks"
+                {tr("Include PDF bookmarks")}
             </label>
             <Show when=move || settings.with(|state| state.navigation.bookmarks)>
                 <label class="table-option">
                     <input type="checkbox" prop:checked=move || settings.with(|state| state.navigation.document_bookmark)
                         on:change=move |event| settings.update(|state| state.navigation.document_bookmark = event_target_checked(&event)) />
-                    "Include document bookmark"
+                    {tr("Include document bookmark")}
                 </label>
                 <Show when=move || settings.with(|state| state.navigation.document_bookmark)>
-                    <label>"Document bookmark label"
-                        <input type="text" placeholder="Document title"
+                    <label>{tr("Document bookmark label")}
+                        <input type="text" placeholder=tr("Document title")
                             prop:value=move || settings.with(|state| state.navigation.label.clone())
                             on:input=move |event| settings.update(|state| state.navigation.label = event_target_value(&event)) />
                     </label>
                 </Show>
-                <label>"Bookmark depth"
-                    <input type="text" inputmode="numeric" placeholder="Use contents depth"
+                <label>{tr("Bookmark depth")}
+                    <input type="text" inputmode="numeric" placeholder=tr("Use contents depth")
                         prop:value=move || settings.with(|state| state.navigation.depth.clone())
                         on:input=move |event| settings.update(|state| state.navigation.depth = event_target_value(&event)) />
                 </label>
-                <label>"Expanded bookmark depth"
-                    <input type="text" inputmode="numeric" placeholder="Expand all levels"
-                        aria-label="Expanded bookmark depth" aria-describedby="publishing-bookmark-expansion-help"
+                <label>{tr("Expanded bookmark depth")}
+                    <input type="text" inputmode="numeric" placeholder=tr("Expand all levels")
+                        aria-label=tr("Expanded bookmark depth") aria-describedby="publishing-bookmark-expansion-help"
                         prop:value=move || settings.with(|state| state.navigation.expanded.clone())
                         on:input=move |event| settings.update(|state| state.navigation.expanded = event_target_value(&event)) />
                 </label>
-                <small id="publishing-bookmark-expansion-help">"Enter 0 to start with nested bookmarks collapsed."</small>
+                <small id="publishing-bookmark-expansion-help">{tr("Enter 0 to start with nested bookmarks collapsed.")}</small>
             </Show>
-            <label>"Open PDF with"
-                <select aria-label="Open PDF with" on:change=move |event| settings.update(|state| state.navigation.open_mode = event_target_value(&event))>
+            <label>{tr("Open PDF with")}
+                <select aria-label=tr("Open PDF with") on:change=move |event| settings.update(|state| state.navigation.open_mode = event_target_value(&event))>
                     {move || settings.with(|state| {
                         (!PDF_OPEN_MODES.iter().any(|&(value, _)| value == state.navigation.open_mode))
-                            .then(|| view! { <option value=state.navigation.open_mode.clone() selected>"Use saved setting"</option> })
+                            .then(|| view! { <option value=state.navigation.open_mode.clone() selected>{tr("Use saved setting")}</option> })
                     })}
                     {PDF_OPEN_MODES.into_iter().map(|(value, label)| view! {
-                        <option value=value selected=move || settings.with(|state| state.navigation.open_mode == value)>{label}</option>
+                        <option value=value selected=move || settings.with(|state| state.navigation.open_mode == value)>{ui(label)}</option>
                     }).collect_view()}
                 </select>
             </label>
@@ -3266,8 +3273,8 @@ fn CoverFields(
         })
     };
     view! {
-        <label>{label}
-            <select aria-label=label on:change=move |event| {
+        <label>{ui(label)}
+            <select aria-label=ui(label) on:change=move |event| {
                 revision.update(|value| *value += 1);
                 upload_error.set(None);
                 let selection = event_target_value(&event);
@@ -3279,13 +3286,13 @@ fn CoverFields(
                 });
             }>
                 {[("template", "Use template cover"), ("image", "Image or PDF"), ("blank", "Blank page"), ("omit", "Omit cover")].into_iter().map(|(key, title)| view! {
-                    <option value=key selected=move || choice() == key>{title}</option>
+                    <option value=key selected=move || choice() == key>{ui(title)}</option>
                 }).collect_view()}
             </select>
         </label>
         <Show when=move || choice() == "image">
-            <label>{file_label}
-                <input type="text" aria-label=file_label placeholder="covers/cover.pdf"
+            <label>{ui(file_label)}
+                <input type="text" aria-label=ui(file_label) placeholder="covers/cover.pdf"
                     prop:value=move || settings.with(|state| {
                         side.read(state).artwork().filter(|artwork| !artwork.embedded())
                             .map_or_else(String::new, |artwork| artwork.target.clone())
@@ -3297,7 +3304,7 @@ fn CoverFields(
                     } />
             </label>
             {move || project_artwork_owner.get().map(|owner| view! {
-                <crate::include_panel::ProjectAssetPicker owner label=project_label kind=crate::pdf_preview::ProjectFileKind::Artwork
+                <crate::include_panel::ProjectAssetPicker owner label=project_label kind=crate::project::ProjectFileKind::Artwork
                     choose=Callback::new(move |path| {
                         revision.update(|value| *value += 1);
                         let error = settings.try_update(|state| side.write(state).set_project_target(path))
@@ -3313,7 +3320,7 @@ fn CoverFields(
                 if let Some(input) = picker.get() {
                     input.click();
                 }
-            }>{upload_label}</button>
+            }>{ui(upload_label)}</button>
             <input type="file" accept=".pdf,application/pdf,image/png,image/jpeg,image/svg+xml" node_ref=picker on:change=move |event| {
                 let Some(input) = event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok()) else { return; };
                 let Some(file) = input.files().and_then(|files| files.item(0)) else { return; };
@@ -3343,12 +3350,12 @@ fn CoverFields(
                 });
             } />
             {move || upload_error.get().map(|message| view! {
-                <small class="image-error" role="alert">{message}</small>
+                <small class="image-error" role="alert">{ui(message)}</small>
             })}
         </Show>
         <Show when=is_pdf>
-            <label>{page_label}
-                <input type="number" min="1" max="4294967295" aria-label=page_label
+            <label>{ui(page_label)}
+                <input type="number" min="1" max="4294967295" aria-label=ui(page_label)
                     placeholder=move || page_field().1
                     prop:value=move || page_field().0
                     on:input=move |event| settings.update(|state| {

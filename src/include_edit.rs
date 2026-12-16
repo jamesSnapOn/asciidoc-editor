@@ -163,16 +163,29 @@ fn synthetic_include_line(document: &Document<'_>, rendered_line: usize) -> Opti
     Some(origin.line)
 }
 
-/// Aligns secure Include placeholders with authored lines. The caller checks
-/// each sequence against the corresponding rendered block.
-pub(crate) fn preview_link_map(document: &Document<'_>, source: &str) -> HashMap<usize, String> {
-    preview_links(document, source)
+#[derive(Default)]
+pub(crate) struct PreviewIncludes {
+    pub markers: HashMap<usize, String>,
+    pub targets: HashMap<usize, String>,
+}
+
+/// Keep the resolved spelling from this parse, including any active attribute
+/// overrides. The DOM only needs the source line to identify an include.
+pub(crate) fn preview_link_map(document: &Document<'_>, source: &str) -> PreviewIncludes {
+    let mut targets = HashMap::new();
+    let markers = preview_links(document, source)
         .into_iter()
         .map(|(block, preview)| {
             let lines = preview
                 .links
                 .into_iter()
-                .map(|link| link.map_or_else(String::new, |link| link.line.to_string()))
+                .map(|link| {
+                    let Some(link) = link else {
+                        return String::new();
+                    };
+                    targets.insert(link.line, link.target.to_owned());
+                    link.line.to_string()
+                })
                 .collect::<Vec<_>>()
                 .join(",");
             let marker = match preview.listing_text {
@@ -181,7 +194,8 @@ pub(crate) fn preview_link_map(document: &Document<'_>, source: &str) -> HashMap
             };
             (block, marker)
         })
-        .collect()
+        .collect();
+    PreviewIncludes { markers, targets }
 }
 
 /// Resolves a managed link from the current source, even while the canvas is
@@ -1238,7 +1252,10 @@ mod tests {
             html.contains("class=\"bare include\">part.adoc</a>"),
             "{html}"
         );
-        let links = preview_link_map(&document, source);
+        let preview = preview_link_map(&document, source);
+        assert_eq!(preview.targets.len(), 1);
+        assert_eq!(preview.targets[&5], "part.adoc");
+        let links = preview.markers;
         assert_eq!(links.get(&3), None);
         assert_eq!(links.get(&5).map(String::as_str), Some("5"));
         assert_eq!(links.get(&7), None);
@@ -1255,6 +1272,7 @@ mod tests {
             let html = crate::render::render(&source, true).html;
             assert_eq!(
                 preview_link_map(&document, &source)
+                    .markers
                     .into_values()
                     .collect::<Vec<_>>(),
                 ["6"],
@@ -1289,6 +1307,7 @@ mod tests {
                 listing_text_fingerprint(&format!("{ordinary}\n{ordinary}\n\nKeep this code."));
             assert_eq!(
                 preview_link_map(&document, &mixed)
+                    .markers
                     .into_values()
                     .collect::<Vec<_>>(),
                 [format!("{proof:x};,6,,")],
@@ -1310,6 +1329,7 @@ mod tests {
         assert_eq!(html.matches("class=\"bare include\"").count(), 2, "{html}");
         assert_eq!(
             preview_link_map(&document, source)
+                .markers
                 .get(&3)
                 .map(String::as_str),
             Some(",4,5")

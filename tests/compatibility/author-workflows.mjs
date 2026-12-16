@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function authorWorkflows({ open, preview, save, assertSaved }) {
@@ -9,7 +10,7 @@ export function authorWorkflows({ open, preview, save, assertSaved }) {
             const form = page.getByRole("form", { name: "Document settings", exact: true });
             const field = (label) => form.getByRole("textbox", { name: label, exact: true });
             const button = (label) => form.getByRole("button", { name: label, exact: true });
-            const settings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+            const settings = () => chooseCommand(page, "document", "Document settings");
             await page.getByRole("button", { name: "New document", exact: true }).click();
             await field("Title").fill(title);
             await form.getByRole("combobox", { name: "Template", exact: true }).selectOption({ label: "Book" });
@@ -62,7 +63,7 @@ export function authorWorkflows({ open, preview, save, assertSaved }) {
             );
             const frame = preview(page);
             const details = frame.locator(".document-details");
-            const openSettings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+            const openSettings = () => chooseCommand(page, "document", "Document settings");
             const form = page.getByRole("form", { name: "Document settings", exact: true });
 
             await open(page, "authored-byline-and-revision", original, title);

@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function conditionalWorkflows({ open, preview, save, documentBytes, assertSaved, dragBetweenText, selectText, publishedPages }) {
@@ -48,7 +49,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const canvas = preview(page);
             await open(page, "remove-one-guarded-line", original, title);
             await canvas.getByText("calibration", { exact: true }).waitFor();
-            await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+            await chooseCommand(page, "review", "Content conditions…");
             await page.getByRole("region", { name: "Content conditions", exact: true })
                 .getByRole("button", { name: "Delete conditional content", exact: true }).click();
             await canvas.getByText("calibration", { exact: true }).waitFor({ state: "detached" });
@@ -76,14 +77,13 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const bytes = text => documentBytes(title, ":skip-export:\n", text, "crlf");
             const original = bytes(before + service + "\n" + exporter + after);
             const moved = bytes(before + exporter + "\n" + service + after);
-            const conditions = page.getByRole("button", { name: "Content conditions…", exact: true });
             const region = page.getByRole("region", { name: "Content conditions", exact: true });
             const variant = page.getByRole("form", { name: "Preview variant", exact: true });
             const canvas = preview(page);
             const exportText = canvas.getByText("Export the final results.", { exact: true });
             const serviceText = canvas.getByText("First service instruction.", { exact: true });
             const show = async (service, exporter) => {
-                await page.getByRole("button", { name: "Preview variant…", exact: true }).click();
+                await chooseCommand(page, "review", "Preview variant…");
                 await variant.getByLabel("service preview setting").selectOption(service ? "set" : "unset");
                 await variant.getByLabel("skip-export preview setting").selectOption(exporter ? "unset" : "set");
                 await variant.getByRole("button", { name: "Apply preview settings", exact: true }).click();
@@ -93,7 +93,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             await open(page, "two-conditions-before-reorder", original, title);
             await serviceText.waitFor({ state: "detached" });
             await exportText.waitFor({ state: "detached" });
-            await conditions.click();
+            await chooseCommand(page, "review", "Content conditions…");
             await region.getByRole("listitem").filter({ hasText: /First.*service.*instruction/ })
                 .getByRole("button", { name: "Move condition down", exact: true }).click();
             assertSaved("swap both directive pairs and the exact bodies", moved, await save(page));
@@ -125,18 +125,17 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const original = bytes(prefix + group + suffix);
             const removed = bytes(prefix + suffix);
             const area = page.getByRole("region", { name: "Content conditions", exact: true });
-            const button = page.getByRole("button", { name: "Content conditions…", exact: true });
             const canvas = preview(page);
             const optional = canvas.getByText("Series three calibration.", { exact: true });
             const variant = page.getByRole("form", { name: "Preview variant", exact: true });
             await open(page, "condition-before-delete", original, title);
             await optional.waitFor({ state: "detached" });
-            await button.click();
+            await chooseCommand(page, "review", "Content conditions…");
             await area.getByRole("button", { name: "Delete conditional content", exact: true }).click();
             assertSaved("deleting the hidden group removes its directives and body", removed, await save(page));
             await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
             assertSaved("undo the entire delete", original, await save(page));
-            await page.getByRole("button", { name: "Preview variant…", exact: true }).click();
+            await chooseCommand(page, "review", "Preview variant…");
             await variant.getByLabel("revision preview setting").selectOption("set");
             await variant.getByLabel("revision preview value").fill("3");
             await variant.getByRole("button", { name: "Apply preview settings", exact: true }).click();
@@ -164,10 +163,9 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const original = bytes(before + guarded + "\n" + after);
             const moved = bytes(before + after + "\n" + guarded);
             const region = page.getByRole("region", { name: "Content conditions", exact: true });
-            const conditions = page.getByRole("button", { name: "Content conditions…", exact: true });
             const choices = page.getByRole("form", { name: "Preview variant", exact: true });
             const showService = async () => {
-                await page.getByRole("button", { name: "Preview variant…", exact: true }).click();
+                await chooseCommand(page, "review", "Preview variant…");
                 await choices.getByLabel("service preview setting").selectOption("set");
                 await choices.getByRole("button", { name: "Apply preview settings", exact: true }).click();
             };
@@ -175,7 +173,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const optional = canvas.getByText("Optional calibration step.", { exact: true });
             await open(page, "condition-group-before-move", original, title);
             await optional.waitFor({ state: "detached" });
-            await conditions.click();
+            await chooseCommand(page, "review", "Content conditions…");
             await region.getByRole("button", { name: "Move condition down", exact: true }).click();
             assertSaved("the two hidden blocks move with their original directives", moved, await save(page));
             await optional.waitFor({ state: "detached" });
@@ -198,7 +196,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
                 const text = (await publishedPages(page)).join("\n");
                 assert.match(text, /Finish the commissioning checks\.[\s\S]*Optional calibration step\.[\s\S]*Use the supplied measuring tool\./);
             }
-            await conditions.click();
+            await chooseCommand(page, "review", "Content conditions…");
             await region.getByRole("button", { name: "Move condition up", exact: true }).click();
             assertSaved("restore the order while previewing the guarded content", original, await save(page));
         },
@@ -231,7 +229,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
                 const text = (await publishedPages(page)).join("\n");
                 assert.match(text, /Continue with the inspection\.[\s\S]*Optional calibration step\./);
             }
-            await page.getByRole("button", {name: "Preview variant…", exact: true}).click();
+            await chooseCommand(page, "review", "Preview variant…");
             const variants = page.getByRole("form", {name: "Preview variant", exact: true});
             await variants.getByLabel("technician preview setting").selectOption("unset");
             await variants.getByRole("button", {name: "Apply preview settings", exact: true}).click();
@@ -256,7 +254,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const service = canvas.getByText("Service setup steps.", { exact: true });
             const technician = canvas.getByText("Technician checklist.", { exact: true });
             const form = page.getByRole("form", { name: "Preview variant", exact: true });
-            const openPicker = () => page.getByRole("button", { name: "Preview variant…", exact: true }).click();
+            const openPicker = () => chooseCommand(page, "review", "Preview variant…");
             await technician.waitFor();
             await service.waitFor({ state: "detached" });
             await openPicker();
@@ -307,7 +305,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const last = canvas.getByText("Last step.", {exact: true});
             const form = page.getByRole("form", {name: "Content condition", exact: true});
             await dragBetweenText(page, first, 3, last, 4);
-            await page.getByRole("button", {name: "Condition on selected blocks…", exact: true}).click();
+            await chooseCommand(page, "review", "Condition on selected blocks…");
             await form.getByLabel("Attributes", {exact: true}).fill("advanced");
             await form.getByRole("button", {name: "Apply condition", exact: true}).click();
             await form.waitFor({state: "hidden"});
@@ -340,7 +338,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const first = paragraphs.filter({hasText: "Optional calibration steps."});
             const last = paragraphs.filter({hasText: "Keep the meter at hand."});
             await dragBetweenText(page, first.locator("strong"), 4, last, 8);
-            await page.getByRole("button", { name: "Condition on selected blocks…", exact: true }).click();
+            await chooseCommand(page, "review", "Condition on selected blocks…");
             await form.getByLabel("Attributes", { exact: true }).fill("technician");
             await form.getByRole("button", { name: "Apply condition", exact: true }).click();
             await form.waitFor({state: "hidden"});
@@ -352,7 +350,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             await last.waitFor();
             assertSaved("undo the entire group condition", original, await save(page));
             await open(page, "condition-on-group-reopened", expected, heading);
-            await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+            await chooseCommand(page, "review", "Content conditions…");
             await page.getByRole("region", { name: "Content conditions", exact: true })
                 .getByRole("button", { name: /Optional.*calibration.*and 1 other block/ }).click();
             assert.equal(await form.getByLabel("Attributes", { exact: true }).inputValue(), "technician");
@@ -402,7 +400,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const hidden = Buffer.from(expected.toString().replace(">= 3", ">= 4"));
             assertSaved("false-comparison-stays-in-source", hidden, await save(page));
 
-            await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+            await chooseCommand(page, "review", "Content conditions…");
             await page.getByRole("region", { name: "Content conditions", exact: true })
                 .getByRole("button", { name: "Optional assembly instructions.", exact: true }).click();
             assert.equal(await form.getByLabel("Right value", { exact: true }).inputValue(), "4");
@@ -425,7 +423,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const form = page.getByRole("form", { name: "Content condition", exact: true });
             const button = page.getByRole("button", { name: "Apply condition", exact: true });
             const inspect = async () => {
-                await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+                await chooseCommand(page, "review", "Content conditions…");
                 await page.getByRole("region", { name: "Content conditions", exact: true })
                     .getByRole("button", { name: /Optional.*assembly.*instructions/ }).click();
             };
@@ -478,7 +476,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const text = preview(page).getByText("Optional assembly instructions.", { exact: true });
             const form = page.getByRole("form", { name: "Content condition", exact: true });
             const edit = async (target) => {
-                await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+                await chooseCommand(page, "review", "Content conditions…");
                 await page.getByRole("region", { name: "Content conditions", exact: true })
                     .getByRole("button", { name: new RegExp(`instructions\\. · ${target}, line`) }).click();
                 assert.equal(await form.getByLabel("Attributes", { exact: true }).inputValue(), target);
@@ -512,7 +510,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const form = page.getByRole("form", { name: "Content condition", exact: true });
             const paragraph = frame.locator("p").filter({ hasText: "Before notes." });
             const inspect = async () => {
-                await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+                await chooseCommand(page, "review", "Content conditions…");
                 await page.getByRole("region", { name: "Content conditions", exact: true })
                     .getByRole("button", { name: /Inside.*bold/ }).click();
             };
@@ -575,7 +573,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
                 assert.doesNotMatch(printed, /Keep this hidden/);
             }
             await dragBetweenText(page, paragraph.locator("strong"), 0, paragraph.locator("em"), "review".length);
-            await page.getByText("More text styles", { exact: true }).click();
+            await page.getByTitle("More text styles", { exact: true }).click();
             await page.getByRole("button", { name: "Clear formatting", exact: true }).click();
             const cleared = Buffer.from(edited.toString().replace("*instructions*", "instructions").replace("_review_", "review"));
             assertSaved("clear marks across an active guard while keeping its syntax", cleared, await save(page));
@@ -592,7 +590,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const paragraph = preview(page).getByText("Optional assembly instructions.", { exact: true });
             const form = page.getByRole("form", { name: "Content condition", exact: true });
             const inspect = async (label) => {
-                await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+                await chooseCommand(page, "review", "Content conditions…");
                 await page.getByRole("region", { name: "Content conditions", exact: true })
                     .getByRole("button", { name: label }).click();
             };
@@ -627,7 +625,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const frame = preview(page);
             const form = page.getByRole("form", { name: "Content condition", exact: true });
             const inspect = async () => {
-                await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+                await chooseCommand(page, "review", "Content conditions…");
                 await page.getByRole("region", { name: "Content conditions", exact: true })
                     .getByRole("button", { name: "First guidance. and 1 other block", exact: true }).click();
             };
@@ -661,7 +659,7 @@ export function conditionalWorkflows({ open, preview, save, documentBytes, asser
             const frame = preview(page);
             const form = page.getByRole("form", { name: "Content condition", exact: true });
             const inspect = async (label) => {
-                await page.getByRole("button", { name: "Content conditions…", exact: true }).click();
+                await chooseCommand(page, "review", "Content conditions…");
                 await page.getByRole("region", { name: "Content conditions", exact: true })
                     .getByRole("button", { name: label, exact: true }).click();
             };

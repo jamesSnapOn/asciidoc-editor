@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {extractPdfText} from "./pdf-text.mjs";
 
@@ -1939,7 +1940,7 @@ export function tableWorkflows({ open, save, assertSaved, documentBytes, preview
         await preview(page).getByRole("heading", { level: 1, name: heading, exact: true }).waitFor();
         await page.keyboard.insertText(introduction);
         await preview(page).getByText(introduction, { exact: true }).click();
-        await page.getByRole("button", { name: "Insert block…", exact: true }).click();
+        await chooseCommand(page, "insert", "Insert block…");
         const catalog = page.getByRole("form", { name: "Insert block", exact: true });
         await catalog.getByLabel("Block type", { exact: true }).selectOption({ label: "Table" });
         await catalog.getByLabel("Table data", { exact: true }).selectOption("csv");

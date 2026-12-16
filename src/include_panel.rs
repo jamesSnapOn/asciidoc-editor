@@ -1,5 +1,6 @@
 //! Visual form for adding or changing an include in the current document.
 
+use crate::i18n::{tr, ui};
 use leptos::prelude::*;
 use web_sys::KeyboardEvent;
 
@@ -7,19 +8,25 @@ use crate::{
     include_edit::{
         self, IncludePlacement, IncludeProperties, LineSelection, MissingInclude, TagRule,
     },
-    pdf_preview,
+    project::{ProjectFileChoice, ProjectFileKind, Resources},
 };
+
+// Capture the mount's ports when the panel is constructed. Event handlers
+// and asynchronous continuations must never depend on the active owner.
+pub(crate) type ProjectContext = StoredValue<Option<Resources>, LocalStorage>;
 
 #[component]
 pub(crate) fn IncludePanel(
     initial: IncludeProperties,
     editing: bool,
+    browse: bool,
     apply: Callback<(IncludeProperties, IncludePlacement), Result<(), String>>,
     cancel: Callback<()>,
     #[prop(optional)] remove: Option<Callback<(), Result<(), String>>>,
     #[prop(optional_no_strip)] resolved_target: Option<String>,
     #[prop(optional_no_strip)] lookup_owner: Option<String>,
 ) -> impl IntoView {
+    let project = expect_context::<ProjectContext>();
     let label = if editing {
         "Edit include"
     } else {
@@ -43,7 +50,7 @@ pub(crate) fn IncludePanel(
             let _ = input.focus();
         }
     });
-    let has_scoped_lookup = lookup_owner.is_some();
+    let has_scoped_lookup = browse && lookup_owner.is_some();
     let lookup = StoredValue::new((lookup_owner, resolved_target));
     let tags = RwSignal::new(Vec::<String>::new());
     let target_line_count = RwSignal::new(None::<usize>);
@@ -68,8 +75,11 @@ pub(crate) fn IncludePanel(
         target_line_count.set(None);
         selected_tag.set(String::new());
         tag_status.set(Some("Finding tags…".into()));
+        let Some(resources) = project.get_value() else {
+            return;
+        };
         leptos::task::spawn_local(async move {
-            let result = pdf_preview::included_resource(&owner, &target).await;
+            let result = resources.read(&owner, &target).await;
             if lookup_request.try_get_untracked() != Some(request) {
                 return;
             }
@@ -115,7 +125,7 @@ pub(crate) fn IncludePanel(
     };
 
     view! {
-        <form class="panel authoring-panel" aria-label=label
+        <form class="panel authoring-panel" aria-label=ui(label)
             on:submit=move |event| {
                 event.prevent_default();
                 let placement = display.with_untracked(|display| match display.as_str() {
@@ -137,7 +147,7 @@ pub(crate) fn IncludePanel(
             }
         >
             <label>
-                "File path or URL"
+                {tr("File path or URL")}
                 <input type="text" required node_ref=target_input spellcheck="false" autocapitalize="off"
                     placeholder="topics/chapter.adoc"
                     prop:value=move || settings.with(|value| value.target.clone())
@@ -154,50 +164,50 @@ pub(crate) fn IncludePanel(
                 <button class="button" type="button" node_ref=browse_button
                     aria-expanded=move || if browsing.get() { "true" } else { "false" }
                     on:click=move |_| if browsing.get_untracked() { cancel_browsing(()) } else { browsing.set(true) }
-                >"Choose project file"</button>
+                >{tr("Choose project file")}</button>
             })}
             {move || browsing.get().then(|| lookup.with_value(|(owner, _)| owner.clone())).flatten()
                 .map(|owner| view! {
-                    <ProjectFileChooser owner kind=pdf_preview::ProjectFileKind::Source
+                    <ProjectFileChooser owner kind=ProjectFileKind::Source
                         choose=Callback::new(choose_project_file) cancel=Callback::new(cancel_browsing) />
                 })}
             {(!editing).then(|| view! {
                 <label>
-                    "Display included content as"
+                    {tr("Display included content as")}
                     <select on:change=move |event| display.set(event_target_value(&event))>
-                        <option value="">"Document content"</option>
-                        <option value="source">"Source code block"</option>
-                        <option value="literal">"Literal text block"</option>
+                        <option value="">{tr("Document content")}</option>
+                        <option value="source">{tr("Source code block")}</option>
+                        <option value="literal">{tr("Literal text block")}</option>
                     </select>
                 </label>
                 <Show when=move || display.with(|display| display == "source")>
                     <label>
-                        "Code language"
-                        <input type="text" spellcheck="false" autocapitalize="off" placeholder="Optional"
+                        {tr("Code language")}
+                        <input type="text" spellcheck="false" autocapitalize="off" placeholder=tr("Optional")
                             prop:value=move || language.get()
                             on:input=move |event| language.set(event_target_value(&event)) />
                     </label>
                 </Show>
             })}
             {has_scoped_lookup.then(|| view! {
-                <div role="group" aria-label="Tag selection">
+                <div role="group" aria-label=tr("Tag selection")>
                     <div class="authoring-actions">
-                        <button class="button" type="button" on:click=move |_| read_tags()>"Find tags"</button>
+                        <button class="button" type="button" on:click=move |_| read_tags()>{tr("Find tags")}</button>
                         <label>
-                            "Tag rule action"
-                            <select aria-label="Tag rule action"
+                            {tr("Tag rule action")}
+                            <select aria-label=tr("Tag rule action")
                                 on:change=move |event| include_tag.set(event_target_value(&event) == "include")>
-                                <option value="include">"Include"</option>
-                                <option value="exclude">"Exclude"</option>
+                                <option value="include">{tr("Include")}</option>
+                                <option value="exclude">{tr("Exclude")}</option>
                             </select>
                         </label>
                         <label>
-                            "Tag or region"
-                            <select aria-label="Tag or region" prop:value=move || selected_tag.get()
+                            {tr("Tag or region")}
+                            <select aria-label=tr("Tag or region") prop:value=move || selected_tag.get()
                                 on:change=move |event| selected_tag.set(event_target_value(&event))>
-                                <option value="">"Choose a region"</option>
-                                <option value="*">"All tagged regions"</option>
-                                <option value="**">"Whole file without tag markers"</option>
+                                <option value="">{tr("Choose a region")}</option>
+                                <option value="*">{tr("All tagged regions")}</option>
+                                <option value="**">{tr("Whole file without tag markers")}</option>
                                 {move || tags.get().into_iter().map(|name| {
                                     let label = name.clone();
                                     view! { <option value=name>{label}</option> }
@@ -215,41 +225,41 @@ pub(crate) fn IncludePanel(
                                 let include = include_tag.get_untracked();
                                 change_rules(settings, |rules| rules.push(TagRule { selector, include }));
                                 selected_tag.set(String::new());
-                            }>"Add tag rule"</button>
+                            }>{tr("Add tag rule")}</button>
                     </div>
-                    {move || tag_status.get().map(|message| view! { <p role="status">{message}</p> })}
+                    {move || tag_status.get().map(|message| view! { <p role="status">{crate::i18n::ui(message)}</p> })}
                     {move || settings.with(|value| include_edit::visual_tag_rules(&value.tags)).map_or_else(
                         || view! {
                             <div class="authoring-actions">
-                                <span>"The existing tag filter is preserved."</span>
+                                <span>{tr("The existing tag filter is preserved.")}</span>
                                 <button class="button" type="button"
                                     on:click=move |_| settings.update(|value| value.tags.clear())
-                                >"Replace tag filter"</button>
+                                >{tr("Replace tag filter")}</button>
                             </div>
                         }.into_any(),
                         |rules| {
                             let count = rules.len();
                             view! {
-                                <ul aria-label="Tag selection rules">
+                                <ul aria-label=tr("Tag selection rules")>
                                     {rules.into_iter().enumerate().map(|(index, rule)| {
                                         let label = rule.label();
                                         view! {
                                             <li class="authoring-actions">
                                                 <span>{label.clone()}</span>
                                                 <button class="button" type="button" disabled=index == 0
-                                                    aria-label=format!("Move {label} up")
+                                                    aria-label=crate::i18n::ui(format!("Move {label} up"))
                                                     on:click=move |_| change_rules(settings, |rules| rules.swap(index, index - 1))
-                                                >"Move up"</button>
+                                                >{tr("Move up")}</button>
                                                 <button class="button" type="button" disabled=index + 1 == count
-                                                    aria-label=format!("Move {label} down")
+                                                    aria-label=crate::i18n::ui(format!("Move {label} down"))
                                                     on:click=move |_| change_rules(settings, |rules| rules.swap(index, index + 1))
-                                                >"Move down"</button>
-                                                <button class="button" type="button" aria-label=format!("Change action for {label}")
+                                                >{tr("Move down")}</button>
+                                                <button class="button" type="button" aria-label=crate::i18n::ui(format!("Change action for {label}"))
                                                     on:click=move |_| change_rules(settings, |rules| { rules[index].include = !rules[index].include; })
-                                                >"Change action"</button>
-                                                <button class="button" type="button" aria-label=format!("Remove {label}")
+                                                >{tr("Change action")}</button>
+                                                <button class="button" type="button" aria-label=crate::i18n::ui(format!("Remove {label}"))
                                                     on:click=move |_| change_rules(settings, |rules| { rules.remove(index); })
-                                                >"Remove"</button>
+                                                >{tr("Remove")}</button>
                                             </li>
                                         }
                                     }).collect_view()}
@@ -260,63 +270,63 @@ pub(crate) fn IncludePanel(
                 </div>
             })}
             {if has_scoped_lookup {
-                view! { <details><summary>"Advanced tag filter"</summary>{tag_expression(settings)}</details> }.into_any()
+                view! { <details><summary>{tr("Advanced tag filter")}</summary>{tag_expression(settings)}</details> }.into_any()
             } else {
                 tag_expression(settings).into_any()
             }}
             <IncludeLinePicker settings line_count=target_line_count />
             {if has_scoped_lookup {
-                view! { <details><summary>"Advanced line filter"</summary>{line_expression(settings)}</details> }.into_any()
+                view! { <details><summary>{tr("Advanced line filter")}</summary>{line_expression(settings)}</details> }.into_any()
             } else {
                 line_expression(settings).into_any()
             }}
             {heading_nesting(settings)}
             {if has_scoped_lookup {
-                view! { <details><summary>"Advanced heading offset"</summary>{heading_offset_expression(settings)}</details> }.into_any()
+                view! { <details><summary>{tr("Advanced heading offset")}</summary>{heading_offset_expression(settings)}</details> }.into_any()
             } else {
                 heading_offset_expression(settings).into_any()
             }}
             {content_indentation(settings)}
             {if has_scoped_lookup {
-                view! { <details><summary>"Advanced indentation"</summary>{indentation_expression(settings)}</details> }.into_any()
+                view! { <details><summary>{tr("Advanced indentation")}</summary>{indentation_expression(settings)}</details> }.into_any()
             } else {
                 indentation_expression(settings).into_any()
             }}
             <label>
-                "Encoding"
-                <input type="text" spellcheck="false" placeholder="UTF-8"
+                {tr("Encoding")}
+                <input type="text" spellcheck="false" placeholder=tr("UTF-8")
                     prop:value=move || settings.with(|value| value.encoding.clone())
                     on:input=move |event| settings.update(|value| value.encoding = event_target_value(&event)) />
             </label>
             <label class="table-option">
-                <input type="checkbox" aria-label="Allow a missing file"
+                <input type="checkbox" aria-label=tr("Allow a missing file")
                     prop:checked=move || settings.with(|value| value.missing_file == MissingInclude::Optional)
                     disabled=move || settings.with(|value| value.missing_file == MissingInclude::Preserve)
                     on:change=move |event| settings.update(|value| {
                         value.missing_file = if event_target_checked(&event) { MissingInclude::Optional } else { MissingInclude::Required };
                     }) />
-                "Allow a missing file"
+                {tr("Allow a missing file")}
             </label>
             <Show when=move || settings.with(|value| value.missing_file == MissingInclude::Preserve)>
-                <p>"The existing optional setting is preserved."</p>
+                <p>{tr("The existing optional setting is preserved.")}</p>
             </Show>
             <Show when=move || settings.with(|value| !value.tags.trim().is_empty() && !value.lines.trim().is_empty())>
-                <p role="status">"Line ranges take precedence when both filters are set."</p>
+                <p role="status">{tr("Line ranges take precedence when both filters are set.")}</p>
             </Show>
             <div class="authoring-actions">
-                <button class="button" type="submit">{action}</button>
+                <button class="button" type="submit">{ui(action)}</button>
                 {move || {
                     let target = settings.with(|value| value.target.clone());
                     lookup.with_value(|(owner, existing)| {
                         if original_target.with_value(|original| original == &target)
                             && let Some(path) = existing
                         {
-                            return pdf_preview::included_editor_url(owner.as_deref()?, path);
+                            return project.get_value()?.url(owner.as_deref()?, path);
                         }
                         target_line_count.get()?;
-                        pdf_preview::included_editor_url(owner.as_deref()?, &target)
+                        project.get_value()?.url(owner.as_deref()?, &target)
                     }).map(|url| view! {
-                        <a class="button" href=url target="_blank" rel="noopener">"Open included file"</a>
+                        <a class="button" href=url target="_blank" rel="noopener">{tr("Open included file")}</a>
                     })
                 }}
                 {remove.filter(|_| editing).map(|remove| view! {
@@ -325,11 +335,11 @@ pub(crate) fn IncludePanel(
                             Ok(()) => cancel.run(()),
                             Err(message) => error.set(Some(message)),
                         }
-                    }>"Remove include"</button>
+                    }>{tr("Remove include")}</button>
                 })}
-                <button class="button" type="button" on:click=move |_| cancel.run(())>"Cancel"</button>
+                <button class="button" type="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
             </div>
-            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{message}</p> })}
+            {move || error.get().map(|message| view! { <p class="authoring-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }
@@ -340,13 +350,14 @@ pub(crate) fn ProjectFileChooser(
     choose: Callback<String>,
     cancel: Callback<()>,
     #[prop(optional)] filter_target: Option<fn(&str) -> bool>,
-    #[prop(optional)] kind: pdf_preview::ProjectFileKind,
+    #[prop(optional)] kind: ProjectFileKind,
     #[prop(optional)] folders_only: bool,
 ) -> impl IntoView {
     let owner = StoredValue::new(owner);
+    let project = expect_context::<ProjectContext>();
     let directory = RwSignal::new(String::new());
     let filter = RwSignal::new(String::new());
-    let entries = RwSignal::new(Vec::<pdf_preview::ProjectFileChoice>::new());
+    let entries = RwSignal::new(Vec::<ProjectFileChoice>::new());
     let matching_files = Memo::new(move |_| {
         let query = filter.get().to_lowercase();
         entries
@@ -367,8 +378,12 @@ pub(crate) fn ProjectFileChooser(
         request.update(|current| *current += 1);
         let pending = request.get_untracked();
         status.set(Some("Loading project files…".into()));
+        let Some(catalog) = project.get_value().and_then(|resources| resources.catalog) else {
+            status.set(Some("Project browsing is unavailable.".into()));
+            return;
+        };
         leptos::task::spawn_local(async move {
-            let result = pdf_preview::project_files(&owner, &folder, kind).await;
+            let result = catalog.list(&owner, &folder, kind).await;
             if request.try_get_untracked() != Some(pending) {
                 return;
             }
@@ -387,7 +402,7 @@ pub(crate) fn ProjectFileChooser(
         });
     };
     Effect::new(move |_| open(String::new()));
-    let activate = move |entry: &pdf_preview::ProjectFileChoice| {
+    let activate = move |entry: &ProjectFileChoice| {
         if let Some(target) = &entry.target {
             choose.run(target.clone());
         } else {
@@ -396,7 +411,7 @@ pub(crate) fn ProjectFileChooser(
     };
 
     view! {
-        <div role="group" aria-label="Project file chooser"
+        <div role="group" aria-label=tr("Project file chooser")
             on:keydown=move |event: KeyboardEvent| {
                 if event.key() == "Escape" && !event.is_composing() {
                     event.prevent_default();
@@ -404,15 +419,15 @@ pub(crate) fn ProjectFileChooser(
                     cancel.run(());
                 }
             }>
-            <p>{move || directory.with(|folder| if folder.is_empty() { "Project root".into() } else { folder.clone() })}</p>
+            <p>{move || directory.with(|folder| if folder.is_empty() { crate::i18n::text("Project root") } else { folder.clone() })}</p>
             <div class="authoring-actions">
                 <button class="button" type="button" disabled=move || directory.with(String::is_empty)
                     on:click=move |_| {
                         let parent = directory.with_untracked(|folder| folder.rsplit_once('/').map_or("", |(parent, _)| parent).to_owned());
                         open(parent);
-                    }>"Up one folder"</button>
+                    }>{tr("Up one folder")}</button>
                 <label>
-                    "Filter files in this folder"
+                    {tr("Filter files in this folder")}
                     <input type="search" node_ref=search prop:value=move || filter.get()
                         on:input=move |event| filter.set(event_target_value(&event))
                         on:keydown=move |event: KeyboardEvent| {
@@ -429,33 +444,33 @@ pub(crate) fn ProjectFileChooser(
                             }
                         } />
                 </label>
-                <button class="button" type="button" on:click=move |_| cancel.run(())>"Close file chooser"</button>
+                <button class="button" type="button" on:click=move |_| cancel.run(())>{tr("Close file chooser")}</button>
                 <Show when=move || folders_only>
                     <button class="button" type="button"
                         disabled=move || status.with(Option::is_some)
                         on:click=move |_| choose.run(directory.get_untracked())
-                    >"Choose this folder"</button>
+                    >{tr("Choose this folder")}</button>
                 </Show>
             </div>
             {move || status.get().map_or_else(|| {
                 let results = matching_files.get();
                 if results.is_empty() {
                     let message = if folders_only { "No folders match." } else { "No files or folders match." };
-                    return view! { <p role="status">{message}</p> }.into_any();
+                    return view! { <p role="status">{crate::i18n::ui(message)}</p> }.into_any();
                 }
                 view! {
-                    <ul class="outline-actions" aria-label="Project files">
+                    <ul class="outline-actions" aria-label=tr("Project files")>
                         {results.into_iter().map(|entry| {
                             let name = entry.name.clone();
                             let label = if entry.target.is_some() { format!("Choose {name}") } else { format!("Open {name}") };
                             view! {
-                                <li><button class="button" type="button" aria-label=label
+                                <li><button class="button" type="button" aria-label=ui(label)
                                     on:click=move |_| activate(&entry)>{name}</button></li>
                             }
                         }).collect_view()}
                     </ul>
                 }.into_any()
-            }, |message| view! { <p role="status">{message}</p> }.into_any())}
+            }, |message| view! { <p role="status">{crate::i18n::ui(message)}</p> }.into_any())}
         </div>
     }
 }
@@ -465,7 +480,7 @@ pub(crate) fn ProjectAssetPicker(
     owner: String,
     #[prop(into)] label: String,
     choose: Callback<String>,
-    #[prop(default = pdf_preview::ProjectFileKind::Image)] kind: pdf_preview::ProjectFileKind,
+    #[prop(default = ProjectFileKind::Image)] kind: ProjectFileKind,
     #[prop(default = false)] folders_only: bool,
 ) -> impl IntoView {
     let owner = StoredValue::new(owner);
@@ -482,7 +497,7 @@ pub(crate) fn ProjectAssetPicker(
             <button type="button" class="button" node_ref=browse
                 aria-expanded=move || if open.get() { "true" } else { "false" }
                 on:click=move |_| open.set(true)
-            >{label}</button>
+            >{ui(label)}</button>
             <Show when=move || open.get()>
                 <ProjectFileChooser owner=owner.get_value() kind folders_only
                     choose=Callback::new(move |path| { close(()); choose.run(path); })
@@ -508,9 +523,9 @@ pub(crate) fn ProjectImageFolder(owner: String, directory: RwSignal<String>) -> 
             <button type="button" class="button" node_ref=browse
                 aria-expanded=move || if open.get() { "true" } else { "false" }
                 on:click=move |_| open.set(true)
-            >"Browse project folders…"</button>
+            >{tr("Browse project folders…")}</button>
             <Show when=move || open.get()>
-                <ProjectFileChooser owner=owner.get_value() kind=pdf_preview::ProjectFileKind::Image
+                <ProjectFileChooser owner=owner.get_value() kind=ProjectFileKind::Image
                     folders_only=true
                     choose=Callback::new(move |path: String| {
                         if let Some(target) = owner.with_value(|owner| crate::project_images::folder_target(owner, &path)) {
@@ -571,20 +586,20 @@ fn IncludeLinePicker(
         }
     };
     view! {
-        <div role="group" aria-label="Line selection">
-            {move || line_count.get().map(|count| view! { <p>{format!("This file has {count} lines.")}</p> })}
+        <div role="group" aria-label=tr("Line selection")>
+            {move || line_count.get().map(|count| view! { <p>{crate::i18n::ui(format!("This file has {count} lines."))}</p> })}
             {move || settings.with(|value| include_edit::visual_line_selections(&value.lines)).map_or_else(
                 || view! {
                     <div class="authoring-actions">
-                        <span>"The existing line filter is preserved."</span>
+                        <span>{tr("The existing line filter is preserved.")}</span>
                         <button class="button" type="button" on:click=move |_| {
                             settings.update(|value| value.lines.clear());
                             reset();
-                        }>"Replace line filter"</button>
+                        }>{tr("Replace line filter")}</button>
                     </div>
                 }.into_any(),
                 |selections| view! {
-                    <ul aria-label="Selected lines">
+                    <ul aria-label=tr("Selected lines")>
                         {selections.into_iter().enumerate().map(|(index, (_, selection))| {
                             let label = selection.label();
                             let edit_label = format!("Edit {label}");
@@ -593,12 +608,12 @@ fn IncludeLinePicker(
                                 <li class="authoring-actions">
                                     <span>{label}</span>
                                     <button class="button" type="button" aria-label=edit_label
-                                        on:click=move |_| edit(index, selection)>"Edit"</button>
+                                        on:click=move |_| edit(index, selection)>{tr("Edit")}</button>
                                     <button class="button" type="button" aria-label=remove_label
                                         on:click=move |_| {
                                             change_line_selections(settings, format_hint, |rows| { rows.remove(index); });
                                             reset();
-                                        }>"Remove"</button>
+                                        }>{tr("Remove")}</button>
                                 </li>
                             }
                         }).collect_view()}
@@ -607,23 +622,23 @@ fn IncludeLinePicker(
             )}
             <div class="authoring-actions">
                 <label>
-                    "Line selection type"
-                    <select aria-label="Line selection type" prop:value=move || kind.get()
+                    {tr("Line selection type")}
+                    <select aria-label=tr("Line selection type") prop:value=move || kind.get()
                         on:change=move |event| kind.set(event_target_value(&event))>
-                        <option value="single">"Single line"</option>
-                        <option value="range">"Range"</option>
-                        <option value="end">"Through the end of the file"</option>
+                        <option value="single">{tr("Single line")}</option>
+                        <option value="range">{tr("Range")}</option>
+                        <option value="end">{tr("Through the end of the file")}</option>
                     </select>
                 </label>
                 <label>
-                    "First line"
+                    {tr("First line")}
                     <input type="text" inputmode="numeric" node_ref=first_input
                         prop:value=move || first.get()
                         on:input=move |event| first.set(event_target_value(&event)) />
                 </label>
                 <Show when=move || kind.with(|mode| mode == "range")>
                     <label>
-                        "Through line"
+                        {tr("Through line")}
                         <input type="text" inputmode="numeric" prop:value=move || last.get()
                             on:input=move |event| last.set(event_target_value(&event)) />
                     </label>
@@ -644,9 +659,9 @@ fn IncludeLinePicker(
                             }
                         });
                         reset();
-                    }>{move || if editing.get().is_some() { "Update selection" } else { "Add selection" }}</button>
+                    }>{move || crate::i18n::text(if editing.get().is_some() { "Update selection" } else { "Add selection" })}</button>
                 <Show when=move || editing.get().is_some()>
-                    <button class="button" type="button" on:click=move |_| reset()>"Cancel selection"</button>
+                    <button class="button" type="button" on:click=move |_| reset()>{tr("Cancel selection")}</button>
                 </Show>
             </div>
         </div>
@@ -656,7 +671,7 @@ fn IncludeLinePicker(
 fn line_expression(settings: RwSignal<IncludeProperties>) -> impl IntoView {
     view! {
         <label>
-            "Line ranges"
+            {tr("Line ranges")}
             <input type="text" spellcheck="false" placeholder="1;5..12"
                 prop:value=move || settings.with(|value| value.lines.clone())
                 on:input=move |event| settings.update(|value| value.lines = event_target_value(&event)) />
@@ -668,32 +683,32 @@ fn heading_nesting(settings: RwSignal<IncludeProperties>) -> impl IntoView {
     let current = move || settings.with(|value| visual_heading_offset(&value.level_offset));
     view! {
         <label>
-            "Heading nesting"
-            <select aria-label="Heading nesting" prop:value=current
+            {tr("Heading nesting")}
+            <select aria-label=tr("Heading nesting") prop:value=current
                 on:change=move |event| {
                     let selection = event_target_value(&event);
                     if selection != "preserve" {
                         settings.update(|value| value.level_offset = selection);
                     }
                 }>
-                <option value="">"Keep current nesting"</option>
-                <option value="preserve" hidden=move || current() != "preserve">"Keep the existing offset"</option>
-                <optgroup label="Relative to the current nesting">
+                <option value="">{tr("Keep current nesting")}</option>
+                <option value="preserve" hidden=move || current() != "preserve">{tr("Keep the existing offset")}</option>
+                <optgroup label=tr("Relative to the current nesting")>
                     {[-1, 1].into_iter().flat_map(|direction| (1..=5).map(move |count| (direction, count)))
                         .map(|(direction, count)| {
                             let value = format!("{:+}", count * direction);
                             let unit = if count == 1 { "level" } else { "levels" };
                             let adjustment = if direction < 0 { "higher" } else { "deeper" };
                             let label = format!("Move headings {count} {unit} {adjustment}");
-                            view! { <option value=value>{label}</option> }
+                            view! { <option value=value>{ui(label)}</option> }
                         }).collect_view()}
                 </optgroup>
-                <optgroup label="Fixed offset">
+                <optgroup label=tr("Fixed offset")>
                     {(0..=5).map(|count| {
                         let value = count.to_string();
                         let unit = if count == 1 { "level" } else { "levels" };
                         let label = format!("Use a fixed offset of {count} {unit}");
-                        view! { <option value=value>{label}</option> }
+                        view! { <option value=value>{ui(label)}</option> }
                     }).collect_view()}
                 </optgroup>
             </select>
@@ -723,7 +738,7 @@ fn visual_heading_offset(raw: &str) -> String {
 fn heading_offset_expression(settings: RwSignal<IncludeProperties>) -> impl IntoView {
     view! {
         <label>
-            "Heading offset"
+            {tr("Heading offset")}
             <input type="text" spellcheck="false" placeholder="+1"
                 prop:value=move || settings.with(|value| value.level_offset.clone())
                 on:input=move |event| settings.update(|value| value.level_offset = event_target_value(&event)) />
@@ -756,8 +771,8 @@ fn content_indentation(settings: RwSignal<IncludeProperties>) -> impl IntoView {
     view! {
         <div class="authoring-actions">
             <label>
-                "Content indentation"
-                <select aria-label="Content indentation" prop:value=current
+                {tr("Content indentation")}
+                <select aria-label=tr("Content indentation") prop:value=current
                     on:change=move |event| {
                         let option = event_target_value(&event);
                         let next = match option.as_str() {
@@ -769,15 +784,15 @@ fn content_indentation(settings: RwSignal<IncludeProperties>) -> impl IntoView {
                         editing_spaces.set(option == "fixed");
                         settings.update(|value| value.indent = next.into());
                     }>
-                    <option value="source">"Keep source indentation"</option>
-                    <option value="strip">"Remove common leading spaces"</option>
-                    <option value="fixed">"Set a number of spaces"</option>
-                    <option value="preserve" hidden=move || current() != "preserve">"Keep the existing indentation"</option>
+                    <option value="source">{tr("Keep source indentation")}</option>
+                    <option value="strip">{tr("Remove common leading spaces")}</option>
+                    <option value="fixed">{tr("Set a number of spaces")}</option>
+                    <option value="preserve" hidden=move || current() != "preserve">{tr("Keep the existing indentation")}</option>
                 </select>
             </label>
             <Show when=move || current() == "fixed">
                 <label>
-                    "Indentation spaces"
+                    {tr("Indentation spaces")}
                     <input type="number" min="1" required prop:value=move || settings.with(|value| value.indent.clone())
                         on:input=move |event| {
                             editing_spaces.set(true);
@@ -792,8 +807,8 @@ fn content_indentation(settings: RwSignal<IncludeProperties>) -> impl IntoView {
 fn indentation_expression(settings: RwSignal<IncludeProperties>) -> impl IntoView {
     view! {
         <label>
-            "Indentation"
-            <input type="text" inputmode="numeric" placeholder="Use source indentation"
+            {tr("Indentation")}
+            <input type="text" inputmode="numeric" placeholder=tr("Use source indentation")
                 prop:value=move || settings.with(|value| value.indent.clone())
                 on:input=move |event| settings.update(|value| value.indent = event_target_value(&event)) />
         </label>
@@ -820,7 +835,7 @@ fn change_line_selections(
 fn tag_expression(settings: RwSignal<IncludeProperties>) -> impl IntoView {
     view! {
         <label>
-            "Tags"
+            {tr("Tags")}
             <input type="text" spellcheck="false" placeholder="chapter;!draft"
                 prop:value=move || settings.with(|value| value.tags.clone())
                 on:input=move |event| settings.update(|value| value.tags = event_target_value(&event)) />

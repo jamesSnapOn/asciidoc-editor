@@ -72,7 +72,7 @@ try {
         let started;
         notesStarted = new Promise(resolve => { started = resolve; });
         const delay = new Promise(resolve => { releaseNotes = resolve; });
-        await page.route(url => url.pathname === "/api/pdf-preview" && url.searchParams.get("include") === "notes.adoc", async route => {
+        await page.route(url => url.pathname === "/api/project" && url.searchParams.get("include") === "notes.adoc", async route => {
             started();
             await delay;
             await route.continue();

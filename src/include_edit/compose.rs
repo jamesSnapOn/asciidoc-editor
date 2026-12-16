@@ -23,11 +23,10 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{Element, Event, HtmlDocument, HtmlElement, KeyboardEvent};
 
 use crate::{
-    callout_edit, inline, legacy_title, list_projection, pdf_preview, source::LineRange,
-    verbatim_edit::CodeLine,
+    callout_edit, inline, legacy_title, list_projection, source::LineRange, verbatim_edit::CodeLine,
 };
 
-const INCLUDED_TASK: &str = "data-included-task";
+pub(crate) const INCLUDED_TASK: &str = "data-included-task";
 const INCLUDED_TASK_LABEL: &str = "data-included-task-label";
 pub(crate) const INCLUDED_LIST_ITEM: &str = "data-edit-included-item";
 pub(crate) const INCLUDED_CODE: &str = "data-edit-included-code";
@@ -90,7 +89,7 @@ struct File {
 struct HeadingProofs {
     attempted: Option<String>,
     certified: Vec<(String, legacy_title::Conversion)>,
-    destinations: Vec<(String, Vec<pdf_preview::PublishedHeading>)>,
+    destinations: Vec<(String, Vec<legacy_title::PublishedHeading>)>,
 }
 
 struct StructureChange {
@@ -356,6 +355,7 @@ impl State {
             active.rendered == location.rendered && active.same_source(location)
         });
         let file = self.files.get_mut(&location.owner)?;
+        file.revision.as_ref()?;
         let previous = std::mem::replace(&mut file.source, updated.clone());
         let coalesced = if continuing
             && let Some(last) = file.undo.last_mut()
@@ -401,7 +401,7 @@ impl State {
         &self,
         owner: &str,
         source: &str,
-    ) -> Option<&[pdf_preview::PublishedHeading]> {
+    ) -> Option<&[legacy_title::PublishedHeading]> {
         self.heading_proofs
             .get(owner)?
             .destinations
@@ -875,8 +875,19 @@ impl Composition {
             .include_file_handler(self.clone())
     }
 
+    /// Re-entering the assembled view retries unavailable topics, without
+    /// dropping any successful loads or the edits attached to their owners.
+    pub(crate) fn retry_missing(&self) {
+        let mut state = self.state.lock().expect("included file cache");
+        let State {
+            requested, paths, ..
+        } = &mut *state;
+        requested.retain(|origin| paths.contains_key(origin));
+    }
+
     async fn fetch_includes(
         &self,
+        resources: &crate::project::Resources,
         pending: Vec<Request>,
         generation: u64,
         current: impl Fn() -> bool,
@@ -885,11 +896,14 @@ impl Composition {
             if !current() {
                 return false;
             }
-            let Ok(included) =
-                pdf_preview::included_resource(&request.owner, &request.target).await
-            else {
+            let Ok(included) = resources.read(&request.owner, &request.target).await else {
                 continue;
             };
+            // A second snapshot of the opening document would have separate
+            // history and could save over a newer draft in this same editor.
+            if included.document == self.root || !current() {
+                continue;
+            }
             let mut state = self.state.lock().expect("included file cache");
             if generation != state.generation {
                 continue;
@@ -917,6 +931,7 @@ impl Composition {
     /// registered for a destination being inspected in the link form.
     pub(crate) async fn linked_preview(
         &self,
+        resources: &crate::project::Resources,
         source: &str,
         current: impl Fn() -> bool,
     ) -> Option<(crate::render::Preview, bool)> {
@@ -929,20 +944,46 @@ impl Composition {
                 }
                 (std::mem::take(&mut state.requests), state.generation)
             };
-            if !self.fetch_includes(pending, generation, &current).await {
+            if !self
+                .fetch_includes(resources, pending, generation, &current)
+                .await
+            {
                 return None;
             }
         }
     }
 
-    pub(crate) fn load(&self, notify: impl Fn() + 'static, certified: impl Fn() + 'static) {
+    /// A nested topic can redefine a path used later in the publication.
+    /// Only newly queued reads can change this pass. A missing file that
+    /// has already been attempted must not keep the canvas waiting forever.
+    pub(crate) fn has_queued_includes(&self) -> bool {
+        !self
+            .state
+            .lock()
+            .expect("included file cache")
+            .requests
+            .is_empty()
+    }
+
+    pub(crate) fn load(
+        &self,
+        resources: crate::project::Resources,
+        verifier: Option<legacy_title::CheckTopic>,
+        current: impl Fn() -> bool + 'static,
+        notify: impl Fn() + 'static,
+        certified: impl Fn() + 'static,
+    ) {
         let (pending, generation, mut checks) = {
             let mut state = self.state.lock().expect("included file cache");
             let generation = state.generation;
             (
                 std::mem::take(&mut state.requests),
                 generation,
-                state.request_heading_proofs(generation),
+                if verifier.is_some() {
+                    state.request_heading_proofs(generation)
+                } else {
+                    Vec::new()
+                },
             )
         };
         if pending.is_empty() && checks.is_empty() {
@@ -951,25 +992,35 @@ impl Composition {
         let project = self.clone();
         spawn_local(async move {
             let refresh = !pending.is_empty();
-            if !project.fetch_includes(pending, generation, || true).await {
+            if !project
+                .fetch_includes(&resources, pending, generation, &current)
+                .await
+            {
                 return;
             }
-            checks.extend(
-                project
-                    .state
-                    .lock()
-                    .expect("included file cache")
-                    .request_heading_proofs(generation),
-            );
+            if verifier.is_some() {
+                checks.extend(
+                    project
+                        .state
+                        .lock()
+                        .expect("included file cache")
+                        .request_heading_proofs(generation),
+                );
+            }
             if refresh {
                 notify();
             }
+            let Some(verify) = verifier else { return };
             for (owner, source) in checks {
-                let Ok((check, destinations)) =
-                    pdf_preview::included_heading_proof(&source, &owner).await
-                else {
+                if !current() {
+                    return;
+                }
+                let Ok((check, destinations)) = verify(&source, &owner).await else {
                     continue;
                 };
+                if !current() {
+                    return;
+                }
                 let projected = match check {
                     legacy_title::Check::Ready(proof)
                         if proof.project_sections(&source).is_some() =>
@@ -1190,9 +1241,18 @@ impl Composition {
         // Check inactive source as well as what was actually expanded.
         let unlinked = |s: &str| !s.contains("<<") && !s.contains("xref:") && !s.contains('#');
         let allow_repeated = heading_occurrences.values().any(|count| *count > 1)
-            && unlinked(root.data()) && unlinked(&state.root_source)
+            && unlinked(root.data())
+            && unlinked(&state.root_source)
             && state.files.values().all(|file| unlinked(&file.source));
         projections.retain_mut(|location| {
+            // The same composition may contain both writable and locked owners.
+            let Some(file) = state
+                .files
+                .get(&location.owner)
+                .filter(|file| file.revision.is_some())
+            else {
+                return false;
+            };
             if matches!(location.target, Target::Heading | Target::LegacyHeading) {
                 if automatic.contains(&location.rendered) {
                     let key = (location.owner.clone(), location.line);
@@ -1206,9 +1266,6 @@ impl Composition {
                 }
                 return true;
             }
-            let Some(file) = state.files.get(&location.owner) else {
-                return true;
-            };
             !potential
                 .entry(location.owner.clone())
                 .or_insert_with(|| legacy_title::possible_sections(&file.source).collect())
@@ -4041,7 +4098,7 @@ mod tests {
                 .destinations
                 .push((
                     source.into(),
-                    vec![pdf_preview::PublishedHeading {
+                    vec![legacy_title::PublishedHeading {
                         line: 1,
                         source: "== Calibration check  ==  ".into(),
                         id: "_calibration_check".into(),
@@ -4050,7 +4107,11 @@ mod tests {
         }
         let unlinked = repeated.replace("See <<_calibration_check,the calibration check>>.", "");
         let preview = crate::render::render_project(&unlinked, true, Some(&workspace));
-        let copies: Vec<_> = preview.owned.iter().filter(|l| l.target == Target::Heading && l.line == 1).collect();
+        let copies: Vec<_> = preview
+            .owned
+            .iter()
+            .filter(|l| l.target == Target::Heading && l.line == 1)
+            .collect();
         assert_eq!(copies.len(), 2);
         assert!(copies.iter().all(|l| l.implicit_heading_id.is_none()));
         workspace.replace(copies[1], "Valve check").unwrap();
@@ -4159,7 +4220,11 @@ mod tests {
         }
         let unlinked = repeated.replace("See <<_calibration_check,the calibration check>>.", "");
         let preview = crate::render::render_project(&unlinked, true, Some(&workspace));
-        let copies: Vec<_> = preview.owned.iter().filter(|l| l.target == Target::LegacyHeading && l.line == 1).collect();
+        let copies: Vec<_> = preview
+            .owned
+            .iter()
+            .filter(|l| l.target == Target::LegacyHeading && l.line == 1)
+            .collect();
         assert_eq!(copies.len(), 2);
         assert!(copies.iter().all(|l| l.implicit_heading_id.is_none()));
         workspace.replace(copies[1], "Valve check").unwrap();
@@ -4729,7 +4794,7 @@ mod tests {
                 .destinations
                 .push((
                     source.into(),
-                    vec![pdf_preview::PublishedHeading {
+                    vec![legacy_title::PublishedHeading {
                         line: 1,
                         source: "== *Inspection* records  ".into(),
                         id: "_inspection_records".into(),
@@ -4798,7 +4863,7 @@ mod tests {
         let first = "// tag::procedure[]\r\n== Night shift\r\n\r\n// Owner note.\r\nFollow the checklist.\r\n\r\ninclude::../common/checklist.adoc[]\r\n\r\n// end::procedure[]\r\n\r\nDo not publish this note.\r\n";
         let second = "Read the label.\n";
         let workspace = Composition::new("chapters/manual.adoc".into());
-        let destination = || pdf_preview::PublishedHeading {
+        let destination = || legacy_title::PublishedHeading {
             line: 2,
             source: "== Night shift".into(),
             id: "_night_shift".into(),

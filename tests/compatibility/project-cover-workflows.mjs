@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
@@ -54,7 +54,7 @@ try {
     const first = form.getByLabel("Front cover PDF page", {exact: true});
     const last = form.getByLabel("Back cover PDF page", {exact: true});
     const open = async () => {
-        await page.getByRole("button", {name: "PDF publishing layout…", exact: true}).click();
+        await chooseCommand(page, "document", "PDF publishing layout…");
         await form.waitFor();
         await sourceHidden();
     };

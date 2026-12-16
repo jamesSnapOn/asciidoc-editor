@@ -1,5 +1,6 @@
 //! Document-specific attribute overrides shared by the canvas and PDF preview.
 
+use crate::i18n::{tr, ui};
 use std::collections::BTreeMap;
 
 use asciidoc_html5::Options;
@@ -45,7 +46,7 @@ pub(crate) fn PreviewVariantPanel(
         }));
         view! {
             <label>{attribute.clone()}
-                <select aria-label=format!("{attribute} preview setting")
+                <select aria-label=crate::i18n::ui(format!("{attribute} preview setting"))
                     on:change=move |event| {
                         name.with_value(|name| overrides.update(|entries| match event_target_value(&event).as_str() {
                             "set" => { entries.insert(name.clone(), Some(String::new())); }
@@ -53,14 +54,14 @@ pub(crate) fn PreviewVariantPanel(
                             _ => { entries.remove(name); }
                         }));
                     }>
-                    <option value="default" selected=move || mode() == "default">"Use document value"</option>
-                    <option value="set" selected=move || mode() == "set">"Set"</option>
-                    <option value="unset" selected=move || mode() == "unset">"Unset"</option>
+                    <option value="default" selected=move || mode() == "default">{tr("Use document value")}</option>
+                    <option value="set" selected=move || mode() == "set">{tr("Set")}</option>
+                    <option value="unset" selected=move || mode() == "unset">{tr("Unset")}</option>
                 </select>
             </label>
             <Show when=move || mode() == "set">
-                <label>"Value"
-                    <input type="text" aria-label=format!("{} preview value", name.get_value())
+                <label>{tr("Value")}
+                    <input type="text" aria-label=crate::i18n::ui(format!("{} preview value", name.get_value()))
                         prop:value=move || overrides.with(|entries| name.with_value(|name| entries.get(name).and_then(|value| value.clone()).unwrap_or_default()))
                         on:input=move |event| name.with_value(|name| {
                             overrides.update(|entries| {
@@ -72,7 +73,7 @@ pub(crate) fn PreviewVariantPanel(
         }
     }).collect_view();
     view! {
-        <form class="panel image-panel" aria-label="Preview variant"
+        <form node_ref=crate::authoring_panel::focus_panel() class="panel image-panel" aria-label=tr("Preview variant")
             on:submit=move |event| {
                 event.prevent_default();
                 let values = overrides.get_untracked();
@@ -88,12 +89,12 @@ pub(crate) fn PreviewVariantPanel(
                     cancel.run(());
                 }
             }>
-            <p>"These settings apply to the canvas and PDF preview. The saved document keeps its own values."</p>
+            <p>{tr("These settings apply to the canvas and PDF preview. The saved document keeps its own values.")}</p>
             {fields}
-            <button type="submit" class="button">"Apply preview settings"</button>
-            <button type="button" class="button" on:click=move |_| apply.run(Overrides::new())>"Use document values"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            <button type="submit" class="button">{tr("Apply preview settings")}</button>
+            <button type="button" class="button" on:click=move |_| apply.run(Overrides::new())>{tr("Use document values")}</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }

@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -65,7 +65,7 @@ try {
             return [box.width, box.height];
         });
         const before = await dimensions();
-        await page.getByRole("button", {name: "Insert block…", exact: true}).click();
+        await chooseCommand(page, "insert", "Insert block…");
         await form.waitFor({timeout: 4000});
         assert.equal(await form.locator(".authoring-position").textContent(), `After this paragraph in ${ownerFile}`);
         assert.deepEqual(await dimensions(), before);

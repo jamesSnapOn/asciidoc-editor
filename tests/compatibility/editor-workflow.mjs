@@ -1,5 +1,23 @@
 import {setTimeout as delay} from "node:timers/promises";
 
+// Exercise the disclosure and the command as a writer would, with the
+// current selection in the canvas. Scope names shared with dialog buttons.
+export async function openCommandMenu(page, group) {
+    const menu = page.locator(`.toolbar details.command-menu[data-command-menu="${group}"]`);
+    await menu.locator(":scope > summary").click();
+    await menu.and(page.locator("details[open]")).waitFor({ state: "visible" });
+    return menu;
+}
+
+export async function chooseCommand(page, group, command) {
+    const menu = await openCommandMenu(page, group);
+    const action = typeof command === "string"
+        ? menu.getByRole("button", { name: command, exact: true })
+        : menu.getByTitle(command.title, { exact: true });
+    await action.click();
+    await menu.and(page.locator("details[open]")).waitFor({ state: "detached" });
+}
+
 const recentSaves = new WeakMap();
 
 // Chrome can suppress bursts of downloads even when each click reaches the

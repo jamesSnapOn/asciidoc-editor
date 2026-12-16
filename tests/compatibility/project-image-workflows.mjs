@@ -1,4 +1,4 @@
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
@@ -146,7 +146,7 @@ print(json.dumps(sorted((list(image.image.size) for page in pdf.pages for image 
         const folder = settings.getByRole("textbox", {name: "Default image folder", exact: true});
         const browseFolder = settings.getByRole("button", {name: "Browse project folders…", exact: true});
         const openSettings = async () => {
-            await page.getByRole("button", {name: "Document settings", exact: true}).click();
+            await chooseCommand(page, "document", "Document settings");
             await settings.getByText("Images", {exact: true}).click();
         };
         await openSettings();
@@ -234,7 +234,7 @@ print(json.dumps(sorted((list(image.image.size) for page in pdf.pages for image 
             doc.getSelection().removeAllRanges();
             doc.getSelection().addRange(range);
         });
-        await page.getByRole("button", {name: "Insert inline element…", exact: true}).click();
+        await chooseCommand(page, "insert", "Insert inline element…");
         const form = page.getByRole("form", {name: "Insert inline element", exact: true});
         await form.getByLabel("Element type", {exact: true}).selectOption({label: "Inline image"});
         const inlinePath = form.getByRole("textbox", {name: "Image path or URL", exact: true});
@@ -254,7 +254,7 @@ print(json.dumps(sorted((list(image.image.size) for page in pdf.pages for image 
         await page.getByText("Saving draft…", {exact: true}).waitFor({state: "hidden"});
     }
     const [reopened] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/project"
             && response.request().method() === "GET"),
         page.reload(),
     ]);

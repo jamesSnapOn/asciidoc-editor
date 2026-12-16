@@ -1,5 +1,4 @@
-//! Which of the toolbar's buttons a page wants, and the separators between
-//! them.
+//! The toolbar commands a host page wants. Visual groups are styled in workspace.css.
 //!
 //! The page names buttons by stable ids — or whole groups of them — in the
 //! `toolbar` option of `mount`: `show` keeps only those, `hide` takes those
@@ -25,7 +24,7 @@ pub enum Item {
     Body,
     Quote,
     CodeBlock,
-    /// The three heading buttons.
+    /// Heading styles and section navigation.
     Headings,
     Undo,
     Redo,
@@ -48,22 +47,20 @@ pub enum Item {
     PdfPreview,
 }
 
-/// The runs of buttons that separators stand between, in toolbar order.
+/// Groups supported by the host configuration, independent of visual order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
-    /// The label and the mode switch, which no separator divides.
+    /// The label and the mode switch.
     Lead,
     Format,
     Lists,
     Blocks,
     History,
     Insert,
-    /// Pushed to the far end of the bar.
     File,
 }
 
 impl Group {
-    /// The groups in the order they sit on the bar.
     const ALL: [Group; 7] = [
         Group::Lead,
         Group::Format,
@@ -274,21 +271,6 @@ impl Toolbar {
         (rich || !group.rich_only()) && group.items().iter().any(|item| self.shows(*item))
     }
 
-    /// Whether a separator stands before `group`: only between two groups
-    /// that both have something showing, so hiding a group — or everything
-    /// before it — leaves no stray line behind. The file group sits apart,
-    /// at the far end, and has none.
-    pub fn separator_before(self, group: Group, rich: bool) -> bool {
-        if matches!(group, Group::Lead | Group::File) || !self.shows_group(group, rich) {
-            return false;
-        }
-
-        Group::ALL
-            .iter()
-            .take_while(|earlier| **earlier != group)
-            .any(|earlier| self.shows_group(*earlier, rich))
-    }
-
     /// Whether the bar has anything on it at all; with nothing, it is left
     /// out rather than drawn as an empty strip.
     pub fn is_empty(self, rich: bool) -> bool {
@@ -389,38 +371,22 @@ mod tests {
     }
 
     #[test]
-    fn separators_stand_only_between_visible_groups() {
-        let all = Toolbar::default();
-        assert!(!all.separator_before(Group::Lead, true));
-        assert!(all.separator_before(Group::Format, true));
-        assert!(all.separator_before(Group::Insert, true));
-        assert!(
-            !all.separator_before(Group::File, true),
-            "the file group sits apart"
-        );
-
-        // Nothing before the formatting buttons: no line at the very start.
-        let bar = toolbar(None, &["brand", "mode"]);
-        assert!(!bar.separator_before(Group::Format, true));
-        assert!(bar.separator_before(Group::Lists, true));
-
-        // A hidden group takes its separator with it.
-        let bar = toolbar(None, &["lists"]);
-        assert!(!bar.separator_before(Group::Lists, true));
-        assert!(bar.separator_before(Group::Blocks, true));
+    fn visibility_follows_the_remaining_commands_in_a_group() {
+        let bar = toolbar(None, &["lists", "body", "codeBlock", "quote"]);
+        assert!(!bar.shows_group(Group::Lists, true));
+        assert!(bar.shows_group(Group::Blocks, true));
+        assert!(!bar.without(Item::Headings).shows_group(Group::Blocks, true));
     }
 
     #[test]
     fn source_mode_drops_the_rich_text_groups() {
-        // In source mode the history group follows the mode switch directly.
         let all = Toolbar::default();
-        assert!(all.separator_before(Group::History, false));
-        assert!(!all.separator_before(Group::Format, false));
-
-        // With no mode switch, nothing comes before history in source mode.
-        let bar = toolbar(None, &["brand", "mode"]);
-        assert!(!bar.separator_before(Group::History, false));
-        assert!(bar.separator_before(Group::History, true));
+        for group in [Group::Format, Group::Lists, Group::Blocks] {
+            assert!(all.shows_group(group, true));
+            assert!(!all.shows_group(group, false));
+        }
+        assert!(all.shows_group(Group::History, false));
+        assert!(all.shows_group(Group::File, false));
     }
 
     #[test]

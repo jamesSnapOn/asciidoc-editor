@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
@@ -8,7 +9,7 @@ export function legacyTitleWorkflows({ open, save, assertSaved, preview, publish
         async run(page) {
             const canvas = preview(page);
             const panel = page.getByRole("form", { name: "Document settings", exact: true });
-            const settings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+            const settings = () => chooseCommand(page, "document", "Document settings");
             const title = panel.getByLabel("Title", { exact: true });
             const convert = panel.getByRole("button", { name: "Convert title", exact: true });
             const close = async () => {
@@ -97,7 +98,7 @@ export function legacyTitleWorkflows({ open, save, assertSaved, preview, publish
             const baseline = await publishedPages(page);
             assert.match(baseline.join(" "), /Check the gauge/);
             const settings = page.getByRole("form", {name: "Document settings", exact: true});
-            await page.getByRole("button", {name: "Document settings", exact: true}).click();
+            await chooseCommand(page, "document", "Document settings");
             const convert = settings.getByRole("button", {name: "Convert headings", exact: true});
             await convert.waitFor({timeout: 20000});
             await convert.click();
@@ -115,7 +116,7 @@ export function legacyTitleWorkflows({ open, save, assertSaved, preview, publish
         async run(page) {
             const canvas = preview(page);
             const panel = page.getByRole("form", { name: "Document settings", exact: true });
-            const settings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+            const settings = () => chooseCommand(page, "document", "Document settings");
             const convert = panel.getByRole("button", { name: "Convert headings", exact: true });
             const close = async () => {
                 await panel.getByRole("button", { name: "Cancel", exact: true }).click();

@@ -1,5 +1,5 @@
 import {writeProfileResults} from "./profile-report.mjs";
-import {guardProjectSource} from "./editor-workflow.mjs";
+import { chooseCommand, openCommandMenu, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {extractPdfText} from "./pdf-text.mjs";
 import {execFileSync, spawn} from "node:child_process";
@@ -30,7 +30,7 @@ try {
     await sourceHidden(page);
     await canvas(page).getByText("Retain this note.", { exact: true }).click();
     await canvas(page).getByText(/PlantUML|plantuml/).waitFor();
-    await page.getByRole("button", { name: "Insert sequence diagram…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert sequence diagram…");
     const insert = page.getByRole("form", { name: "Insert sequence diagram", exact: true });
     await insert.getByLabel("Title", { exact: true }).fill("Shift review");
     await insert.getByLabel("Participant 1", { exact: true }).fill("Writer");
@@ -116,7 +116,7 @@ try {
         name: "sequence.adoc", mimeType: "text/plain", buffer: Buffer.from(saved),
     });
     await canvas(disabledPage).getByText(/Sequence diagram preview requires/).waitFor();
-    assert.equal(await disabledPage.getByRole("button", { name: "Insert sequence diagram…", exact: true }).count(), 0);
+    await assertDiagramUnavailable(disabledPage, "Insert sequence diagram…");
     await sourceHidden(disabledPage);
     console.log("Sequence diagram passed with Source hidden in Chrome and pinned Asciidoctor SVG and PDF renderers.");
     await sequenceParticipants(await context.newPage(), url);
@@ -151,6 +151,13 @@ try {
 const diagramChecks = [["sequence",!process.exitCode]];
 if (process.env.TEST_GRAPHVIZ === "1") diagramChecks.push(["graphviz",!process.exitCode]);
 await writeProfileResults("diagram", diagramChecks, true);
+
+async function assertDiagramUnavailable(page, name) {
+    const menu = await openCommandMenu(page, "insert");
+    await menu.getByRole("button", { name: "Insert block…", exact: true }).waitFor();
+    assert.equal(await menu.getByRole("button", { name, exact: true }).count(), 0);
+    await menu.locator(":scope > summary").click();
+}
 
 async function sequenceParticipants(page, url) {
     const raw = ["= Equipment guide", "", "Leave this note unchanged.  ", "", ".Data handoff",
@@ -224,7 +231,7 @@ async function directedDiagram(page, url, disabledPage) {
     const surface = canvas(page);
     await surface.getByText("Keep this paragraph.", { exact: true }).click();
     await surface.getByText(/graphviz diagram\. See publishing preview/i).waitFor();
-    await page.getByRole("button", { name: "Insert directed diagram…", exact: true }).click();
+    await chooseCommand(page, "insert", "Insert directed diagram…");
     const insert = page.getByRole("form", { name: "Insert directed diagram", exact: true });
     await insert.getByLabel("Title", { exact: true }).fill("Review flow");
     await insert.getByLabel("Node 1", { exact: true }).fill("Intake");
@@ -427,7 +434,7 @@ async function directedDiagram(page, url, disabledPage) {
     await sourceHidden(page);
     await open(disabledPage, formatted);
     await canvas(disabledPage).getByText(/Directed diagram preview requires Graphviz/).waitFor();
-    assert.equal(await disabledPage.getByRole("button", { name: "Insert directed diagram…", exact: true }).count(), 0);
+    await assertDiagramUnavailable(disabledPage, "Insert directed diagram…");
     await sourceHidden(disabledPage);
     console.log("Directed Graphviz diagram and layout styles passed with Source hidden in Chrome and pinned Asciidoctor SVG and PDF renderers.");
 }

@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 
 export function manualPageWorkflows({ open, preview, save, assertSaved, publishedPages }) {
@@ -9,7 +10,7 @@ export function manualPageWorkflows({ open, preview, save, assertSaved, publishe
             const template = form.getByRole("combobox", { name: "Template", exact: true });
             const field = (name) => form.getByRole("textbox", { name, exact: true });
             const button = (name) => form.getByRole("button", { name, exact: true });
-            const settings = () => page.getByRole("button", { name: "Document settings", exact: true }).click();
+            const settings = () => chooseCommand(page, "document", "Document settings");
             const sourceHidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
 
             await sourceHidden();
@@ -31,7 +32,7 @@ export function manualPageWorkflows({ open, preview, save, assertSaved, publishe
             const initial = Buffer.from("= gauge-check(3p)\n:doctype: manpage\n\n== NAME\n\ngauge-check - Check a pressure gauge.\n");
             assertSaved("new-manual-page", initial, await save(page, "gauge-check.adoc"));
 
-            await page.getByRole("button", { name: "Add section", exact: true }).click();
+            await chooseCommand(page, "insert", "Add section");
             const section = page.locator("form.link-panel");
             await section.getByLabel("Text", { exact: true }).fill("Description");
             await section.getByRole("button", { name: "Add section", exact: true }).click();

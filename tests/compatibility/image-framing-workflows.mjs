@@ -1,3 +1,4 @@
+import { chooseCommand } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 
@@ -17,7 +18,7 @@ export function imageFramingWorkflows({open, save, assertSaved, documentBytes, p
             const image = canvas.getByRole("img", { name: "indicator", exact: true });
             const begin = async () => {
                 assert(await selectText(canvas.locator(".paragraph p"), "indicator", true));
-                await page.getByRole("button", { name: "Insert inline element…", exact: true }).click();
+                await chooseCommand(page, "insert", "Insert inline element…");
                 await insert.getByLabel("Element type", { exact: true }).selectOption({ label: "Inline image" });
             };
             const choose = async () => {
@@ -564,7 +565,10 @@ export function imageFramingWorkflows({open, save, assertSaved, documentBytes, p
                 await page.keyboard.press("Escape");
                 await form.waitFor({state: "hidden"});
             };
-            const x = async (name) => (await image(name).boundingBox()).x;
+            // The text range is relative to the canvas. Compare it to the image
+            // in that same frame, independent of the workspace gutters.
+            const bounds = name => image(name).evaluate(img => img.getBoundingClientRect().toJSON());
+            const x = async name => (await bounds(name)).x;
             const inherited = async (field, label) => {
                 assert.equal(await field.inputValue(), "inherited");
                 assert.equal(await field.locator("option:checked").textContent(), `${label} (document attribute)`);
@@ -632,7 +636,7 @@ with pdfplumber.open(io.BytesIO(sys.stdin.buffer.read())) as pdf:
             await apply();
             await form.waitFor({state: "hidden"});
             await placed("Wrapping sample", "left").waitFor();
-            const wrappedBox = await image("Wrapping sample").boundingBox();
+            const wrappedBox = await bounds("Wrapping sample");
             const wrappedText = await leadingTextBounds(note);
             assert(wrappedBox.x < initialWrapX - 100 && wrappedText.left > wrappedBox.x + wrappedBox.width,
                 "the explicit float moves the figure and wraps on the other side");

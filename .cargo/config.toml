@@ -1,3 +1,7 @@
+[build]
+# Include editor-initiated checks in the single-job limit.
+jobs = 1
+
 # ahash (via asciidoc-parser) pulls getrandom, which needs an explicit backend
 # on wasm32-unknown-unknown. The `wasm_js` feature alone is insufficient.
 [target.wasm32-unknown-unknown]

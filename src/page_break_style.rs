@@ -1,5 +1,6 @@
 //! Source-backed publishing settings for existing page breaks.
 
+use crate::i18n::{tr, ui};
 use asciidoc_parser::{
     Document, HasSpan,
     blocks::{Block, Break, BreakType, FindBlocks, IsBlock},
@@ -459,7 +460,7 @@ pub(crate) fn PageBreakStylePanel(
     let settings = RwSignal::new(initial);
     let error = RwSignal::new(None::<String>);
     view! {
-        <form class="panel image-panel" aria-label="Page break properties"
+        <form node_ref=crate::authoring_panel::focus_panel() class="panel image-panel" aria-label=tr("Page break properties")
             on:submit=move |event| {
                 event.prevent_default();
                 match apply.run(settings.get_untracked()) {
@@ -473,22 +474,22 @@ pub(crate) fn PageBreakStylePanel(
                     cancel.run(());
                 }
             }>
-            <label>"Advance to"
-                <select aria-label="Advance to" on:change=move |event| {
+            <label>{tr("Advance to")}
+                <select aria-label=tr("Advance to") on:change=move |event| {
                     settings.update(|state| state.column = event_target_value(&event) == "column");
                 }>
-                    <option value="page" selected=!initial.column>"Next page"</option>
-                    <option value="column" selected=initial.column>"Next column, when the template uses columns"</option>
+                    <option value="page" selected=!initial.column>{tr("Next page")}</option>
+                    <option value="column" selected=initial.column>{tr("Next column, when the template uses columns")}</option>
                 </select>
             </label>
-            <label>"Orientation"
-                <select autofocus aria-label="Orientation" on:change=move |event| {
+            <label>{tr("Orientation")}
+                <select autofocus aria-label=tr("Orientation") on:change=move |event| {
                     let value = event_target_value(&event);
                     settings.update(|state| state.orientation = PageOrientation::from_attribute(Some(&value)));
                 }>
-                    <option value="inherit" selected=initial.orientation == PageOrientation::Inherit>"Continue current orientation"</option>
-                    <option value="portrait" selected=initial.orientation == PageOrientation::Portrait>"Portrait"</option>
-                    <option value="landscape" selected=initial.orientation == PageOrientation::Landscape>"Landscape"</option>
+                    <option value="inherit" selected=initial.orientation == PageOrientation::Inherit>{tr("Continue current orientation")}</option>
+                    <option value="portrait" selected=initial.orientation == PageOrientation::Portrait>{tr("Portrait")}</option>
+                    <option value="landscape" selected=initial.orientation == PageOrientation::Landscape>{tr("Landscape")}</option>
                 </select>
             </label>
             <label class="table-option">
@@ -500,9 +501,9 @@ pub(crate) fn PageBreakStylePanel(
                     "Always start a new page in PDF"
                 }}
             </label>
-            <button type="submit" class="button">"Apply break settings"</button>
-            <button type="button" class="button" on:click=move |_| cancel.run(())>"Cancel"</button>
-            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{message}</p> })}
+            <button type="submit" class="button">{tr("Apply break settings")}</button>
+            <button type="button" class="button" on:click=move |_| cancel.run(())>{tr("Cancel")}</button>
+            {move || error.get().map(|message| view! { <p class="image-error" role="alert">{ui(message)}</p> })}
         </form>
     }
 }
