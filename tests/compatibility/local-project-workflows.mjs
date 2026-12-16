@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource, openCommandMenu } from "./editor-workflow.mjs";
 
 const staticUrl = new URL(process.argv.find(arg => arg.startsWith("--url="))?.slice(6)
     ?? "http://127.0.0.1:8084/");
@@ -108,6 +108,17 @@ async function checkProject(editable) {
         const { context, page, errors } = await openEditor(new URL(address), allowed);
         await checkPage(page, "Service guide", editable);
         assert.equal(page.url(), address);
+        if (!editable) {
+            await button(page, "Show included references").waitFor();
+            await button(await openCommandMenu(page, "preferences"), "Svenska").click();
+            await page.keyboard.press("Escape");
+            await button(page, "Visa filreferenser").click();
+            await canvas(page).locator("a[data-edit-include]").waitFor();
+            await button(page, "Visa inkluderat innehåll").click();
+            await canvas(page).getByText("Read the log.", { exact: true }).waitFor();
+            await button(await openCommandMenu(page, "preferences"), "English").click();
+            await page.keyboard.press("Escape");
+        }
         const night = await followInclude(page, editable, main, second, "Night shift");
         const list = await followInclude(night, editable, second, "../" + third, "Shift checklist");
         await canvas(list).getByText("Record the reading.", { exact: true }).waitFor();
@@ -152,7 +163,7 @@ async function checkProject(editable) {
 // preview in place. Read-only projects start with the includes expanded.
 async function followInclude(parent, editable, owner, target, title) {
     const url = new URL(parent.url());
-    if (!editable) await button(parent, "Show included refernces").click();
+    if (!editable) await button(parent, "Show included references").click();
     const link = canvas(parent).locator("a[data-edit-include]");
     const destination = new URL(await link.evaluate(node => node.href));
     assert.equal(destination.origin, url.origin);

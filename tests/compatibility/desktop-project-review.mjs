@@ -57,17 +57,17 @@ try {
     await richText(page, title);
     if (disposable) {
         assert((await page.title()).endsWith(" — AsciiDoc Editor"));
-        await button(page, "Show included refernces").waitFor();
+        await button(page, "Show included references").waitFor();
     }
     await assembled(page);
     const images = await checkManual(page);
     console.log(`Flush Frame opened with nested topics and ${images} decoded images.`);
     if (disposable) await checkOtherManuals(context, images);
 
-    await button(page, "Show included refernces").click();
+    await button(page, "Show included references").click();
     const topic = await follow(page, manual, "../" + about, /About This Document/);
-    if (await button(topic, "Show included refernces").isVisible()) {
-        await button(topic, "Show included refernces").click();
+    if (await button(topic, "Show included references").isVisible()) {
+        await button(topic, "Show included references").click();
     }
     const abbreviations = await follow(topic, about, nested, /Abbreviations/);
     if (disposable) {

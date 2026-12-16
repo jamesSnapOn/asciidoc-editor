@@ -2,13 +2,16 @@
 
 For a writer testing the desktop app, [build the Windows ZIP](../README.md#build-the-windows-app-with-tauri).
 For development, choose the setup that matches what you want to test.
-Run the commands below from the repository root on macOS or Linux.
+Run commands from the repository root. The shell examples use macOS or
+Linux. In PowerShell, use `python` for `python3` and put multiline shell
+commands on one line without the trailing backslashes.
 
 | What you want to test | Where to start |
 | --- | --- |
 | The Windows package and its project files | [Check a Windows build](#check-a-windows-build) |
 | The native desktop window on a Mac | [Run Tauri on macOS](#run-tauri-on-macos) |
-| Editing a single document | [Build the web editor](#low-resource-local-checks) |
+| The Rust editor in a browser | [Build the browser editor](#build-the-browser-editor) |
+| The editor without a project | [Run a standalone server](#low-resource-local-checks) |
 | Project folders, images and topics in a browser | [Open a local project](#opening-a-local-project) |
 | The PDF publisher and its templates | [Preview a publishing theme](#previewing-a-publishing-theme-locally) |
 | The JavaScript package | [Build the web package](#build-the-web-package) |
@@ -58,53 +61,101 @@ starts the executable and waits for the editor window to show the document
 title. A successful run attaches the sample ZIP. Test the actual project
 separately on a Windows PC.
 
+## Build the browser editor
+
+The Rust editor runs as WebAssembly. Trunk compiles it and writes the
+HTML, JavaScript and WebAssembly files to `target/preview`. A browser or
+the Tauri window loads those files. The project service handles access to
+the filesystem and the PDF publisher.
+
+Install stable Rust with rustup, Python 3.10 or later and
+[Trunk 0.21.14](https://github.com/trunk-rs/trunk/releases/tag/v0.21.14).
+Put `trunk` on `PATH`. On macOS and Linux, `nix develop` also provides
+the web build tools. If you already have the version of `wasm-bindgen`
+pinned in `Cargo.lock`, skip the `cargo install` step.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo fetch --locked
+cargo install wasm-bindgen-cli --version 0.2.127 --locked --jobs 1
+```
+
+On macOS or Linux, run the [quiet build helper](../tools/quiet-build.py).
+It builds offline with one worker at low priority and exits if another
+quiet build is running.
+
+```sh
+python3 tools/quiet-build.py build
+```
+
+On Windows, use PowerShell.
+
+```powershell
+$env:CARGO_BUILD_JOBS = "1"
+$env:RAYON_NUM_THREADS = "1"
+trunk build --locked --dist target/preview
+```
+
+Now [open a project](#opening-a-local-project) or [run a single-file
+test](#low-resource-local-checks). After editing Rust or CSS, rerun the
+build command and refresh the browser. Run one build at a time.
+
 ## Run Tauri on macOS
 
-This is a local development check. The packaging script produces a Windows
-ZIP. To try the native Mac window, install the macOS build tools for Tauri,
-stable Rust, Python 3.10+ and Ruby with RubyGems. Make sure `python3` and
-`ruby` are on `PATH`. Start with a ZIP you built from this checkout. Extract
-it into a fresh folder to reuse its web editor, project service, Ruby
-libraries and optional project copy. Run the Mac executable in that folder.
+This builds a native executable for local development. Install the Xcode
+Command Line Tools, Python 3.10 or later, and Ruby with RubyGems. Make sure
+`python3`, `ruby` and `gem` are on `PATH`. [Build the browser editor](#build-the-browser-editor)
+first. You can build the Mac app independently of the Windows package.
+
+From the repository root in zsh or bash, install the PDF publisher once
+in the development folder.
+
+```sh
+gem install --no-document --install-dir "$PWD/target/tauri-dev/runtime/gems" asciidoctor:2.0.26 asciidoctor-pdf:2.3.28
+```
+
+Build the Tauri host, copy the web files and project service next to it,
+and start the executable.
 
 ```sh
 cargo build --locked --jobs 1 --manifest-path src-tauri/Cargo.toml --target-dir src-tauri/target
-work=$(mktemp -d)
-unzip -q 'target/review/AsciiDoc Editor Windows x64.zip' -d "$work"
-cp src-tauri/target/debug/asciidoc-editor-review "$work/AsciiDoc Editor"
-"$work/AsciiDoc Editor"
+app="$PWD/target/tauri-dev"
+runtime="$app/runtime"
+mkdir -p "$runtime/tools" "$runtime/assets" "$runtime/web"
+cp tools/{pdf-preview.py,desktop_project.py,writer_templates.py} tools/*.rb "$runtime/tools/"
+cp assets/graphviz-*.tsv "$runtime/assets/"
+cp -R target/preview/. "$runtime/web/"
+cp src-tauri/target/debug/asciidoc-editor-review "$app/AsciiDoc Editor"
+"$app/AsciiDoc Editor"
 ```
 
-The Mac executable runs the Mac versions of Python and Ruby. Save any work
-you want to keep outside the temporary folder. Choosing a project outside
-that folder opens its files directly.
+Choose the project root and a manual inside it. Saving writes to the
+folder you selected. Use **File → Open project…** to open another folder.
+Choose **Quit** to stop the app. To launch it again from the repository
+root, run `"target/tauri-dev/AsciiDoc Editor"`.
+
+Rebuild and copy the executable after native changes. Rebuild and copy
+the web files after editor changes. For changes to the service, copy the
+updated scripts and restart the app. The development executable uses
+the adjacent `runtime` folder. These steps don't create a Finder bundle
+or a signed installer.
 
 ## Low-resource local checks
 
-For the web editor, use `nix develop` to load the tools pinned by
-[flake.lock](../flake.lock). With direnv you can use `direnv allow` after
-checking the repository configuration. Alternatively, install stable Rust,
-the `wasm32-unknown-unknown` target, Trunk and the matching `wasm-bindgen-cli`
-as described in the [build instructions](../README.md#on-macos-or-linux).
-The commands below also need Python 3.10 or later.
+After [building the web files](#build-the-browser-editor), run the tests
+and start a single-file server.
 
 ```sh
-cargo fetch --locked
 python3 tools/quiet-build.py test
-python3 tools/quiet-build.py build
 python3 -B -m unittest discover -s tests -p 'test_*.py'
 python3 -m http.server 8080 --bind 127.0.0.1 --directory target/preview
 ```
 
-The [quiet build helper](../tools/quiet-build.py) runs the Rust library
-tests or builds the editor in `target/preview`. It uses cached dependencies,
-low priority and one worker. It exits if another copy is running. Stop
-independent build watchers and IDE checks if they compete for resources.
-
-The last command serves the [standalone editor](http://127.0.0.1:8080/)
-without watching the source tree. Stop it with **Ctrl+C**. For live rebuilds,
-run `trunk serve` instead. The standalone page stores drafts in IndexedDB
-and can reopen them after a reload. Use **Save .adoc** to keep a file.
+Open the [standalone editor](http://127.0.0.1:8080/). Use **Save .adoc**
+to keep a file. Press **Ctrl+C** in the terminal to stop the server.
+For automatic rebuilds during single-file development, you can instead
+run `trunk serve --address 127.0.0.1 --port 8080 --locked`. Stop the
+watcher before starting another build.
 
 To create the single-file browser version and test it offline, run these
 commands after the web build. The test needs [Playwright and Chrome](asciidoc-compatibility.md#browser-audit).
@@ -120,19 +171,54 @@ reopens the file in a fresh browser profile.
 
 ## Opening a local project
 
-Use the web build from the previous section. This example starts a
-read-only project without Ruby or PDF support. Replace the example paths
-with your project folder and a manual inside it.
+After [building the web files](#build-the-browser-editor), run one server
+for the whole project. This example enables saves without requiring Ruby.
+Replace the folder and manual with your own paths.
 
 ```sh
-python3 tools/pdf-preview.py --dist target/preview --no-pdf \
-  --project-root /path/to/project --document docs/manual.adoc
+python3 tools/pdf-preview.py --dist target/preview --port 0 \
+  --project-root "/path/to/project" --document "docs/manual.adoc" \
+  --edit-project-files --no-pdf
 ```
 
-Open the [project editor](http://127.0.0.1:8081/). Select the project name
-to browse its files. Each document opens in a new tab. Use **Save .adoc**
-to download a copy. To update existing files in a trusted working copy,
-add `--edit-project-files`. The desktop app enables this option automatically.
+Open the first URL printed in the terminal. The project name replaces
+the logo in the upper left. Click it to browse the folder. Each file opens
+in a new tab. Use **Show included content** to expand topic references.
+
+- `--edit-project-files` enables **Save to project** and **Save included
+  edits** for existing files. Both Tauri apps pass this option automatically.
+  Omit it to try edits in browser drafts without updating the AsciiDoc
+  files. **Save .adoc** downloads an individual file in either mode.
+- `--no-pdf` skips the publisher. You can save project changes with or
+  without PDF preview.
+- `--port 0` asks the operating system for a free port. Omit the option for
+  8081 or use a fixed port such as `--port 8090` to return to the same
+  address. If the port is busy, pick a different one. Tauri chooses a
+  free port for each project automatically.
+- Save your work and press **Ctrl+C** in the terminal to stop the browser
+  service. Restart with different paths to change projects. Browser drafts
+  are separate for each hostname and port, including `localhost` and
+  `127.0.0.1`. Use the same address to recover a draft.
+
+## Install the PDF publisher
+
+The packaged Windows app already contains the publisher. For browser
+development, use the project's publishing environment or install the same
+Asciidoctor and Asciidoctor PDF versions with RubyGems. On macOS or Linux
+you can reuse the Mac development folder. Skip `gem install` if you already
+installed the gems there. Run the exports in each new terminal.
+
+```sh
+gem install --no-document --install-dir "$PWD/target/tauri-dev/runtime/gems" asciidoctor:2.0.26 asciidoctor-pdf:2.3.28
+export GEM_HOME="$PWD/target/tauri-dev/runtime/gems"
+export GEM_PATH="$GEM_HOME"
+export PATH="$GEM_HOME/bin:$PATH"
+asciidoctor-pdf --version
+```
+
+For browser development on Windows with Ruby and RubyGems on `PATH`,
+run `gem install --no-document asciidoctor:2.0.26 asciidoctor-pdf:2.3.28`
+and check `asciidoctor-pdf --version` in PowerShell.
 
 ## Previewing a publishing theme locally
 
@@ -141,21 +227,24 @@ extensions as your publishing process. The default Asciidoctor setting
 (`--safe-mode unsafe`) allows the publisher to read local files. The service
 accepts `--safe-mode` if you need a different setting.
 
-Stop any server using port 8081. With `asciidoctor-pdf` on `PATH`, run
-the following command for the example project.
+This example opens an editable project with templates and PDF preview.
+Use `--port 0` if 8081 is busy.
 
 ```sh
-python3 tools/pdf-preview.py --dist target/preview \
+python3 tools/pdf-preview.py --dist target/preview --port 8081 \
   --project-root CustomerDocumentation \
   --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc \
+  --edit-project-files \
   --working-directory CustomerDocumentation/Documents \
-  --template-directory CustomerDocumentation/_themes
+  --template-directory CustomerDocumentation/_themes \
+  --writer-templates CustomerDocumentation/.editor-templates
 ```
 
-Open the [project editor](http://127.0.0.1:8081/) and choose **PDF preview**.
-The service writes PDFs to a temporary directory. **Publishing warnings**
-can identify missing images even if a PDF appears. After fixing the problem,
-choose **Refresh PDF**. See [the writer's layout controls](authoring.md#check-the-printed-pages).
+Open the printed URL and choose **PDF preview**. The project service writes
+PDFs to a temporary directory. **Publishing warnings** can identify missing
+images even if a PDF appears. After fixing the problem, choose **Refresh
+PDF**. The Swedish writing guide explains how to
+[check the page layout](authoring.md#kontrollera-sidlayouten-i-pdf).
 
 ### Configure the publisher
 

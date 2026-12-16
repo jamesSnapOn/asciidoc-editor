@@ -592,7 +592,7 @@ try {
   );
   assert.equal(await readFile(join(project, document), "utf8"), manual);
   await parent
-    .getByRole("button", { name: "Show included refernces", exact: true })
+    .getByRole("button", { name: "Show included references", exact: true })
     .click();
   await canvas(parent).locator("a[data-edit-include]").first().waitFor();
   await parent

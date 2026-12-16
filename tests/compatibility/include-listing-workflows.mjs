@@ -260,7 +260,7 @@ try {
       );
     await publish(true);
     await page
-      .getByRole("button", { name: "Show included refernces", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true })
       .click();
     await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
     await save(original);
@@ -364,7 +364,7 @@ try {
     );
     await publish(true);
     await page
-      .getByRole("button", { name: "Show included refernces", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true })
       .click();
     await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
     await save(original);

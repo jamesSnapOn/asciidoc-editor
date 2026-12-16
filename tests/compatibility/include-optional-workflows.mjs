@@ -43,7 +43,7 @@ try {
     const optional = form.getByLabel("Allow a missing file", {exact: true});
     const show = page.getByRole("button", {name: "Show included content", exact: true});
     const hide = page.getByRole("button", {
-      name: "Show included refernces",
+      name: "Show included references",
       exact: true,
     });
     const hidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);

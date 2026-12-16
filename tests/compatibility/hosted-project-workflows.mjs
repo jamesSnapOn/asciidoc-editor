@@ -83,7 +83,7 @@ try {
     assert.deepEqual(await page.evaluate(() => window.saves), []);
     assert.equal(await page.evaluate(() => window.editors.north.value()), original);
     await canvas(south).getByText("Inspect the valve.", { exact: true }).waitFor();
-    await button(north, "Show included refernces").click();
+    await button(north, "Show included references").click();
     await canvas(north).locator("a[data-edit-include]").waitFor();
     await canvas(north).getByText("Check the gauge.", { exact: true }).click();
     await page.keyboard.press(end);

@@ -6158,7 +6158,7 @@ pub fn App(
                                 composed.update(|enabled| *enabled = !*enabled);
                                 rerender(None);
                             }>
-                            {move || crate::i18n::text(if composed.get() { "Show included refernces" } else { "Show included content" })}
+                            {move || crate::i18n::text(if composed.get() { "Show included references" } else { "Show included content" })}
                         </button>
                     </Show>
                     <Show when=move || included_edits.get() || included_saving.get()>
