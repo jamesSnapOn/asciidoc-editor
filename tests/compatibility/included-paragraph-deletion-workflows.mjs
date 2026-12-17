@@ -58,7 +58,7 @@ try {
     const saveIncluded = page.getByRole("button", {name: "Save included edits", exact: true});
     const sourceHidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const assemble = async () => {
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         await doomed.nth(occurrence).waitFor();
         await sourceHidden();
     };
@@ -147,7 +147,7 @@ assert any(annot.get_object().get("/Dest") == "must-stay" for page in pdf.pages 
         await saveOwner(bothRemoved);
         await publish();
         await page.reload();
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         if (!sole) await neighbors.nth(1).waitFor();
         assert.equal(await doomed.count(), 0);
         assert.equal(await last.count(), 0);

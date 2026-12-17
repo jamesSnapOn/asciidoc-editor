@@ -28,9 +28,9 @@ med programmet öppnas en manual automatiskt.
 - Välj **Öppna fil** för att läsa in en enskild fil som ett separat utkast.
 - I webbläsaren kan du välja **Öppna projekt** och sedan **Välj mapp…**.
   Välj hela projektmappen och klicka på manualen. Om du redan har öppnat
-  en enskild fil kan du klicka på **Visa inkluderat innehåll** eller på
-  en filreferens. Filen från projektet öppnas i en ny flik. Ditt utkast
-  finns kvar i den första fliken.
+  en enskild fil med inkluderade avsnitt är **Visa filreferenser** inaktiverad.
+  Ett rött meddelande längst ned förklarar hur du öppnar filen från projektet.
+  Projektfilen öppnas i en ny flik. Ditt utkast finns kvar i den första fliken.
 
 Klicka på projektnamnet och välj **Bilder**. Du ser miniatyrer av bilderna
 i den aktuella mappen och dess undermappar. Klicka på en miniatyr för att
@@ -106,8 +106,9 @@ Med pennan kan du byta fil eller välja vilka delar som ska ingå.
 Papperskorgen tar bort referensen från manualen. Filen finns kvar i
 projektet. Välj **Ångra** om du vill lägga tillbaka referensen.
 
-Klicka på manualens flik och välj **Visa inkluderat innehåll** för att
-läsa hela manualen igen. En punkt på fliken visar att du har osparade
+Knappen **Visa filreferenser** är markerad när filnamnen visas. Klicka på
+manualens flik och tryck på knappen igen för att läsa hela manualen.
+En punkt på fliken visar att du har osparade
 ändringar. Klicka på **×** för att stänga en flik.
 
 Ett **dokumentattribut** är ett namngivet värde, till exempel ett produktnamn.

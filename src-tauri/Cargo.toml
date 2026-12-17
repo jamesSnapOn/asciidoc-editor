@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 asciidoc-project = { path = "../service" }
+serde_json = "1"
 tauri = { version = "2", features = ["custom-protocol"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 

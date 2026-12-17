@@ -55,7 +55,7 @@ try {
     const move = direction => toolbar.getByRole("button", {name: `Move block ${direction}`, exact: true});
     const sourceHidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const assemble = async () => {
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         await pressure.waitFor();
         if (filtered) await canvas(page).getByText("pressure", {exact: true}).nth(2).waitFor();
         await sourceHidden();

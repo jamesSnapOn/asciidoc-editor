@@ -56,7 +56,7 @@ try {
         assert.equal(await readFile(pathFor(excerptFile), "utf8"), expectedExcerpt);
     };
     const assemble = async () => {
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         await copies.nth(1).waitFor();
         await visibleExcerpt.waitFor();
         assert.equal(await page.locator("textarea.source").isVisible(), false);

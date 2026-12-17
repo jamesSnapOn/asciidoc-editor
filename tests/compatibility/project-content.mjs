@@ -221,7 +221,7 @@ try {
   await sourceHidden(parent);
 
   await parent
-    .getByRole("button", { name: "Show included content", exact: true })
+    .getByRole("button", { name: "Show included references", exact: true, pressed: true })
     .click();
   await canvas(parent)
     .getByRole("heading", { level: 3, name: /Night shift/ })
@@ -596,11 +596,11 @@ try {
   );
   assert.equal(await readFile(join(project, document), "utf8"), manual);
   await parent
-    .getByRole("button", { name: "Show included references", exact: true })
+    .getByRole("button", { name: "Show included references", exact: true, pressed: false })
     .click();
   await canvas(parent).locator("a[data-edit-include]").first().waitFor();
   await parent
-    .getByRole("button", { name: "Show included content", exact: true })
+    .getByRole("button", { name: "Show included references", exact: true, pressed: true })
     .click();
   await nestedBody.filter({ hasText: "Confirm the serial number." }).waitFor();
   assert.equal(
@@ -1494,7 +1494,7 @@ async function keepsFocusWhileOpeningAnotherDraft(context, url) {
   try {
     await page.goto(url.href);
     await page
-      .getByRole("button", { name: "Show included content", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true, pressed: true })
       .click();
     await included;
     await page

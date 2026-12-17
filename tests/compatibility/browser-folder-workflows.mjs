@@ -58,12 +58,14 @@ try {
     const opened = page;
     await canvas(opened).getByText("Inspect the label.").waitFor();
     await btn(page, "Close setup.adoc").click();
-    await btn(page,"Show included content").click();
+    assert(await btn(page,"Show included references").isDisabled());
+    await btn(page,"Open project").click();
     await btn(dialog,"Change folder…").waitFor();
     assert.match(await first.getAttribute("title"),/manuals\/Guide.asc/);
     await first.click();
     const project = page;
     await canvas(project).getByText("Inspect the label.").waitFor();
+    assert.equal(await page.locator(".status .project-required:visible").count(), 0);
     assert.match(await btn(project,"Open project document").innerText(),/Field guides/);
     const picker = project.locator(".asciidoc-editor:not([hidden]) .project-popup");
     await btn(project,"Open project document").click();
@@ -105,7 +107,7 @@ try {
     await btn(page,"Save to project").click();
     await page.getByRole("status").getByText("No unsaved changes",{exact:true}).waitFor();
     await page.getByRole("tab",{name:"manuals/Guide.asc",exact:true}).click();
-    await btn(page,"Show included content").click();
+    await page.getByRole("button", {name: "Show included references", pressed: true}).click();
     await canvas(page).getByText("Inspect the label. Saved. Revised.",{exact:true}).waitFor();
     await btn(page,"Close setup.adoc").click();
     await canvas(project).getByText("Read the manual. Saved.").waitFor();

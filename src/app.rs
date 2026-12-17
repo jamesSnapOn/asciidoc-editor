@@ -562,6 +562,13 @@ pub fn App(
     let typst_draft = RwSignal::new(false);
     let pdf_profile = StoredValue::new(pdf_preview);
     let local_filename = RwSignal::new(initial_filename);
+    let can_toggle_references = move || project_composition && local_filename.with(Option::is_none);
+    let showing_references = move || can_toggle_references() && !composed.get();
+    let has_includes = move || source.with(|text| text.contains("include::"));
+    let standalone = move || (folder_picker || browse_documents) && !can_toggle_references();
+    let needs_project = move || standalone() && has_includes();
+    let project_required = tr("Open this file from its project so the editor can find the included files.");
+    let reference_hint = move || (!can_toggle_references()).then(|| project_required.get());
     let project_file_open =
         move || project_revision.with(Option::is_some) && local_filename.with(Option::is_none);
     let saved_source = RwSignal::new((!new_document).then(|| source.get_untracked()));
@@ -570,7 +577,12 @@ pub fn App(
     let pdf_pane = RwSignal::new(PdfPane::Closed);
     let pdf_generation = StoredValue::new(0_u64);
     let pdf_source = RwSignal::new(None::<String>);
-    let pdf_open = move || pdf_pane.with(|pane| !matches!(pane, PdfPane::Closed));
+    let tabbed_pdf = tab.with_value(Option::is_some)
+        && document().body().is_some_and(|body| body.has_attribute("data-ade-native-menu"));
+    // Keep the PDF iframe mounted while the writer works on the source tab.
+    let pdf_background = RwSignal::new(false);
+    let pdf_present = move || pdf_pane.with(|pane| !matches!(pane, PdfPane::Closed));
+    let pdf_open = move || pdf_present() && !pdf_background.get();
 
     let close_pdf = move || {
         // A late response cannot reopen the panel or replace a newer PDF.
@@ -611,6 +623,7 @@ pub fn App(
         let overrides = variant_overrides
             .with_untracked(|overrides| preview_variant::for_document(overrides, &draft));
         let draft = file_text(draft);
+        pdf_background.set(false);
         pdf_pane.set(PdfPane::Rendering);
         spawn_local(async move {
             let result = pdf_preview::render(
@@ -6152,6 +6165,10 @@ pub fn App(
             data-tab-path=move || local_filename.with(Option::is_none).then(|| owner_path.get_value()).flatten()
             data-tab-modified=move || (modified() || included_edits.get()).to_string()
             data-tab-saving=move || (project_saving.get() || included_saving.get()).to_string()
+            data-tab-pdf=move || (tabbed_pdf && pdf_present()).then(|| if pdf_background.get() { "background" } else { "active" })
+            on:showpdf=move |_: Event| pdf_background.set(false)
+            on:hidepdf=move |_: Event| pdf_background.set(true)
+            on:closepdf=move |_: Event| { let _ = close_pdf(); }
             node_ref=bar on:click=move |event| command_menu::click(bar, event)
             on:keydown=move |event| command_menu::key(bar, event)
         >
@@ -6298,26 +6315,19 @@ pub fn App(
                             {icon("export")}
                         </button>
                     })}
-                    <Show when=move || is_rich() && (folder_picker || browse_documents
-                        || (project_composition && local_filename.with(Option::is_none)))
-                        && source.with(|text| text.contains("include::"))>
-                        <button class="button include-view" class:active=move || composed.get() && local_filename.with(Option::is_none)
+                    <Show when=move || is_rich() && (standalone() || can_toggle_references()) && has_includes()>
+                        <button class="button include-view" class:active=showing_references
+                            disabled=move || !can_toggle_references()
+                            title=reference_hint aria-description=reference_hint
+                            aria-pressed=move || showing_references().to_string()
                             on:click=move |_| {
-                                if folder_picker {
-                                    choose_folder("");
-                                    return;
-                                }
-                                if local_filename.with_untracked(Option::is_some) {
-                                    browsing_documents.set(true);
-                                    return;
-                                }
                                 if !composed.get_untracked() && let Some(workspace) = composition.get_value() {
                                     workspace.retry_missing();
                                 }
                                 composed.update(|enabled| *enabled = !*enabled);
                                 rerender(None);
                             }>
-                            {move || crate::i18n::text(if composed.get() && local_filename.with(Option::is_none) { "Show included references" } else { "Show included content" })}
+                            {tr("Show included references")}
                         </button>
                     </Show>
                     <Show when=move || included_edits.get() || included_saving.get()>
@@ -8100,10 +8110,12 @@ pub fn App(
             </div>
         </div>
 
-        <Show when=pdf_open>
-            <section class="pdf-pane" aria-label=tr("PDF preview")>
+        <Show when=pdf_present>
+            <section class="pdf-pane" class:pdf-hidden=pdf_background aria-label=tr("PDF preview")>
                 <div class="toolbar" role="toolbar" aria-label=tr("PDF preview controls")>
-                    <button class="button" on:click=move |_| { let _ = close_pdf(); }>{tr("Back to editor")}</button>
+                    <button class="button" on:click=move |_| {
+                        if tabbed_pdf { pdf_background.set(true); } else { let _ = close_pdf(); }
+                    }>{tr("Back to editor")}</button>
                     {typst_available.then(|| view! {
                         <select class="button" aria-label=tr("PDF renderer")
                             disabled=move || pdf_pane.with(|pane| matches!(pane, PdfPane::Rendering))
@@ -8139,9 +8151,17 @@ pub fn App(
                         disabled=move || pdf_pane.with(|pane| matches!(pane, PdfPane::Rendering))
                     >{tr("Refresh PDF")}</button>
                     {move || match pdf_pane.get() {
-                        PdfPane::Ready(pdf) => Some(view! {
-                            <a class="button" href=pdf.url target="_blank" rel="noopener">{tr("Open PDF")}</a>
-                        }),
+                        PdfPane::Ready(pdf) => {
+                            let name = filename();
+                            let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+                            Some(view! {
+                                <a class="button" href=pdf.url
+                                    download=tabbed_pdf.then(|| format!("{stem}.pdf"))
+                                    target=(!tabbed_pdf).then_some("_blank") rel="noopener">
+                                    {if tabbed_pdf { tr("Download PDF") } else { tr("Open PDF") }}
+                                </a>
+                            })
+                        },
                         _ => None,
                     }}
                 </div>
@@ -8779,12 +8799,8 @@ pub fn App(
                     {(!writable_root).then(|| tr(" · Local draft"))}
                 </span>
             </Show>
-            <Show when=move || (folder_picker || browse_documents) && (!project_composition || local_filename.with(Option::is_some))>
-                <span class="draft-status">
-                    {move || crate::i18n::text(if source.with(|text| text.contains("include::")) {
-                        "Single file · Open the project to load topics and images"
-                    } else { "Single file" })}
-                </span>
+            <Show when=standalone>
+                <span class="draft-status">{tr("Single file")}</span>
             </Show>
             <span class="draft-status">{move || crate::i18n::text(if modified() { "Unsaved changes" } else { "No unsaved changes" })}</span>
             {move || draft_status.get().map(|message| view! { <span class="draft-status">{ui(message)}</span> })}
@@ -8794,7 +8810,9 @@ pub fn App(
                 }
 
                 let warnings = warnings.get();
-                if warnings.is_empty() {
+                if warnings.is_empty() && needs_project() {
+                    ().into_any()
+                } else if warnings.is_empty() {
                     view! { <span class="ok">{tr("No warnings")}</span> }.into_any()
                 } else {
                     let summary = warnings
@@ -8807,6 +8825,9 @@ pub fn App(
                         .into_any()
                 }
             }}
+            <Show when=needs_project>
+                <span class="project-required">{project_required}</span>
+            </Show>
         </div>
     }
 }

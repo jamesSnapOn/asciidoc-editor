@@ -44,10 +44,10 @@ try {
     await page.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
     const form = page.getByRole("form", {name: "Edit include", exact: true});
     const indentation = form.getByLabel("Content indentation", {exact: true});
-    const show = page.getByRole("button", {name: "Show included content", exact: true});
+    const show = page.getByRole("button", {name: "Show included references", exact: true, pressed: true});
     const hide = page.getByRole("button", {
       name: "Show included references",
-      exact: true,
+      exact: true, pressed: false,
     });
     const hidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const open = async () => {

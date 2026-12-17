@@ -57,7 +57,7 @@ async function checkManual(file, product, number, stations, portable) {
         await page.goto(url);
         const canvas = page.frameLocator(".preview > iframe");
         const button = name => page.getByRole("button", {name, exact: true});
-        await button("Show included content").click();
+        await page.getByRole("button", {name: "Show included references", pressed: true}).click();
         const checkText = (text, name) => {
             const flat = text.replace(/\s+/g, " ");
             const occurrences = [...flat.matchAll(/Check the label on the ([\w ]+) unit\.\s*•?\s*Station: (\w+)\s*•?\s*Guide: ([\w-]+)/g)];
@@ -111,7 +111,7 @@ async function checkManual(file, product, number, stations, portable) {
         const topic = "topics/identification.adoc";
         assert.deepEqual(await readFile(resolve(root, topic)), await readFile(resolve(fixture, topic)));
         await page.reload();
-        await button("Show included content").click();
+        await page.getByRole("button", {name: "Show included references", pressed: true}).click();
         await checkCanvas(revised);
         assert.deepEqual(violations, []);
         assert.deepEqual(errors, []);

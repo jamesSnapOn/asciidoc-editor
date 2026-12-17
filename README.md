@@ -49,10 +49,11 @@ A **project** is a folder that contains manuals, reusable sections called
 
 **In a browser**, click **Open project** in the upper left. Click
 **Choose folder…**, select the whole project folder and click a manual.
-It opens in a tab inside the editor. If you already opened a single file, you can
-also click **Show included content** or a topic reference. Choose the
-folder and check the suggested file. The editor keeps the original
-draft in its tab and opens the file from disk in a new one.
+It opens in a tab inside the editor. If you opened a single file first,
+**Show included references** stays disabled and a red message in the footer
+explains how to load its topics. Open the file through **Open project**.
+The editor keeps the original draft in its tab and opens the project file
+in a new one.
 
 If you already see a project name in the upper left, click it to browse
 that project. For PDF preview and publishing templates in the browser,
@@ -74,7 +75,7 @@ If the folder picker is already open, follow these steps.
 Click the project name in the upper left to browse manuals, topics and images.
 For example, click **CustomerDocumentation → Documents** and select
 `ZEETD919AEA2_OM_Core-Flush_EMEA_en-GB.asc` for the Core-Flush operation manual.
-If you see filenames in the manual, choose **Show included content**.
+If you see filenames in the manual, turn off **Show included references**.
 The toolbar's **Open file** button imports one file. Use the project menu
 to keep the manual connected to its topics, images and templates.
 
@@ -112,8 +113,8 @@ filename to see three actions.
 
 When you open a second file, the tabs appear above the toolbar. Click a
 tab to return to a draft. A dot marks unsaved changes. Click **×** to
-close a tab. Choose **Show included content** in the manual to read the
-assembled text again.
+close a tab. **Show included references** is highlighted while filenames
+are visible. Click it again to read the assembled text.
 
 To start with a blank page, choose **New document**. Enter a title and
 author, select a template and click **Create document**. The
@@ -140,6 +141,11 @@ inside it, use **Save to project** and **Save included edits**.
    illustrations and page breaks.
 4. Choose **Back to editor** to make corrections. If an image or template
    changes while the preview is open, choose **Refresh PDF**.
+
+In the desktop app, each document has its own **PDF preview** tab.
+Switch between the document and its preview to compare the draft with
+the rendered pages. Choose **Refresh PDF** after editing, or **Download PDF**
+to save the displayed version. Closing a document also closes its preview.
 
 ## Current status and roadmap
 
@@ -183,7 +189,7 @@ cargo project --dist target/preview --project-root CustomerDocumentation --docum
 ```
 
 Open [the editor](http://127.0.0.1:8081/). Click **CustomerDocumentation**
-to browse the project. Choose **Show included content** to expand topic
+to browse the project. Turn off **Show included references** to expand topic
 references. **Save to project** updates the open file. **Save included
 edits** updates the topics you edited in the manual. Both commands write
 to the selected project folder.

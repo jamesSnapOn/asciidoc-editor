@@ -39,7 +39,7 @@
   box-shadow: 0 2px 6px color-mix(in srgb, var(--_ade-shadow) 40%, transparent);
 }
 .asciidoc-editor :is(.pdf-hidden, .dock-closed, .context.inactive),
-.asciidoc-editor .workspace-body:has(.pdf-pane) .panel { display: none !important; }
+.asciidoc-editor .workspace-body:has(.pdf-pane:not(.pdf-hidden)) .panel { display: none !important; }
 .asciidoc-editor .pdf-pane { grid-area: 1 / 1 / -1 / -1; }
 .asciidoc-editor .pdf-pane .pdf-profile { white-space: normal; flex: 1; }
 .asciidoc-editor .editor-icon {

@@ -249,7 +249,7 @@ try {
     await marked.waitFor();
     await save(expected);
     await page
-      .getByRole("button", { name: "Show included content", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true, pressed: true })
       .click();
     await code.filter({ hasText: afterText }).waitFor();
     assert.equal((await code.innerText()).trim(), sourceLine(afterText));
@@ -260,7 +260,7 @@ try {
       );
     await publish(true);
     await page
-      .getByRole("button", { name: "Show included references", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true, pressed: false })
       .click();
     await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
     await save(original);
@@ -355,7 +355,7 @@ try {
     await form.waitFor({ state: "hidden" });
     await save(expected);
     await page
-      .getByRole("button", { name: "Show included content", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true, pressed: true })
       .click();
     await code.filter({ hasText: afterText }).waitFor();
     assert.equal(
@@ -364,7 +364,7 @@ try {
     );
     await publish(true);
     await page
-      .getByRole("button", { name: "Show included references", exact: true })
+      .getByRole("button", { name: "Show included references", exact: true, pressed: false })
       .click();
     await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
     await save(original);
