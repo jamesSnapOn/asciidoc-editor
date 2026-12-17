@@ -83,7 +83,19 @@ async function checkStatic() {
     await button(folderDialog, "Choose folder…").waitFor();
     await page.keyboard.press("Escape");
     await folderDialog.waitFor({ state: "detached" });
-    await button(page, "Show included content").waitFor();
+    const toggle = button(page, "Show included references");
+    assert(await toggle.isDisabled());
+    const hint = "Open this file from its project so the editor can find the included files.";
+    assert.equal(await toggle.getAttribute("aria-description"), hint);
+    const message = page.getByRole("status").getByText(hint, {exact: true});
+    await message.waitFor();
+    const [red, green, blue] = await message.evaluate(node => getComputedStyle(node).color.match(/\d+/g).map(Number));
+    assert(red > green && red > blue, "The footer explanation should be red");
+    assert.equal(await page.getByRole("status").getByText("No warnings").count(), 0);
+    await button(await openCommandMenu(page, "preferences"), "Svenska").click();
+    await page.keyboard.press("Escape");
+    assert(await button(page, "Visa filreferenser").isDisabled());
+    await page.getByRole("status").getByText("Öppna filen från projektet så att redigeraren kan hitta de inkluderade filerna.").waitFor();
     assert.equal(await link.evaluate(node => node.ownerDocument.URL), "about:srcdoc");
     assert.equal(context.pages().length, 1);
     assert.deepEqual(errors, []);
@@ -119,13 +131,20 @@ async function checkProject(editable) {
         assert.equal(page.url(), address);
         await checkChooser(page);
         if (!editable) {
-            await button(page, "Show included references").waitFor();
+            const checkReferences = async (label, visible) => {
+                const toggle = button(page, label);
+                assert.equal(await toggle.getAttribute("aria-pressed"), String(visible));
+                assert.equal(await toggle.evaluate(node => node.classList.contains("active")), visible);
+            };
+            await checkReferences("Show included references", false);
             await button(await openCommandMenu(page, "preferences"), "Svenska").click();
             await page.keyboard.press("Escape");
             await button(page, "Visa filreferenser").click();
             await canvas(page).locator("a[data-edit-include]").waitFor();
-            await button(page, "Visa inkluderat innehåll").click();
+            await checkReferences("Visa filreferenser", true);
+            await button(page, "Visa filreferenser").click();
             await canvas(page).getByText("Read the log.", { exact: true }).waitFor();
+            await checkReferences("Visa filreferenser", false);
             await button(await openCommandMenu(page, "preferences"), "English").click();
             await page.keyboard.press("Escape");
         }

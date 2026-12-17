@@ -65,7 +65,7 @@ try {
     const status = page.getByRole("status");
     const sourceHidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const assemble = async () => {
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         await main.waitFor();
         if (nested) await canvas(page).getByText("Keep the separately owned gauge paragraph.", {exact: true}).waitFor();
         await sourceHidden();

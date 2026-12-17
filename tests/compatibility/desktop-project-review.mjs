@@ -79,7 +79,7 @@ try {
 
     await button(page, "Show included references").click();
     const topic = await follow(page, manual, "../" + about, /About This Document/);
-    if (await button(topic, "Show included references").isVisible()) {
+    if (await button(topic, "Show included references").getAttribute("aria-pressed") === "false") {
         await button(topic, "Show included references").click();
     }
     const abbreviations = await follow(topic, about, nested, /Abbreviations/);
@@ -133,7 +133,7 @@ async function richText(page, heading) {
 }
 
 async function assembled(page) {
-    const expand = button(page, "Show included content");
+    const expand = page.getByRole("button", {name: "Show included references", pressed: true});
     if (await expand.isVisible()) await expand.click();
     await canvas(page).getByRole("heading", { name: /Abbreviations/ }).first().waitFor();
 }
@@ -273,6 +273,28 @@ async function proof(page, expectedTheme) {
         console.log("PDF text checked across", text.split("\f").filter(page => page.trim()).length, "non-empty pages.");
     }
     console.log(`${expectedTheme} published ${bytes.length} PDF bytes without warnings.`);
+    if (disposable) {
+        const filename = manual.split("/").pop();
+        const preview = page.getByRole("tab", {name: "PDF preview · " + filename, exact: true});
+        const draft = page.getByRole("tab", {name: filename, exact: true});
+        assert.equal(await preview.getAttribute("aria-selected"), "true");
+        const src = await pane.locator(".pdf-document").getAttribute("src");
+        const [download] = await Promise.all([
+            page.waitForEvent("download"),
+            pane.getByRole("link", {name: "Download PDF"}).click(),
+        ]);
+        assert.equal(download.suggestedFilename(), filename.replace(/\.asc$/, ".pdf"));
+        await draft.click();
+        await pane.waitFor({state: "hidden"});
+        await preview.click();
+        assert.equal(await pane.locator(".pdf-document").getAttribute("src"), src);
+        assert.equal(page.context().pages().length, 1);
+        await button(pane, "Back to editor").click();
+        assert.equal(await draft.getAttribute("aria-selected"), "true");
+        await button(page, "Close PDF preview · " + filename).click();
+        await preview.waitFor({state: "detached"});
+        return;
+    }
     await button(pane, "Back to editor").click();
     await pane.waitFor({ state: "hidden" });
 }

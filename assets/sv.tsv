@@ -800,6 +800,7 @@ Dotted	Prickad
 Double colon (::)	Dubbla kolon (::)
 Double plus (++)	Dubbla plustecken (++)
 Double semicolon (;;)	Dubbla semikolon (;;)
+Download PDF	Ladda ned PDF
 Draft changed. Refresh to see the current pages.	Utkastet har ändrats. Uppdatera för att se de aktuella sidorna.
 Drag to resize. Press Enter for image dimensions.	Dra för att ändra storlek. Tryck på Retur för att ange mått.
 Droid Sans Mono	Droid Sans Mono
@@ -1996,7 +1997,7 @@ Show	Visa
 Show controls	Visa kontroller
 Show headers and footers from	Visa sidhuvuden och sidfötter från
 Show included references	Visa filreferenser
-Show included content	Visa inkluderat innehåll
+Open this file from its project so the editor can find the included files.	Öppna filen från projektet så att redigeraren kan hitta de inkluderade filerna.
 Show line numbers	Visa radnummer
 Show page numbers	Visa sidnummer
 Show prefixes	Visa prefix
@@ -2012,7 +2013,6 @@ Sidebar	Sidoruta
 Sides	Sidor
 Sine	Sinus
 Single file	Enskild fil
-Single file · Open the project to load topics and images	Enskild fil · Öppna projektet för att läsa in avsnitt och bilder
 Single line	En rad
 Single-line attribute condition	Attributvillkor på en rad
 Size (optional, for example 2x)	Storlek (valfritt, till exempel 2x)

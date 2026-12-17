@@ -103,6 +103,7 @@ version = "0.2.0"
 dependencies = [
  "asciidoc-project",
  "rfd",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]

@@ -655,6 +655,8 @@
   text-overflow: ellipsis;
 }
 .asciidoc-editor .status .warn { color: var(--_ade-warn); }
+.asciidoc-editor .status .project-required { color: var(--_ade-danger); }
+.asciidoc-editor .status .warn + .project-required { margin-inline-start: 1rem; }
 
 .asciidoc-editor .template-copy {
   flex: 1 1 100%;

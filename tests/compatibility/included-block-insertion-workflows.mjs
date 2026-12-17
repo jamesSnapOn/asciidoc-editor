@@ -55,7 +55,7 @@ try {
     const saveRoot = page.getByRole("button", {name: "Save to project", exact: true});
     const sourceHidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const assemble = async () => {
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         await canvas(page).getByText("isolation switch", {exact: true}).nth(1).waitFor();
         await sourceHidden();
     };

@@ -194,7 +194,7 @@ cargo project --dist target/preview \
 
 Open the URL printed in the terminal. The project name appears
 in the upper left. Click it to browse the folder. Each file opens
-in a tab inside the editor. Use **Show included content** to expand topic references.
+in a tab inside the editor. Turn off **Show included references** to expand topics.
 
 - **Save to project** and **Save included edits** update existing project
   files by default in the browser and in Tauri. The service still accepts

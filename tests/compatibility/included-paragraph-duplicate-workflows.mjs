@@ -50,7 +50,7 @@ try {
     const command = page.getByRole("button", {name: "Duplicate paragraph", exact: true});
     const sourceHidden = async () => assert.equal(await page.locator("textarea.source").isVisible(), false);
     const assemble = async () => {
-        await page.getByRole("button", {name: "Show included content", exact: true}).click();
+        await page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
         await paragraphs.nth(anchored ? 0 : 1).waitFor();
         await sourceHidden();
     };

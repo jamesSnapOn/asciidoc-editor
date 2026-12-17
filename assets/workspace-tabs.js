@@ -10,23 +10,28 @@
 
     function update() {
         strip.hidden = tabs.length < 2;
+        const onlyDocument = !tabs.some(tab => tab.host !== active.host);
         strip.setAttribute("aria-label", t("Open files", "Öppna filer"));
         for (const tab of tabs) {
-            const {bar, button, close, host} = tab;
-            const name = bar.dataset.tabName;
-            const path = bar.dataset.tabPath || name;
-            const dirty = bar.dataset.tabModified === "true";
-            host.hidden = active !== tab;
-            button.tabIndex = host.hidden ? -1 : 0;
-            button.setAttribute("aria-selected", String(!host.hidden));
+            const {bar, button, close, host, owner} = tab;
+            const prefix = owner ? t("PDF preview · ", "PDF-förhandsvisning · ") : "";
+            const name = prefix + bar.dataset.tabName;
+            const path = prefix + (bar.dataset.tabPath || bar.dataset.tabName);
+            const dirty = !owner && bar.dataset.tabModified === "true";
+            host.hidden = active.host !== host;
+            button.tabIndex = active === tab ? 0 : -1;
+            button.setAttribute("aria-selected", String(active === tab));
             button.dataset.modified = dirty;
             button.title = path + (dirty ? t(" · Unsaved changes", " · Osparade ändringar") : "");
-            const label = tabs.some(other => other !== tab && other.bar.dataset.tabName === name) ? path : name;
+            const label = tabs.some(other => other.bar !== bar && other.bar.dataset.tabName === bar.dataset.tabName) ? path : name;
+            // The visual unsaved dot must not change the accessible filename.
+            button.setAttribute("aria-label", label);
             if (button.textContent !== label) button.textContent = label;
-            close.disabled = bar.dataset.tabSaving === "true";
+            close.hidden = !owner && onlyDocument;
+            close.disabled = close.hidden || (!owner && bar.dataset.tabSaving === "true");
             close.title = t("Close ", "Stäng ") + name;
             close.setAttribute("aria-label", close.title);
-            if (!host.hidden) document.title = name + " — AsciiDoc Editor";
+            if (active === tab) document.title = name + " — AsciiDoc Editor";
         }
     }
 
@@ -36,6 +41,8 @@
             active.lastFocus = document.activeElement;
         }
         active = tab;
+        if (tab.owner && tab.bar.dataset.tabPdf === "background") tab.bar.dispatchEvent(new Event("showpdf"));
+        if (tab.preview && tab.bar.dataset.tabPdf === "active") tab.bar.dispatchEvent(new Event("hidepdf"));
         tab.host.prepend(strip);
         update();
         tab.button.scrollIntoView({block:"nearest", inline:"nearest"});
@@ -52,9 +59,14 @@
 
     function closeTab(tab) {
         if (tabs.length < 2 || tab.close.disabled) return;
+        if (tab.owner) {
+            tab.bar.dispatchEvent(new Event("closepdf"));
+            return;
+        }
         if (tab.bar.dataset.tabModified === "true" && !confirm(t(
             "Close “" + tab.bar.dataset.tabName + "” without saving your changes?",
             "Stäng ”" + tab.bar.dataset.tabName + "” utan att spara ändringarna?"))) return;
+        if (tab.preview) removePreview(tab);
         const index = tabs.indexOf(tab);
         tabs.splice(index, 1);
         if (active === tab) activate(tabs[Math.max(0, index - 1)]);
@@ -68,7 +80,30 @@
         update();
     }
 
-    function addTab(host, editor, bar, folder) {
+    function removePreview(tab) {
+        const preview = tab.preview;
+        tabs.splice(tabs.indexOf(preview), 1);
+        preview.item.remove();
+        tab.preview = null;
+        if (active === preview) activate(tab);
+    }
+
+    // Both tabs share a mounted editor. Rust owns the rendered PDF, its
+    // object URL and any in-flight render, even while the document is active.
+    function syncPreview(tab) {
+        const state = tab.bar.dataset.tabPdf;
+        if (state && !tab.preview) {
+            tab.preview = createTab(tab.host, tab.bar, tab);
+            const pane = tab.host.querySelector(".pdf-pane");
+            pane.id = tab.host.id + "-pdf";
+            tab.preview.button.setAttribute("aria-controls", pane.id);
+        }
+        if (!state && tab.preview) removePreview(tab);
+        if (state === "active" && active === tab) activate(tab.preview);
+        if (state === "background" && active === tab.preview) activate(tab);
+    }
+
+    function createTab(host, bar, owner) {
         const item = document.createElement("div");
         const button = document.createElement("button");
         button.role = "tab";
@@ -76,11 +111,7 @@
         const close = document.createElement("button");
         close.className = "close-tab";
         close.textContent = "×";
-        const observer = new MutationObserver(update);
-        const tab = {host, editor, bar, folder, item, button, close, observer};
-        host.addEventListener("focusin", event => {
-            if (!strip.contains(event.target)) tab.lastFocus = event.target;
-        });
+        const tab = {host, bar, item, button, close, owner};
         button.onclick = () => activate(tab);
         close.onclick = () => closeTab(tab);
         button.onkeydown = event => {
@@ -95,7 +126,21 @@
         item.append(button, close);
         strip.append(item);
         tabs.push(tab);
-        observer.observe(bar, {attributes:true, attributeFilter:["data-tab-modified","data-tab-saving","data-tab-name","data-tab-path"]});
+        return tab;
+    }
+
+    function addTab(host, editor, bar, folder) {
+        const tab = createTab(host, bar);
+        tab.editor = editor;
+        tab.folder = folder;
+        host.addEventListener("focusin", event => {
+            if (!strip.contains(event.target) && active?.host === host) active.lastFocus = event.target;
+        });
+        tab.observer = new MutationObserver(records => {
+            if (records.some(record => record.attributeName === "data-tab-pdf")) syncPreview(tab);
+            update();
+        });
+        tab.observer.observe(bar, {attributes:true, attributeFilter:["data-tab-modified","data-tab-saving","data-tab-name","data-tab-path","data-tab-pdf"]});
         activate(tab);
     }
 
@@ -119,7 +164,7 @@
         if (url.origin !== location.origin) return;
         const folder = url.searchParams.get("folder");
         const requested = !name && requestedPath(url.searchParams);
-        const match = requested && tabs.find(tab => tab.folder === folder && tab.bar.dataset.tabPath === requested);
+        const match = requested && tabs.find(tab => !tab.owner && tab.folder === folder && tab.bar.dataset.tabPath === requested);
         if (match) return activate(match, url.hash);
         const host = document.createElement("div");
         host.id = "editor-" + (++serial);
@@ -133,7 +178,7 @@
             const bar = host.querySelector(".workspace-bar");
             const path = bar.dataset.tabPath;
             // Also check the canonical adapter path after concurrent opens.
-            const existing = path && tabs.find(tab => tab.folder === folder && tab.bar.dataset.tabPath === path);
+            const existing = path && tabs.find(tab => !tab.owner && tab.folder === folder && tab.bar.dataset.tabPath === path);
             if (existing) {
                 editor.destroy();
                 editor.free();

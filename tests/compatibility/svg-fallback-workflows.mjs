@@ -130,10 +130,10 @@ print(json.dumps(dict(vector=vector, fallback=fallback)))
             await supplyAssets(page, testPng);
             const canvas = preview(page);
             await canvas.getByRole("heading", {name: title, exact: true}).waitFor();
-            const assemble = page.getByRole("button", {name: "Show included content", exact: true});
+            const assemble = page.getByRole("button", {name: "Show included references", exact: true, pressed: true});
             const references = page.getByRole("button", {
               name: "Show included references",
-              exact: true,
+              exact: true, pressed: false,
             });
             if (await references.isVisible()) await references.click();
             await assemble.click();

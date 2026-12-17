@@ -65,7 +65,7 @@ try {
     const copies = canvas(page).locator("h3[data-included-text]").filter({hasText: /^Calibration check/});
     const heading = repeated ? copies.nth(1) : canvas(page).locator(`h3#${destination}[data-included-text]`);
     const saveIncluded = page.getByRole("button", {name: "Save included edits", exact: true});
-    const assemble = () => page.getByRole("button", {name: "Show included content", exact: true}).click();
+    const assemble = () => page.getByRole("button", {name: "Show included references", exact: true, pressed: true}).click();
     const assertHeading = async label => {
         await heading.getByText(label, {exact: true}).waitFor();
         assert.equal(await heading.getAttribute("contenteditable"), "true");

@@ -60,7 +60,7 @@ try {
     await canvas(south).getByText("south procedure.", { exact: true }).waitFor();
     assert.equal(await button(south, "Save to project").count(), 0);
     assert(await save.isDisabled());
-    await button(north, "Show included content").click();
+    await north.getByRole("button", {name: "Show included references", pressed: true}).click();
     await canvas(north).getByText("north procedure.", { exact: true }).waitFor();
     for (const calls of await page.evaluate(() => Object.values(window.reads))) {
         assert.deepEqual(calls, [
