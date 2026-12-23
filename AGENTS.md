@@ -26,7 +26,8 @@ separate `CLAUDE.md` or tool-specific file.
   desktop app from a checkout. Keep them doing the same thing.
 - `tools/review/`: `cargo review`, which builds the portable Windows package,
   and with `--mac` the Mac app. `.github/workflows/desktop.yml` publishes both
-  on every push to `main`.
+  on every push to `main`. `retry-desktop.yml` runs its jobs again when GitHub
+  has no computer free for them.
 - `publishers/typst/`: the experimental Typst draft publisher.
 - `tests/`: Python HTTP tests and the Playwright workflows in
   `tests/compatibility/`.

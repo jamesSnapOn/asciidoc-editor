@@ -1,0 +1,74 @@
+# Runs the desktop workflow's unfinished jobs again when GitHub had no computer
+# free for them. GitHub cancels a job after about 15 minutes in the queue, which
+# often happens to Mac jobs: https://github.com/actions/runner-images/issues/15291
+#
+# A test or build that fails is never run again. GitHub reads this file from the
+# default branch only, so a change here has no effect until it's merged.
+name: Retry desktop apps
+
+on:
+  workflow_run:
+    workflows: [Desktop apps]
+    types: [completed]
+
+permissions:
+  actions: write
+
+# One retry job for each run. It makes every attempt itself, because GitHub
+# doesn't reliably start a workflow for a run that another workflow restarted.
+concurrency:
+  group: retry-desktop-${{ github.event.workflow_run.id }}
+
+jobs:
+  retry:
+    name: Retry
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Run the jobs that never started again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          # Including the first one, which this workflow didn't start.
+          MAX_ATTEMPTS: 6
+        run: |
+          while true; do
+            run=$(gh run view "$RUN_ID" --json attempt,conclusion,event,headBranch,jobs)
+            attempt=$(jq -r .attempt <<< "$run")
+            conclusion=$(jq -r .conclusion <<< "$run")
+
+            if [ "$conclusion" != failure ]; then
+              echo "::notice::Attempt $attempt ended with: $conclusion. Nothing to retry."
+              exit 0
+            fi
+            # A job that never got a computer is cancelled and has no steps.
+            if ! jq -e '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+                | length > 0 and all(.conclusion == "cancelled" and (.steps | length) == 0)' <<< "$run"; then
+              echo "::notice::Attempt $attempt has a real failure. Read its log."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::error::GitHub had no computer free in $attempt attempts. Choose Re-run failed jobs in the desktop run later."
+              exit 1
+            fi
+
+            echo "Attempt $attempt got no computer. Trying again in 5 minutes."
+            sleep 300
+
+            # Publishing an older build now would make it the latest release.
+            newest=$(gh run list --workflow desktop.yml --limit 1 --json databaseId --jq '.[0].databaseId' \
+              --branch "$(jq -r .headBranch <<< "$run")" --event "$(jq -r .event <<< "$run")")
+            if [ "$newest" != "$RUN_ID" ]; then
+              echo "::notice::A newer run replaces this one."
+              exit 0
+            fi
+
+            gh run rerun "$RUN_ID" --failed
+            # A lost connection is not a reason to stop waiting.
+            until gh run view "$RUN_ID" --json attempt,status |
+                jq -e --argjson last "$attempt" '.status == "completed" and .attempt > $last'; do
+              sleep 60
+            done
+          done
