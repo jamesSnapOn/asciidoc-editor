@@ -1,4 +1,4 @@
-//! Stage the pinned Windows publisher in an isolated folder for this ZIP.
+//! Stage the pinned publisher for one platform in an isolated folder.
 use crate::run;
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
@@ -11,6 +11,18 @@ use tempfile::{Builder, TempDir};
 
 const RUBY: &str = "https://github.com/oneclick/rubyinstaller2/releases/download/RubyInstaller-3.3.14-1/rubyinstaller-3.3.14-1-x64.7z";
 const RUBY_SHA: &str = "03b6ed68fba9e632f0f6e93af99c1bc55315e1bfad0296a105268296cbcdb8ba";
+
+/// Homebrew's relocatable Ruby for Apple silicon. Stay on 3.3: Ruby 3.4 no
+/// longer contains bigdecimal, which the publisher needs for OpenType fonts.
+const MAC_RUBY: &str = "https://github.com/Homebrew/homebrew-portable-ruby/releases/download/3.3.8/portable-ruby-3.3.8.arm64_big_sur.bottle.tar.gz";
+const MAC_RUBY_SHA: &str = "7645e2d653a335798030f6502e7834dfdbeeec5629429a1a34da5dbb2c57d63e";
+
+/// The platform a package is for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Platform {
+    Windows,
+    Mac,
+}
 
 fn verify(path: &Path, digest: &str) -> Result<()> {
     ensure!(
@@ -49,7 +61,7 @@ fn fetch(cache: &Path, url: &str, digest: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn extract_ruby(archive: &Path, root: &Path) -> Result<()> {
+fn extract_windows_ruby(archive: &Path, root: &Path) -> Result<()> {
     let base = archive.file_stem().unwrap().to_str().unwrap();
     let mut extractor = None;
     for (name, flags) in [
@@ -80,9 +92,32 @@ fn extract_ruby(archive: &Path, root: &Path) -> Result<()> {
     Ok(())
 }
 
+fn extract_mac_ruby(archive: &Path, root: &Path) -> Result<()> {
+    let version = "portable-ruby/3.3.8";
+    let mut cmd = Command::new("tar");
+    cmd.current_dir(root).arg("-xzf").arg(archive);
+    for entry in ["bin/ruby", "lib", "libexec", "COPYING", "sbom.spdx.json"] {
+        cmd.arg(format!("{version}/{entry}"));
+    }
+    run(&mut cmd)?;
+    let ruby = root.join("ruby");
+    fs::rename(root.join(version), &ruby)?;
+    // The publisher uses only its own gems, and nothing is compiled.
+    fs::remove_dir_all(ruby.join("lib/ruby/gems/3.3.0/gems"))?;
+    fs::remove_file(ruby.join("lib/libruby.3.3-static.a"))?;
+    Ok(())
+}
+
+/// The packaged Ruby where it can run, or the one on this computer when the
+/// Windows package is built elsewhere.
 fn ruby(root: &Path) -> Command {
-    let mut cmd = if cfg!(windows) {
-        Command::new(root.join("ruby/bin/ruby.exe"))
+    let packaged = root.join(if cfg!(windows) {
+        "ruby/bin/ruby.exe"
+    } else {
+        "ruby/bin/ruby"
+    });
+    let mut cmd = if packaged.is_file() {
+        Command::new(packaged)
     } else {
         Command::new("ruby")
     };
@@ -117,6 +152,8 @@ fn check(root: &Path, gems: &Path) -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     println!("{}", version.trim());
+    // OpenType fonts need it, and nothing else would notice that it's missing.
+    run(ruby(root).args(["-e", "require 'bigdecimal'"]))?;
 
     let work = root.join("Proof check");
     fs::create_dir(&work)?;
@@ -154,13 +191,16 @@ fn check(root: &Path, gems: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn stage() -> Result<TempDir> {
+pub fn stage(platform: Platform) -> Result<TempDir> {
     let target = dunce::canonicalize("target")?;
     let cache = target.join("runtime-cache");
     fs::create_dir_all(&cache)?;
     let dir = Builder::new().prefix("publisher-").tempdir_in(target)?;
     let root = dir.path();
-    extract_ruby(&fetch(&cache, RUBY, RUBY_SHA)?, root)?;
+    match platform {
+        Platform::Windows => extract_windows_ruby(&fetch(&cache, RUBY, RUBY_SHA)?, root)?,
+        Platform::Mac => extract_mac_ruby(&fetch(&cache, MAC_RUBY, MAC_RUBY_SHA)?, root)?,
+    }
     let gems = root.join("gems");
     fs::create_dir_all(gems.join("specifications"))?;
     fs::create_dir(gems.join("bin"))?;

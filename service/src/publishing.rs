@@ -107,7 +107,8 @@ pub fn metadata(cfg: &Config, items: &mut [Value]) {
         .iter_mut()
         .filter(|t| t["theme"].is_string())
         .collect();
-    if themed.is_empty() {
+    // Reading the themes needs Ruby and the publisher's libraries.
+    if themed.is_empty() || cfg.pdf_missing.is_some() {
         return;
     }
     let mut cmd = command(cfg, cfg.ruby.as_deref().unwrap_or(Path::new("ruby")));

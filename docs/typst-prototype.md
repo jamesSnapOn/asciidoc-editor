@@ -15,7 +15,7 @@ folder and document with your own.
 
 ```sh
 cargo build --manifest-path publishers/typst/Cargo.toml --release --locked -j 4
-cargo project --dist target/preview --project-root path/to/project --document guide.adoc --discover --typst-adapter publishers/typst/target/release/asciidoc-typst
+cargo project --project-root path/to/project --document guide.adoc --discover --typst-adapter publishers/typst/target/release/asciidoc-typst
 ```
 
 Open [the editor](http://127.0.0.1:8081/). Stop the service with Ctrl+C

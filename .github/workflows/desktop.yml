@@ -1,0 +1,196 @@
+# Tests, builds and checks the desktop apps for Windows and macOS. A push to
+# main also publishes them as a GitHub release.
+#
+# Release tags start with `desktop-v`. A tag that starts with `v` publishes
+# the npm package instead. See release.yml.
+name: Desktop apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time, so the newest build is always the latest release.
+concurrency:
+  group: desktop-${{ github.ref }}
+
+env:
+  RUSTUP_TOOLCHAIN: stable
+  TRUNK: https://github.com/trunk-rs/trunk/releases/download/v0.21.14
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Actions are pinned to a commit: a tag can be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the WebAssembly target and Trunk
+        run: &windows-tools |
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $archive = Join-Path $env:RUNNER_TEMP 'trunk.zip'
+          $tools = Join-Path $env:RUNNER_TEMP 'trunk'
+          Invoke-WebRequest -Uri "$env:TRUNK/trunk-x86_64-pc-windows-msvc.zip" -OutFile $archive
+          $expected = 'cd6ac15b9daff0365e5695036791ef2ce3c63f61c014f5a8c532363266e4569c'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected checksum for the Trunk release.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $tools
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+
+      - name: Test the project service, the start screen and packaging
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --locked --manifest-path service/Cargo.toml
+          cargo build --locked --manifest-path service/Cargo.toml --bins --examples
+          python -B -m unittest -v tests.test_desktop_project tests.test_launcher tests.test_start_screen
+          cargo test --locked --manifest-path tools/review/Cargo.toml
+
+      - name: Build a package with a synthetic project
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $project = Join-Path $env:RUNNER_TEMP 'Sample project'
+          python tests/check_package.py project $project
+          cargo review --jobs $env:NUMBER_OF_PROCESSORS --project-root $project --document guides/field-guide.adoc --template-directory pdf-themes
+          # A reference to the original input folder must fail after this.
+          Rename-Item -LiteralPath $project -NewName 'Moved input'
+          Expand-Archive -LiteralPath 'target/review/AsciiDoc Editor Windows x64.zip' -DestinationPath (Join-Path $env:RUNNER_TEMP 'With project')
+          python tests/check_package.py runtime (Join-Path $env:RUNNER_TEMP 'With project/runtime')
+
+      - name: Build the package to share
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo review --jobs $env:NUMBER_OF_PROCESSORS --from-dist target/preview-release
+          $folder = Join-Path $env:RUNNER_TEMP 'To share'
+          Expand-Archive -LiteralPath 'target/review/AsciiDoc Editor Windows x64.zip' -DestinationPath $folder
+          if (Test-Path -LiteralPath (Join-Path $folder 'runtime/project.json')) { throw 'The package includes a project.' }
+          Move-Item -LiteralPath 'target/review/AsciiDoc Editor Windows x64.zip' -Destination AsciiDoc-Editor-Windows-x64.zip
+
+      - name: Start both packages
+        run: |
+          # A project window gets its title only after the document has loaded.
+          ./tests/start-windows-app.ps1 (Join-Path $env:RUNNER_TEMP 'With project') '* — AsciiDoc Editor'
+          ./tests/start-windows-app.ps1 (Join-Path $env:RUNNER_TEMP 'To share') 'AsciiDoc Editor'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: AsciiDoc-Editor-Windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  # The quick start in README.md, on a clean computer. It doesn't hold up a release.
+  windows-checkout:
+    name: Windows quick start
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the WebAssembly target and Trunk
+        run: *windows-tools
+      - name: Build and start the app from the checkout
+        run: |
+          # The Windows PowerShell that every Windows computer has.
+          powershell -ExecutionPolicy Bypass -File tools\run-windows-app.ps1 -BuildOnly
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tests/start-windows-app.ps1 target/tauri-dev 'AsciiDoc Editor'
+
+  mac:
+    name: Mac (Apple silicon)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the WebAssembly target and Trunk
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -fsSL -o "$RUNNER_TEMP/trunk.tar.gz" "$TRUNK/trunk-aarch64-apple-darwin.tar.gz"
+          echo "764e299dd50d89442a4e96a236349f57961984b701e74d3dbdb39cd1c9f5101e  $RUNNER_TEMP/trunk.tar.gz" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/trunk"
+          tar -xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$RUNNER_TEMP/trunk"
+          echo "$RUNNER_TEMP/trunk" >> "$GITHUB_PATH"
+
+      - name: Test the editor, the project service, the app and packaging
+        run: |
+          cargo test --locked
+          cargo test --locked --manifest-path service/Cargo.toml
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --target-dir src-tauri/target
+          cargo test --locked --manifest-path tools/review/Cargo.toml
+          cargo build --locked --manifest-path service/Cargo.toml --bins --examples
+          python3 -B -m unittest -v tests.test_desktop_project tests.test_launcher tests.test_start_screen
+
+      - name: Build the app
+        run: |
+          trunk build --release --locked --dist target/preview-release
+          cargo review --mac --jobs "$(sysctl -n hw.ncpu)" --from-dist target/preview-release
+
+      - name: Create a PDF with the app's own tools, then start it
+        run: |
+          folder="$RUNNER_TEMP/Extracted app"
+          ditto -x -k "target/review/AsciiDoc Editor Mac arm64.zip" "$folder"
+          python3 tests/check_package.py project "$RUNNER_TEMP/Sample project"
+          python3 tests/check_package.py runtime \
+            "$folder/AsciiDoc Editor.app/Contents/Resources/runtime" "$RUNNER_TEMP/Sample project"
+          tests/start-mac-app.sh "$folder/AsciiDoc Editor.app"
+          mv "target/review/AsciiDoc Editor Mac arm64.zip" AsciiDoc-Editor-Mac-arm64.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: AsciiDoc-Editor-Mac-arm64.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    needs: [windows, mac]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er .version src-tauri/tauri.conf.json)
+          cat > notes.md <<NOTES
+          - **Windows (x64):** download \`AsciiDoc-Editor-Windows-x64.zip\`, extract all of it and open **AsciiDoc Editor.exe**.
+          - **Mac (Apple silicon, macOS 11 or later):** download \`AsciiDoc-Editor-Mac-arm64.zip\`, extract it and open **AsciiDoc Editor.app**.
+
+          The apps aren't signed, so your computer warns you the first time. See [how to open the app](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#open-the-editor-on-windows).
+          NOTES
+          gh release create "desktop-v$version-build.$GITHUB_RUN_NUMBER" \
+            packages/AsciiDoc-Editor-Windows-x64.zip packages/AsciiDoc-Editor-Mac-arm64.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "AsciiDoc Editor $version, build $GITHUB_RUN_NUMBER" \
+            --notes-file notes.md --generate-notes

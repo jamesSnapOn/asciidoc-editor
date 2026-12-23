@@ -20,20 +20,18 @@ pub struct Project {
     files: Files,
 }
 
-pub fn build() -> Result<Files> {
+pub fn build(jobs: usize) -> Result<Files> {
     let target = Path::new("src-tauri/target");
     let triple = if cfg!(windows) {
         "x86_64-pc-windows-msvc"
     } else {
         "x86_64-pc-windows-gnullvm"
     };
-    let mut cmd = build_command("cargo");
+    let mut cmd = build_command("cargo", jobs);
     cmd.args([
         "build",
         "--locked",
         "--release",
-        "--jobs",
-        "1",
         "--manifest-path",
         "src-tauri/Cargo.toml",
         "--target",
@@ -250,11 +248,7 @@ pub fn package(
     let compressed = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .compression_level(Some(1));
-    for (name, data) in [
-        ("index.html", editor.index.as_bytes()),
-        (&editor.js.0, &editor.js.1),
-        (&editor.wasm.0, &editor.wasm.1),
-    ] {
+    for (name, data) in editor.files() {
         zip.start_file(format!("runtime/web/{name}"), compressed)?;
         zip.write_all(data)?;
     }

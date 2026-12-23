@@ -83,6 +83,7 @@ const checks = [
     ["Preferences", "preferences-workflows.mjs", [`--url=${url}`]],
     ["Workspace", "workspace-workflows.mjs", [`--url=${url}`]],
     ["Start screen", "start-screen-workflows.mjs", [`--url=${url}`]],
+    ["Start screen of the project service", "project-launcher-workflows.mjs", []],
 ];
 const only = process.argv.slice(2);
 const results = [];

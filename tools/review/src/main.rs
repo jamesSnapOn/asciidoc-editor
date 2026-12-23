@@ -1,10 +1,12 @@
-//! Build the Windows desktop package in target/review.
+//! Build a desktop package in target/review.
+mod mac;
 mod publisher;
 mod web;
 mod windows;
 
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
+use publisher::Platform;
 use std::{
     env,
     fs::{self, File},
@@ -13,13 +15,18 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(about = "Build the Windows desktop package in target/review")]
+#[command(about = "Build the desktop app with its PDF publisher in target/review")]
 struct Options {
-    /// Accepted for existing scripts. Every build makes the Windows x64
-    /// package with the Tauri application and PDF publisher.
+    /// Build the Windows x64 ZIP. This is the default on every system.
     #[arg(long)]
     windows: bool,
-    /// Reuse a Trunk build.
+    /// Build the Mac app for Apple silicon. It needs a Mac with Apple silicon.
+    #[arg(long, conflicts_with_all = ["windows", "project_root"])]
+    mac: bool,
+    /// Number of parallel build jobs.
+    #[arg(long, default_value_t = 1)]
+    jobs: usize,
+    /// Reuse a Trunk build. Build it with --release for a package you share.
     #[arg(long)]
     from_dist: Option<PathBuf>,
     /// Include a writable copy of the project's publishing files.
@@ -42,7 +49,7 @@ fn run(cmd: &mut Command) -> Result<()> {
     Ok(())
 }
 
-fn build_command(program: &str) -> Command {
+fn build_command(program: &str, jobs: usize) -> Command {
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut cmd = Command::new("taskpolicy");
@@ -63,7 +70,7 @@ fn build_command(program: &str) -> Command {
         "RAYON_NUM_THREADS",
         "TOKIO_WORKER_THREADS",
     ] {
-        cmd.env(key, "1");
+        cmd.env(key, jobs.to_string());
     }
     cmd
 }
@@ -78,9 +85,12 @@ fn build_lock(dir: &Path) -> Result<File> {
     Ok(lock)
 }
 
-/// The files a build writes into `out`.
-fn outputs(out: &Path) -> [PathBuf; 1] {
-    [out.join("AsciiDoc Editor Windows x64.zip")]
+/// The package that a build writes into `out`.
+fn output(out: &Path, platform: Platform) -> PathBuf {
+    out.join(match platform {
+        Platform::Windows => "AsciiDoc Editor Windows x64.zip",
+        Platform::Mac => "AsciiDoc Editor Mac arm64.zip",
+    })
 }
 
 fn repo() -> PathBuf {
@@ -89,6 +99,15 @@ fn repo() -> PathBuf {
 
 fn main() -> Result<()> {
     let args = Options::parse();
+    ensure!(
+        !args.mac || cfg!(all(target_os = "macos", target_arch = "aarch64")),
+        "Build the Mac app on a Mac with Apple silicon"
+    );
+    let platform = if args.mac {
+        Platform::Mac
+    } else {
+        Platform::Windows
+    };
     env::set_current_dir(repo())?;
     let out = Path::new("target/review");
     fs::create_dir_all(out)?;
@@ -102,17 +121,15 @@ fn main() -> Result<()> {
     let dist = match args.from_dist {
         Some(path) => path,
         None => {
-            let path = PathBuf::from("target/preview");
+            let path = PathBuf::from("target/preview-release");
             let trunk = if cfg!(unix) && Path::new("target/local-tools/trunk").is_file() {
                 "target/local-tools/trunk"
             } else {
                 "trunk"
             };
-            let mut cmd = build_command(trunk);
-            cmd.env("CARGO_PROFILE_DEV_DEBUG", "0")
-                .env("CARGO_PROFILE_DEV_STRIP", "symbols")
-                .env("NO_COLOR", "true")
-                .args(["build", "--locked", "--dist"])
+            let mut cmd = build_command(trunk, args.jobs);
+            cmd.env("NO_COLOR", "true")
+                .args(["build", "--release", "--locked", "--dist"])
                 .arg(&path);
             if cfg!(unix) {
                 cmd.arg("--offline");
@@ -123,11 +140,19 @@ fn main() -> Result<()> {
     };
     let editor = web::Editor::load(&dist)?;
     editor.check_desktop()?;
-    let publisher = publisher::stage()?;
-    let native = windows::build()?;
-    let [path] = outputs(out);
-    windows::package(&path, &editor, &native, publisher.path(), project)?;
-    println!("Windows editor: {}", path.display());
+    let publisher = publisher::stage(platform)?;
+    let path = output(out, platform);
+    match platform {
+        Platform::Windows => {
+            let native = windows::build(args.jobs)?;
+            windows::package(&path, &editor, &native, publisher.path(), project)?;
+        }
+        Platform::Mac => {
+            let native = mac::build(args.jobs)?;
+            mac::package(&path, &editor, &native, publisher.path())?;
+        }
+    }
+    println!("Desktop editor: {}", path.display());
     Ok(())
 }
 
@@ -141,6 +166,16 @@ mod tests {
             vec!["review", "--windows", "--document", "book.asc"],
             vec!["review", "--windows", "--project-root", "docs"],
             vec!["review", "--template-directory", "themes"],
+            vec!["review", "--mac", "--windows"],
+            // The Mac app carries no project.
+            vec![
+                "review",
+                "--mac",
+                "--project-root",
+                "a",
+                "--document",
+                "b.adoc",
+            ],
         ] {
             assert!(Options::try_parse_from(args).is_err());
         }
@@ -167,7 +202,10 @@ mod tests {
             assert!(Options::try_parse_from(args).is_ok());
         }
         let out = Path::new("out");
-        assert_eq!(outputs(out), [out.join("AsciiDoc Editor Windows x64.zip")]);
+        assert_eq!(
+            output(out, Platform::Windows),
+            out.join("AsciiDoc Editor Windows x64.zip")
+        );
     }
 
     #[test]
@@ -177,7 +215,7 @@ mod tests {
         assert!(build_lock(dir.path()).is_err());
         drop(lock);
         build_lock(dir.path())?;
-        let cmd = build_command("cargo");
+        let cmd = build_command("cargo", 1);
         for key in [
             "CARGO_BUILD_JOBS",
             "RAYON_NUM_THREADS",
