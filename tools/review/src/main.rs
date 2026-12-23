@@ -4,12 +4,12 @@ mod publisher;
 mod web;
 mod windows;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use publisher::Platform;
 use std::{
     env,
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -76,13 +76,19 @@ fn build_command(program: &str, jobs: usize) -> Command {
 }
 
 fn build_lock(dir: &Path) -> Result<File> {
+    // Windows can't lock a file that is open only for appending.
     let lock = File::options()
         .create(true)
+        .read(true)
         .append(true)
         .open(dir.join("quiet-build.lock"))?;
-    lock.try_lock()
-        .context("Another quiet build is already running. No job was queued.")?;
-    Ok(lock)
+    match lock.try_lock() {
+        Ok(()) => Ok(lock),
+        Err(TryLockError::WouldBlock) => {
+            bail!("Another quiet build is already running. No job was queued.")
+        }
+        Err(TryLockError::Error(e)) => Err(e).context("Cannot lock the build folder"),
+    }
 }
 
 /// The package that a build writes into `out`.
@@ -212,7 +218,8 @@ mod tests {
     fn build_is_exclusive_and_limits_parallelism() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let lock = build_lock(dir.path())?;
-        assert!(build_lock(dir.path()).is_err());
+        let refused = build_lock(dir.path()).unwrap_err().to_string();
+        assert!(refused.contains("already running"), "{refused}");
         drop(lock);
         build_lock(dir.path())?;
         let cmd = build_command("cargo", 1);

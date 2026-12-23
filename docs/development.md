@@ -111,6 +111,14 @@ A separate job, **Windows quick start**, runs
 [`tools/run-windows-app.ps1`](../tools/run-windows-app.ps1) on a clean
 computer. It doesn't hold up a release.
 
+GitHub is sometimes short of Macs. It then cancels **Mac (Apple silicon)**
+after about 15 minutes, before the job starts, and marks the run as failed. The
+[retry workflow](../.github/workflows/retry-desktop.yml) runs the job again,
+up to six attempts in all, and keeps the finished Windows package. It doesn't
+retry a test or build that fails, or a run that a newer push replaces. If all
+the attempts fail, open the run later and choose **Re-run jobs → Re-run failed
+jobs**.
+
 To build both packages without publishing them, for example from another
 branch, choose **Actions → Desktop apps → Run workflow**. The packages are
 attached to the finished run.
