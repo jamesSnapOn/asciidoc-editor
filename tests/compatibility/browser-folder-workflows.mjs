@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-import {guardProjectSource} from "./editor-workflow.mjs";
+import {guardProjectSource, openFromStart} from "./editor-workflow.mjs";
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
 const url = process.argv.find(arg => arg.startsWith("--url="))?.slice(6) ?? "http://127.0.0.1:8081/";
@@ -36,13 +36,13 @@ try {
         for (let n = 10; n < 50; ++n) await create("images",`View ${n}.svg`,svg);
         window.showDirectoryPicker = async () => root;
     }, {manual,topic});
+    // The manual opens alone first, from the start screen, so its include
+    // needs the folder.
+    await openFromStart(page, {name: "Guide.asc", text: manual});
     await btn(page,"Open project").click();
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({state:"detached"});
-    await page.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
-        name: "Guide.asc", mimeType:"text/plain", buffer:Buffer.from(manual)
-    });
     await canvas(page).locator("a[data-edit-include]").click();
     const dialog = page.getByRole("dialog");
     await btn(dialog,"Choose folder…").click();
@@ -145,12 +145,14 @@ try {
         const handle = await folder.getFileHandle("Guide.asc");
         return (await handle.getFile()).text();
     }), "= External change");
-    await context.addCookies([
-        {name:"ade_language", value:"sv", url},
-        {name:"ade_theme", value:"dark", url}
-    ]);
+    // The language and appearance this browser keeps for the start screen.
+    await page.evaluate(() => {
+        const settings = JSON.parse(localStorage.getItem("ade_settings"));
+        localStorage.setItem("ade_settings", JSON.stringify({...settings, language: "sv", appearance: "dark"}));
+    });
     const swedish = await context.newPage();
     await swedish.goto(url);
+    await openFromStart(swedish, {name: "Guide.asc", text: manual, label: "Öppna fil…"});
     await btn(swedish, "Öppna projekt").click();
     const modal = swedish.getByRole("dialog",{name:"Öppna projekt"});
     await btn(modal,"Välj mapp…").waitFor();

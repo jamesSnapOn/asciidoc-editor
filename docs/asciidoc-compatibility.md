@@ -45,9 +45,17 @@ That contract lets an unknown or future construct survive editing until a proces
 
 ## Browser audit
 
-The [starter fixtures](../tests/compatibility/cases.json) are standalone examples that use synthetic content. The [runner](../tests/compatibility/run.mjs) opens each fixture in a fresh browser session, checks its rendered target, downloads the untouched source, and tries a targeted visual edit. It compares the downloaded bytes with the expected file and checks that the edited target renders again after reopening. Separate toolbar cases exercise commands with undo and redo. All actions run in Rich text mode.
+The [starter fixtures](../tests/compatibility/cases.json) are standalone examples that use synthetic content. The [runner](../tests/compatibility/run.mjs) opens each fixture in a fresh browser session, starting from **Open file…** on the start screen. It checks its rendered target, downloads the untouched source, and tries a targeted visual edit. It compares the downloaded bytes with the expected file and checks that the edited target renders again after reopening. Separate toolbar cases exercise commands with undo and redo. All actions run in Rich text mode.
 
-Run the audit from the editor repository with the local Trunk server running, Node.js, and Chrome installed. If Playwright is installed in the workspace, run `node tests/compatibility/run.mjs`. For an isolated installation, use the commands below. Playwright also supports selecting an installed Chromium-based browser with `BROWSER_CHANNEL`. [Playwright browser requirements](https://playwright.dev/docs/browsers)
+To run this audit with the other core checks, run
+`node tests/compatibility/core.mjs`. It needs only Node.js, Chrome,
+Playwright and the builds in this repository. See
+[Run the browser checks](development.md#run-the-browser-checks).
+
+To run the audit on its own, serve the web build, for example with
+`trunk serve --address 127.0.0.1 --port 8081`, and pass its address.
+Playwright also supports selecting an installed Chromium-based browser
+with `BROWSER_CHANNEL`. [Playwright browser requirements](https://playwright.dev/docs/browsers)
 
 ```bash
 npm install --prefix target/compatibility-tools playwright
@@ -73,13 +81,21 @@ The project checks launch the resulting binary with a temporary project
 for each workflow. Set `EDITOR_PROJECT_SERVICE` to its absolute path if
 you use a custom Cargo target directory.
 
-Run the browser checks sequentially on a static build. Set `EDITOR_DIST`
-to the directory the test publishers should serve and `ASCIIDOCTOR_PDF`
-to the publishing executable. The full check uses Chrome, Playwright,
-Poppler, a Python interpreter with Pillow and pypdf in `PDF_GEOMETRY_PYTHON`,
-and the configured Ruby installations for Rouge, Mathematical, PlantUML and
-Graphviz. The full media test generates short local clips with ffmpeg.
-Select two working templates with `PDF_TABLE_TEMPLATE` and `PDF_SECOND_TEMPLATE`.
+### Optional: the full publishing run
+
+The full run adds the published PDF to every check. It needs the optional
+tools listed in [Run the browser checks](development.md#optional-checks).
+Any check whose tool is missing prints `Skipped` and the tool it needs.
+
+Run the browser checks sequentially on a static build. The tests serve
+`target/preview` unless you set `EDITOR_DIST`. Set `ASCIIDOCTOR_PDF` to the
+publishing executable if it isn't on `PATH` or in `target/pdf-gems`.
+The full check uses Chrome, Playwright, Poppler, a Python interpreter with
+Pillow and pypdf in `PDF_GEOMETRY_PYTHON`, and the configured Ruby
+installations for Rouge, Mathematical, PlantUML and Graphviz. The full
+media test generates short local clips with ffmpeg.
+Select two working templates with `PDF_TABLE_TEMPLATE` and `PDF_SECOND_TEMPLATE`,
+using the names shown in your test service's template picker.
 Before starting the test service, copy `tests/compatibility/fixtures/running-fields-theme.yml`
 into the disposable project's `_themes` directory to test editable footer fields.
 In that same directory, create `invalid-theme.yml` containing `extends: [`
@@ -89,7 +105,7 @@ The template workflow saves real copies there. Project tests use temporary
 files and loopback publishers.
 
 ```sh
-export PDF_TABLE_TEMPLATE=Treadreader PDF_SECOND_TEMPLATE='Treadreader Emea Ramp'
+export PDF_TABLE_TEMPLATE='First template' PDF_SECOND_TEMPLATE='Second template'
 export PDF_RUNNING_TEMPLATE_FILE=running-fields-theme.yml
 export PDF_INVALID_TEMPLATE=Invalid PDF_INVALID_TEMPLATE_FILE=invalid-theme.yml
 node tests/compatibility/run.mjs 'http://127.0.0.1:8082/?pdf-preview&writer-templates' --strict --report=target/editor.json
@@ -158,6 +174,8 @@ sequentially and retains only checksums of the rendered pages.
 
 ### Desktop checks on 15 December 2026
 
+*Sample A* and *Sample B* below are two PDF templates from a private sample project that isn't part of this repository.
+
 Chrome 159 exercised all 34 [writer stories](asciidoc-formatting-coverage.md)
 with Source hidden. The editor checks combine a full run, added workflows
 and focused reruns after changes. Only the latest result for an ID counts.
@@ -186,9 +204,9 @@ block directives or unmapped includes were found in this collection. The
 audit checks editing references in standalone files. Actual resolution
 is covered separately by the project and PDF checks.
 
-The read-only Flush Frame comparison matched the direct publishing run
+The read-only comparison of a 32-page document from the private sample project matched the direct publishing run
 on all 32 pages and 46 links, including text, page boxes and 72 DPI
-rendering. Treadreader and Treadreader Emea Ramp produced usable previews.
+rendering. Two other documents from the same project produced usable previews.
 The diagnostic test uses a deliberately malformed theme in a disposable project.
 
 The results cover the named actions and configurations. Arbitrary extensions,
@@ -303,17 +321,17 @@ paragraph stays editable through its inline code, bold phrase, hard break,
 and adjacent soft wrap. An imported disclosure keeps its trailing spaces
 and authored hard break when its text is edited. Enter between two sentences
 keeps both paragraphs inside the same disclosure. The tests save, undo and
-reopen the exact AsciiDoc. Additional runs in Default and Treadreader cover
+reopen the exact AsciiDoc. Additional runs in Default and Sample A cover
 pasting a multi-level outline into the first paragraph of a new Book and
 editing nested list items stored inside a quoted CSV or TSV cell. Pinned
-Treadreader runs also verify the nested list when a preceding item owns a
+Sample A runs also verify the nested list when a preceding item owns a
 compact admonition and when a peer list follows outside the cell.
 Enter also splits a list item inside a quoted CSV or TSV cell. Chrome
 checks focus, immediate typing, exact neighboring fields, Undo and reopen.
 An Enter at the end of the last item creates an editable sibling. The
-pinned Treadreader PDF keeps the original item and its attachment in order.
+pinned Sample A PDF keeps the original item and its attachment in order.
 
-Default and Treadreader also pass moving an authored keyboard shortcut,
+Default and Sample A also pass moving an authored keyboard shortcut,
 button label, menu path, or live document attribute through the clipboard.
 The destination resolves the authored attribute in its local context and
 the PDF prints the selected variant. Chrome verifies exact source, Undo,
@@ -323,9 +341,11 @@ intact and keeps the original source available.
 
 ## Publishing preview check
 
+*Sample A* and *Sample B* below are two PDF templates from a private sample project that isn't part of this repository.
+
 The local preview and direct publishing command both used Asciidoctor PDF
-2.3.28 with Asciidoctor 2.0.26 from the manual's publishing working directory.
-The Flush Frame manual produced 32 A4 pages in both runs. Extracted text and
+2.3.28 with Asciidoctor 2.0.26 from the document's publishing working directory.
+The sample document produced 32 A4 pages in both runs. Extracted text and
 page breaks matched, all 32 pages had identical rendered pixels at 72 DPI,
 and all 46 internal link annotations matched. The local publishing profile also
 assembles all 17 directly and transitively included files in the HTML editing
@@ -344,18 +364,18 @@ opened the existing link form with its label and target populated. Chrome
 verified Escape, repairing it by choosing the destination, exact source,
 the actual named PDF destination, Undo, and reopening.
 
-A separate blank draft used the TreadReader theme selected in **New document**.
+A separate blank draft used the Sample A theme selected in **New document**.
 Both test paragraphs appeared on page 1 before the edit. The second moved to
 page 2 after inserting a page break in Rich text. The template, author, text,
 and break survived saving and reopening the AsciiDoc file.
 
-A second draft selected **Treadreader Emea Ramp**, A4, and landscape in the
+A second draft selected **Sample B**, A4, and landscape in the
 visual settings. Its two paragraphs began on page 1. Adding a break moved
 the second paragraph to page 2, and Undo returned it to page 1. The generated
 PDFs had 2, 3, and 2 pages respectively, including the theme's additional
 page, and each used the requested 841.89 × 595.28 pt landscape page size.
 
-A publishing layout comparison used the internal CustomerDocumentation theme.
+A publishing layout comparison used the private sample project's theme.
 Changing the left and right margins to 30 mm moved the body text from
 72.00 to 85.04 pt. Branded running content and the back cover still appeared.
 The converter also verified omitting the cover, substituting a blank page
@@ -399,7 +419,7 @@ constructs, and incomplete input during editing.
 ## Implementation sequence
 
 1. **Make edits target the source that produced the preview.** Represent the loaded document as original bytes keyed by file and revision. Give each editable field a verified source span and an operation that can express the intended edit. Validate source ownership and expected bytes before applying an atomic patch. Use parser provenance across every covered line and account for Unicode coordinate differences between the browser, parser and file. Protect text that belongs to a different file, inactive conditional branch, sibling node or block delimiter. Begin with ordinary paragraphs and shared commands that can replace whole blocks. [Paragraph marking](../src/wysiwyg.rs#L128) · [Wrapper command](../src/wysiwyg.rs#L983) · [Existing prose projection](../src/prose.rs#L38) · [Existing TOC patch](../src/toc.rs#L102)
-2. **Verify the first publishing profile.** Pin the modern Asciidoctor Ruby HTML5 version and options as the reference for the visual preview, alongside the Rust versions in `Cargo.lock`. Exercise Asciidoctor PDF with the same input and the actual theme settings because the documentation project uses that pipeline. Run fixture comparisons for semantics such as anchor targets, table structure and included content. A project fixture should include nested and shared partials, assets and conditional variants. Edit from the composed preview, assert the owning file changed, and undo the operation atomically. Expand to additional profiles with their own version pins and fixtures. [Current parser entry point](../src/render.rs#L117) · [Single-file Open and Save](../src/app.rs#L1036)
+2. **Verify the first publishing profile.** Pin the modern Asciidoctor Ruby HTML5 version and options as the reference for the visual preview, alongside the Rust versions in `Cargo.lock`. Exercise Asciidoctor PDF with the same input and the actual theme settings because the documentation project uses that pipeline. Run fixture comparisons for semantics such as anchor targets, table structure and included content. A project fixture should include nested and shared partials, assets and conditional variants. Edit from the composed preview, assert the owning file changed, and undo the operation atomically. Expand to additional profiles with their own version pins and fixtures. [Current parser entry point](../src/render.rs#L117) · [Single-file Open and Save](../src/app.rs#L6274)
 3. **Close visual workflow gaps by feature family.** Give the writer controls for properties and structure as well as text entry. Prioritize operations that are common or expose source loss, then add controls for complex tables, footnotes, document settings, cross-references, attributes, and project content. Treat any task requiring Source mode as an open authoring gap for its profile. A profile is ready for the writer when all required actions pass with Source mode unused, the saved files publish with the selected toolchain, and a writer completes representative tasks in the editor.
 
 ### Block deletion

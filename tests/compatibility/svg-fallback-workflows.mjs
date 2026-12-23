@@ -31,7 +31,7 @@ async function supplyAssets(page, testPng) {
 }
 
 async function checkFallback(page, image, target) {
-    const displayed = image.and(page.frameLocator(".preview > iframe").locator(`img[src$="${target}"]`));
+    const displayed = image.and(page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe").locator(`img[src$="${target}"]`));
     await displayed.waitFor();
     // The URL changes before it decodes. Wait for the raster itself to be ready.
     await displayed.evaluate(img => img.decode());

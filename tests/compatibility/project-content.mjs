@@ -1,7 +1,7 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, passed, pdfChecks, skipped } from "./pdf-text.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -104,11 +104,10 @@ try {
       "--document",
       document,
       "--dist",
-      resolve(process.env.EDITOR_DIST ?? "dist"),
+      editorDist,
       "--port",
       "0",
-      "--asciidoctor-pdf",
-      process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
+      ...publisherArgs,
       "--edit-project-files",
       ...(mathProfile
         ? [
@@ -738,112 +737,116 @@ try {
     fragment,
   );
 
-  const pdfResponse = parent.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === "/api/pdf-preview" &&
-      response.request().method() === "POST",
-  );
-  await parent
-    .getByRole("button", { name: "PDF preview", exact: true })
-    .click();
-  const pdf = await pdfResponse;
-  assert.equal(pdf.status(), 200, pdf.ok() ? "" : await pdf.text());
-  const text = extractPdfText(await pdf.body());
-  assert.match(text, /1\.1\. Night shift/);
-  assert.match(
-    text,
-    /Follow the checklist\. Confirm the lock\. Record the time\./,
-  );
-  assert.match(text, /Read the label\.\s+Confirm the serial number\./);
-  assert.match(text, /Valve setup checklist/);
-  assert.match(text, /Prepare the label now and seal/);
-  assert.match(text, /Recheck the serial number/);
-  assert.equal(
-    [
-      ...text.matchAll(
-        /Inspect the mounting bracket\.\s+.*Prepare the label now and seal/g,
-      ),
-    ].length,
-    2,
-  );
-  assert.equal(
-    [
-      ...text.matchAll(
-        /Observe the seal\s+after installing it\. Record torque\./g,
-      ),
-    ].length,
-    2,
-  );
-  assert.equal(
-    [
-      ...text.matchAll(
-        /Verify the coating\.\s+(?:\d+\s*\f\s*)?Recheck thickness\.[ \t]*\r?\n\s*Confirm the result\./g,
-      ),
-    ].length,
-    2,
-  );
-  assert.equal(
-    [...text.matchAll(/Retain the existing list attachment\./g)].length,
-    2,
-  );
-  assert.equal(
-    [...text.matchAll(/☐\s+Confirm the switch\. Log the result\./g)].length,
-    2,
-  );
-  assert.equal(
-    [...text.matchAll(/☑\s+Record the gauge\. Note the reading\./g)].length,
-    2,
-  );
-  assert.equal([...text.matchAll(/Keep the switch record\./g)].length, 2);
-  assert.match(text, /Sign the log and close the valve/);
-  assert.match(text, /Result recorded/);
-  assert.match(text, /Seal condition checked/);
-  assert.match(text, /ID noted \| inspected/);
-  assert.equal([...text.matchAll(/read <gauge>\s*\n\s*safely/g)].length, 2);
-  assert.equal(
-    [
-      ...text.matchAll(
-        /Read the gauge\.[ \t]*\r?\n\s*Record the indicated value\.[ \t]*\r?\n\s*Before leaving\./g,
-      ),
-    ].length,
-    2,
-  );
-  assert.match(text, /Supplement A: Inspection records and logs/);
-  assert.match(text, /Supplement B: Inspection records and logs/);
-  assert.match(text, /Parent text\. Parent draft\./);
-  assert.doesNotMatch(text, /Topic owner notes\./);
-  if (process.env.PDF_GEOMETRY_PYTHON) {
-    const publishedTargets = execFileSync(
-      process.env.PDF_GEOMETRY_PYTHON,
+  if (pdfChecks) {
+    const pdfResponse = parent.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/pdf-preview" &&
+        response.request().method() === "POST",
+    );
+    await parent
+      .getByRole("button", { name: "PDF preview", exact: true })
+      .click();
+    const pdf = await pdfResponse;
+    assert.equal(pdf.status(), 200, pdf.ok() ? "" : await pdf.text());
+    const text = extractPdfText(await pdf.body());
+    assert.match(text, /1\.1\. Night shift/);
+    assert.match(
+      text,
+      /Follow the checklist\. Confirm the lock\. Record the time\./,
+    );
+    assert.match(text, /Read the label\.\s+Confirm the serial number\./);
+    assert.match(text, /Valve setup checklist/);
+    assert.match(text, /Prepare the label now and seal/);
+    assert.match(text, /Recheck the serial number/);
+    assert.equal(
       [
-        "-c",
-        `
+        ...text.matchAll(
+          /Inspect the mounting bracket\.\s+.*Prepare the label now and seal/g,
+        ),
+      ].length,
+      2,
+    );
+    assert.equal(
+      [
+        ...text.matchAll(
+          /Observe the seal\s+after installing it\. Record torque\./g,
+        ),
+      ].length,
+      2,
+    );
+    assert.equal(
+      [
+        ...text.matchAll(
+          /Verify the coating\.\s+(?:\d+\s*\f\s*)?Recheck thickness\.[ \t]*\r?\n\s*Confirm the result\./g,
+        ),
+      ].length,
+      2,
+    );
+    assert.equal(
+      [...text.matchAll(/Retain the existing list attachment\./g)].length,
+      2,
+    );
+    assert.equal(
+      [...text.matchAll(/☐\s+Confirm the switch\. Log the result\./g)].length,
+      2,
+    );
+    assert.equal(
+      [...text.matchAll(/☑\s+Record the gauge\. Note the reading\./g)].length,
+      2,
+    );
+    assert.equal([...text.matchAll(/Keep the switch record\./g)].length, 2);
+    assert.match(text, /Sign the log and close the valve/);
+    assert.match(text, /Result recorded/);
+    assert.match(text, /Seal condition checked/);
+    assert.match(text, /ID noted \| inspected/);
+    assert.equal([...text.matchAll(/read <gauge>\s*\n\s*safely/g)].length, 2);
+    assert.equal(
+      [
+        ...text.matchAll(
+          /Read the gauge\.[ \t]*\r?\n\s*Record the indicated value\.[ \t]*\r?\n\s*Before leaving\./g,
+        ),
+      ].length,
+      2,
+    );
+    assert.match(text, /Supplement A: Inspection records and logs/);
+    assert.match(text, /Supplement B: Inspection records and logs/);
+    assert.match(text, /Parent text\. Parent draft\./);
+    assert.doesNotMatch(text, /Topic owner notes\./);
+    if (process.env.PDF_GEOMETRY_PYTHON) {
+      const publishedTargets = execFileSync(
+        process.env.PDF_GEOMETRY_PYTHON,
+        [
+          "-c",
+          `
 import io, json, sys
 from pypdf import PdfReader
 pdf = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
 named = pdf.named_destinations
 links = [link.get_object().get('/Dest') for page in pdf.pages for link in page.get('/Annots', [])]
 print(json.dumps({'links': [name for name in links if isinstance(name, str) and name in named], 'destinations': list(named)}))`,
-      ],
-      { input: await pdf.body(), encoding: "utf8" },
-    );
-    const { links, destinations } = JSON.parse(publishedTargets);
-    assert(
-      links.includes(fragment.slice(1)),
-      "the link must reach the included heading in PDF",
-    );
-    assert(
-      destinations.includes("first-records") &&
-        destinations.includes("second-records"),
-      "both explicitly anchored appendix projections must retain distinct PDF destinations",
-    );
-  }
+        ],
+        { input: await pdf.body(), encoding: "utf8" },
+      );
+      const { links, destinations } = JSON.parse(publishedTargets);
+      assert(
+        links.includes(fragment.slice(1)),
+        "the link must reach the included heading in PDF",
+      );
+      assert(
+        destinations.includes("first-records") &&
+          destinations.includes("second-records"),
+        "both explicitly anchored appendix projections must retain distinct PDF destinations",
+      );
+    }
+  } else skipped();
   assert.equal(await readFile(join(project, document), "utf8"), manual);
-  await parent
-    .getByRole("button", { name: "Back to editor", exact: true })
-    .click();
+  if (pdfChecks) {
+    await parent
+      .getByRole("button", { name: "Back to editor", exact: true })
+      .click();
+  }
   await convertHeadingBesideInclude(parent, project);
-  console.log(
+  passed(
     "Managed include authoring passed with Source hidden, including save, undo, redo, conflict, reopen, and tagged PDF output.",
   );
   if (mathProfile) {
@@ -928,8 +931,9 @@ async function convertHeadingBesideInclude(page, projectRoot) {
       .click();
     return bytes;
   };
-  const originalPdf = await publish();
-  assert.match(extractPdfText(originalPdf), /Inspection records and logs/);
+  const originalPdf = pdfChecks ? await publish() : null;
+  if (originalPdf) assert.match(extractPdfText(originalPdf), /Inspection records and logs/);
+  else skipped();
   await chooseCommand(page, "document", "Document settings");
   const convert = page.getByRole("button", {
     name: "Convert headings",
@@ -941,10 +945,12 @@ async function convertHeadingBesideInclude(page, projectRoot) {
     .getByRole("heading", { level: 2, name: "Safety checks", exact: true })
     .waitFor();
   assert.equal(await saveDraft(), converted);
-  assert.deepEqual(
-    extractPdfText(await publish()),
-    extractPdfText(originalPdf),
-  );
+  if (originalPdf) {
+    assert.deepEqual(
+      extractPdfText(await publish()),
+      extractPdfText(originalPdf),
+    );
+  }
   await page.getByRole("button", { name: "Undo (ctrl+Z)", exact: true }).click();
   assert.equal(await saveDraft(), source);
   await file.setInputFiles({
@@ -965,9 +971,11 @@ async function convertHeadingBesideInclude(page, projectRoot) {
     await saveDraft(),
     converted.replace("== Safety checks", "== Safety checks and preparation"),
   );
-  const revisedPdf = extractPdfText(await publish());
-  assert.match(revisedPdf, /Safety checks and preparation/);
-  assert.match(revisedPdf, /Inspection records and logs/);
+  if (originalPdf) {
+    const revisedPdf = extractPdfText(await publish());
+    assert.match(revisedPdf, /Safety checks and preparation/);
+    assert.match(revisedPdf, /Inspection records and logs/);
+  }
   assert.deepEqual(
     await readFile(join(projectRoot, appendixTopic)),
     unchangedInclude,

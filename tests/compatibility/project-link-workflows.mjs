@@ -1,4 +1,5 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs, publisherCommand } from "./project-service.mjs";
+import { geometryChecks, pdfPython, skipped } from "./pdf-text.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
@@ -80,8 +81,8 @@ try {
     await writeFile(join(root, "topics", "Excerpt.txt"), "A listing excerpt.\n");
     server = spawn(projectService, [
         "--project-root", root, "--document", owner,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, "--edit-project-files",
     ]);
     const url = await serverUrl(server);
     url.searchParams.set("from", owner);
@@ -222,12 +223,13 @@ try {
     await page.locator(".document-tabs [aria-selected=true] + .close-tab").click();
     await verifyFiles(legacyLink);
 
-    const [published] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
-        page.getByRole("button", {name: "PDF preview", exact: true}).click(),
-    ]);
-    assert.equal(published.status(), 200, published.ok() ? "" : await published.text());
-    const report = execFileSync(process.env.PDF_GEOMETRY_PYTHON ?? "python3", ["-c", `
+    if (geometryChecks) {
+        const [published] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
+            page.getByRole("button", {name: "PDF preview", exact: true}).click(),
+        ]);
+        assert.equal(published.status(), 200, published.ok() ? "" : await published.text());
+        const report = execFileSync(pdfPython, ["-c", `
 import io, json, sys
 from pypdf import PdfReader
 pdf = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
@@ -238,10 +240,11 @@ for page in pdf.pages:
         if action.get("/S") == "/URI":
             urls.append(action.get("/URI"))
 print(json.dumps(urls))`], {input: await published.body(), encoding: "utf8"});
-    assert.deepEqual(JSON.parse(report), ["../topics/Pump%2070%25%20guide.v2.pdf#_maintenance"]);
-    console.log("Source-hidden project link creation and editing passed directory search, heading selection, cancel, exact owner-only save, Undo/Redo, reopen, and pinned PDF URI.");
+        assert.deepEqual(JSON.parse(report), ["../topics/Pump%2070%25%20guide.v2.pdf#_maintenance"]);
+        await page.getByRole("button", {name: "Back to editor", exact: true}).click();
+    } else skipped("PDF geometry checks");
+    console.log("Source-hidden project link creation and editing passed directory search, heading selection, cancel, exact owner-only save, Undo/Redo and reopen.");
 
-    await page.getByRole("button", {name: "Back to editor", exact: true}).click();
     await link.press("Alt+Enter");
     await headings.waitFor();
     const logicalDestinations = [
@@ -281,14 +284,15 @@ print(json.dumps(urls))`], {input: await published.body(), encoding: "utf8"});
     await headings.waitFor();
     assert.equal(await headings.inputValue(), "gauge-position");
     await page.keyboard.press("Escape");
-    const [figureReference] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
-        page.getByRole("button", {name: "PDF preview", exact: true}).click(),
-    ]);
-    assert.equal(figureReference.status(), 200);
-    const targetPdf = join(root, "pump-output.pdf");
-    execFileSync(process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", ["-o", targetPdf, join(root, legacyTopic)]);
-    const proof = JSON.parse(execFileSync(process.env.PDF_GEOMETRY_PYTHON ?? "python3", ["-c", `
+    if (geometryChecks) {
+        const [figureReference] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
+            page.getByRole("button", {name: "PDF preview", exact: true}).click(),
+        ]);
+        assert.equal(figureReference.status(), 200);
+        const targetPdf = join(root, "pump-output.pdf");
+        execFileSync(publisherCommand.file, ["-o", targetPdf, join(root, legacyTopic)], {env: publisherCommand.env});
+        const proof = JSON.parse(execFileSync(pdfPython, ["-c", `
 import io, json, sys
 from pypdf import PdfReader
 source = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
@@ -296,9 +300,11 @@ target = PdfReader(sys.argv[1])
 outbound = [entry.get_object().get('/A', {}).get('/URI') for page in source.pages for entry in page.get('/Annots', [])]
 print(json.dumps({'links': [url for url in outbound if url], 'targets': list(target.named_destinations)}))
 `, targetPdf], {input: await figureReference.body(), encoding: "utf8"}));
-    assert.deepEqual(proof.links, ["../topics/Pump%2070%25%20guide.v2.pdf#gauge-position"]);
-    for (const [, id] of logicalDestinations) assert(proof.targets.includes(id), id);
-    console.log("Source-hidden project destination picker and exact owner-only repair verified named blocks and bookmarks with the pinned PDFs.");
+        assert.deepEqual(proof.links, ["../topics/Pump%2070%25%20guide.v2.pdf#gauge-position"]);
+        for (const [, id] of logicalDestinations) assert(proof.targets.includes(id), id);
+        console.log("The pinned PDFs contain the chosen named blocks and bookmarks.");
+    } else skipped("PDF geometry checks");
+    console.log("Source-hidden project destination picker and exact owner-only repair verified named blocks and bookmarks.");
 
     const retiredLink = figureLink.replace("#gauge-position,", "#retired-gauge,");
     await writeFile(join(root, owner), retiredLink);

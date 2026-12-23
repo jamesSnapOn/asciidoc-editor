@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, pdfChecks, skipped, passed } from "./pdf-text.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
@@ -43,8 +43,8 @@ try {
     await writeFile(pathFor(ownerFile), owner);
     server = spawn(projectService, [
         "--project-root", project, "--document", rootFile,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, "--edit-project-files",
     ]);
     const url = await serverUrl(server);
     browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
@@ -78,6 +78,7 @@ try {
         await check(expected);
     };
     const publish = async () => {
+        if (!pdfChecks) return skipped();
         const [response] = await Promise.all([
             page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
             page.getByRole("button", {name: "PDF preview", exact: true}).click(),
@@ -152,7 +153,7 @@ assert any(annot.get_object().get("/Dest") == "must-stay" for page in pdf.pages 
         assert.equal(await doomed.count(), 0);
         assert.equal(await last.count(), 0);
         await check(bothRemoved);
-        console.log(`Source-hidden deletion preserved ${sole ? "the sole paragraph’s undo path" : "both neighbors and exact tagged source"}, and the pinned PDF reflects the removal.`);
+        passed(`Source-hidden deletion preserved ${sole ? "the sole paragraph’s undo path" : "both neighbors and exact tagged source"}, and the pinned PDF reflects the removal.`);
     }
 } finally {
     await browser?.close();

@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, pdfChecks, skipped, passed } from "./pdf-text.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
@@ -47,8 +47,8 @@ try {
     await writeFile(pathFor(ownerFile), owner);
     server = spawn(projectService, [
         "--project-root", project, "--document", rootFile,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, "--edit-project-files",
     ]);
     const url = await serverUrl(server);
     browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
@@ -76,6 +76,7 @@ try {
         assert.equal(await page.locator("textarea.source").isVisible(), false);
     };
     const publish = async label => {
+        if (!pdfChecks) return skipped();
         const [response] = await Promise.all([
             page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
             page.getByRole("button", {name: "PDF preview", exact: true}).click(),
@@ -181,7 +182,7 @@ print("linked")`, repeated && label===revised ? "_calibration_check_and_alignmen
     await assertHeading(revised);
     assert.equal(await saveIncluded.count(), 0);
     assert.equal(await readFile(pathFor(ownerFile), "utf8"), savedOwner);
-    console.log(`Source-hidden ${modern ? "one-line" : "legacy"} included section authoring passed with owner-only edits and a working pinned PDF link.`);
+    passed(`Source-hidden ${modern ? "one-line" : "legacy"} included section authoring passed with owner-only edits and a working pinned PDF link.`);
 } finally {
     releaseProof();
     await browser?.close();

@@ -1324,6 +1324,7 @@ pub fn App(
             preview_source.set_value(src);
             preview_mode.set_value(Some(mode.get_untracked()));
             media_properties::settle_project_icon_files(&content);
+            let first_render = !content.has_attribute("data-editor-rendered");
             let _ = content.set_attribute("data-editor-rendered", "");
             // Give each project window its own document name once it has rendered.
             if project_composition && !workspace_available() && let Some(document) = window().document() {
@@ -1338,6 +1339,14 @@ pub fn App(
             {
                 target.scroll_into_view();
                 initial_project_anchor.set_value(None);
+            } else if first_render
+                && new_document
+                && rich
+                && let Some(document) = content.owner_document()
+            {
+                // A new document opens in a tab of its own, ready for its
+                // first paragraph, as New document does in place.
+                source.with_untracked(|src| wysiwyg::focus_document_body(&document, src));
             }
 
             // An operation may have removed the block the caret was in. With
@@ -6180,7 +6189,7 @@ pub fn App(
                 })}
                 {folder_picker.then(|| view! {
                     <button class="button project-browser" type="button" aria-haspopup="dialog"
-                        title=tr("Open a folder with manuals, topics and images")
+                        title=tr("Open a folder of documents and the files they use")
                         on:click=move |_| choose_folder("")>
                         {icon("folder")}<span>{tr("Open project")}</span>{icon("chevron")}
                     </button>
@@ -6213,7 +6222,7 @@ pub fn App(
                                     }
                                 }) cancel=Callback::new(close_browser) />
                             <Show when=move || local_filename.with(Option::is_some)>
-                                <p>{tr("Choose the manual in this project to load its topics and images. Your separate draft stays here.")}</p>
+                                <p>{tr("Choose a document in this project to load the files it includes and its images. Your separate draft stays here.")}</p>
                             </Show>
                             {(desktop && crate::browser_folder::available()).then(|| view! {
                                 <button class="button switch-project" type="button" on:click=move |_| {

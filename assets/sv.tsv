@@ -2,6 +2,9 @@
  shows 	 visar 
  · Local draft	 · Lokalt utkast
 (document attribute)	(dokumentattribut)
+.asciidoc-editor.json does not name an AsciiDoc main document inside the project folder	.asciidoc-editor.json anger inget AsciiDoc-huvuddokument i projektmappen
+.asciidoc-editor.json names a main document that is missing: {}	.asciidoc-editor.json anger ett huvuddokument som saknas: {}
+.asciidoc-editor.json was written by a newer editor, so it is left unchanged	.asciidoc-editor.json skrevs av en nyare version av redigeraren och lämnas oförändrad
 1 (default)	1 (standard)
 A (publishing default)	A (standard vid publicering)
 A PDF template is missing {}.	En PDF-mall saknar {}.
@@ -19,7 +22,7 @@ A link elsewhere in this document points to “{}”. Update that link before ch
 A link elsewhere in this document points to “{}”. Update that link before deleting this section.	En länk på annat håll i detta dokument pekar på "{}". Uppdatera den länken innan du tar bort det här avsnittet.
 A link elsewhere in this document points to “{}”. Update that link before editing this item.	En länk någon annanstans i detta dokument pekar på "{}". Uppdatera den länken innan du redigerar det här objektet.
 A link elsewhere in this document points to “{}”. Update the link before removing this entry.	En länk på annat håll i detta dokument pekar på "{}". Uppdatera länken innan du tar bort den här posten.
-A link elsewhere in this manual points to “{}”. Update the link before deleting this section.	En länk någon annanstans i den här handboken pekar på "{}". Uppdatera länken innan du tar bort den här sektionen.
+A link elsewhere in this document points to “{}”. Update the link before deleting this section.	En länk någon annanstans i det här dokumentet pekar på "{}". Uppdatera länken innan du tar bort den här sektionen.
 A link in a protected table cell could not be redirected safely.	En länk i en skyddad tabellcell kan inte omdirigeras säkert.
 A link in the copied {} could not be redirected safely.	En länk i den kopierade {} kan inte omdirigeras säkert.
 A link in the copied {} could not be verified.	En länk i den kopierade {} kan inte verifieras.
@@ -285,6 +288,14 @@ Callout	Kodförklaring
 Callouts	Kodförklaringar
 Cancel	Avbryt
 Cancel selection	Avmarkera
+Cannot create the document {}	Det går inte att skapa dokumentet {}
+Cannot create the folder “{}”	Det går inte att skapa mappen ”{}”
+Cannot create the folder “{}”: {}	Det går inte att skapa mappen ”{}”: {}
+Cannot open the file {}	Det går inte att öppna filen {}
+Cannot save .asciidoc-editor.json	Det går inte att spara .asciidoc-editor.json
+Cannot save .asciidoc-editor.json: {}	Det går inte att spara .asciidoc-editor.json: {}
+Cannot use the chosen folder	Det går inte att använda den valda mappen
+Cannot use the chosen folder: {}	Det går inte att använda den valda mappen: {}
 Canvas depth	Djup i redigeraren
 Caption	Bildtext
 Caption numbering	Numrering av bildtexter
@@ -365,6 +376,7 @@ Choose a destination	Välj ett mål
 Choose a destination that will remain in the document.	Välj en destination som kommer att finnas kvar i dokumentet.
 Choose a diagram kind supported by the visual editor.	Välj en diagramtyp som du kan redigera visuellt.
 Choose a figure beside an editable paragraph.	Välj en siffra bredvid en redigerbar punkt.
+Choose a file: {}	Välj en fil: {}
 Choose a footnote first.	Välj först en fotnot.
 Choose a footnote reference first.	Välj först en fotnotsreferens.
 Choose a heading first.	Välj först en rubrik.
@@ -434,6 +446,8 @@ Choose a window target for the image link.	Välj ett fönstermål för bildlänk
 Choose a writable paragraph position to paste this icon.	Placera markören i ett redigerbart stycke för att klistra in ikonen.
 Choose a writable paragraph position to paste this image.	Placera markören i ett redigerbart stycke för att klistra in bilden.
 Choose an AsciiDoc cell to insert a block.	Välj en AsciiDoc-cell för att infoga ett block.
+Choose an AsciiDoc file (.adoc, .asc, .asciidoc, .ad or .txt).	Välj en AsciiDoc-fil (.adoc, .asc, .asciidoc, .ad eller .txt).
+Choose an AsciiDoc file (.adoc, .asc, .asciidoc, .ad or .txt): {}	Välj en AsciiDoc-fil (.adoc, .asc, .asciidoc, .ad eller .txt): {}
 Choose an adjacent block at the same level as the condition.	Välj ett intilliggande block på samma nivå som tillståndet.
 Choose an anchor ID that is unique in this document.	Välj ett ankar-ID som är unikt i detta dokument.
 Choose an anchor first.	Välj först ett ankare.
@@ -503,6 +517,7 @@ Choose one of the PDF versions supported by the publisher.	Välj en av de PDF-ve
 Choose one of the applied styles.	Välj en av de använda stilarna.
 Choose one of the available media settings.	Välj en av de tillgängliga medieinställningarna.
 Choose one of the cross-reference label styles.	Välj en av korsreferensen etikett stilar.
+Choose one of the folder's AsciiDoc documents.	Välj ett av mappens AsciiDoc-dokument.
 Choose one of the folio placement options.	Välj en av folio placering alternativ.
 Choose one of the screen PDF index reference styles.	Välj en av skärmen PDF index referensstilar.
 Choose one of the template’s named styles.	Välj en av mallens namngivna stilar.
@@ -526,7 +541,8 @@ Choose text within one editable heading, paragraph, list item, or cell.	Välj te
 Choose the Book document type to use this heading style.	Välj bokdokumenttypen för att använda denna rubriksstil.
 Choose the ID of an existing named footnote.	Välj ID för en befintlig namngiven fotnot.
 Choose the destination paragraph again.	Välj målstycket igen.
-Choose the manual in this project to load its topics and images. Your separate draft stays here.	Välj manualen i projektet för att läsa in avsnitt och bilder. Ditt separata utkast finns kvar här.
+Choose a document in this project to load the files it includes and its images. Your separate draft stays here.	Välj ett dokument i projektet för att läsa in filerna det inkluderar och dess bilder. Ditt separata utkast finns kvar här.
+Choose the file itself, not a link to it: {}	Välj själva filen, inte en länk till den: {}
 Choose the section to move again.	Välj avsnittet du vill flytta igen.
 Choose the sole opening block before the first chapter of a book part.	Välj det enda öppningsblocket innan det första kapitlet i en bokdel.
 Choose the sole opening paragraph before the first chapter of a book part.	Välj den enda öppningspunkten före det första kapitlet i en bokdel.
@@ -653,6 +669,7 @@ Could not read the selected project document.	Kunde inte läsa det valda projekt
 Could not read the table's attribute list.	Kunde inte läsa tabellens attributlista.
 Could not read the tags in this file.	Det gick inte att läsa taggarna i filen.
 Could not read {}. Choose the file again.	Kunde inte läsa {}. Välj filen igen.
+Could not save the settings. {}	Det gick inte att spara inställningarna. {}
 Could not start the download. Try Save .adoc again.	Kan inte starta nedladdningen. Prova att spara .adoc igen.
 Could not start the equation renderer. {}	Kan inte starta ekvationsåtergivningen. {}
 Count down	Räkna nedåt
@@ -749,7 +766,7 @@ Deleting this image would break the link to “{}”.	Att ta bort denna bild sku
 Deleting this image would change the structure of its surrounding content.	Att ta bort denna bild skulle förändra strukturen i dess omgivande innehåll.
 Deleting this item would change where a document attribute takes effect.	Ta bort detta objekt skulle ändras där en dokumentattribut träder i kraft.
 Deleting this paragraph would break a link to “{}”. Update the link first.	Radera denna punkt skulle bryta en länk till "{}". Uppdatera länken först.
-Deleting this section could renumber the automatic link target “{}” elsewhere in the manual.	Att ta bort det här avsnittet kan ge upp det automatiska länkmålet "{}" på andra ställen i handboken.
+Deleting this section could renumber the automatic link target “{}” elsewhere in the document.	Om du tar bort det här avsnittet kan det automatiska länkmålet "{}" på andra ställen i dokumentet få ett nytt nummer.
 Deleting this section would change another section’s structure or link target.	Att ta bort detta avsnitt skulle ändra ett annat avsnitts struktur- eller länkmål.
 Denominator	Nämnare
 Denominator type	Typ av nämnare
@@ -915,6 +932,7 @@ Enter a positive starting number or leave it blank.	Ange ett positivt startnumme
 Enter a positive whole number for the first {}.	Ange ett positivt helnummer för första {}.
 Enter a positive whole number of pixels for the width and height.	Ange ett positivt antal pixlar för bredden och höjden.
 Enter a positive width and height in points, inches, centimetres, or millimetres.	Ange en positiv bredd och höjd i punkter, tum, centimeter eller millimeter.
+Enter a project title with at least one letter or digit.	Ange en projekttitel med minst en bokstav eller siffra.
 Enter a purpose on one line.	Ange syftet på en rad.
 Enter a relative AsciiDoc path, such as guide.adoc#inspection.	Ange en relativ AsciiDoc-väg, till exempel guide.adoc#inspektion.
 Enter a replacement heading on one line.	Skriv den nya rubriken på en rad.
@@ -1250,6 +1268,7 @@ Intrinsic scale (%)	Ursprunglig skala (%)
 Invalid project asset file	Ogiltig projektresurs
 Invalid project asset path	Ogiltig sökväg till projektresurs
 Invalid project file.	Ogiltig projektfil.
+Invalid setting: {}	Ogiltig inställning: {}
 Invalid template request size.	Ogiltig storlek på mallbegäran.
 Invisible	Osynlig
 Irish	Iriska
@@ -1583,7 +1602,7 @@ Open Review comments first.	Öppna Granskningskommentarer först.
 Open Sans	Open Sans
 Open a document	Öppna dokument
 Open a document in a new tab. Your current draft stays here.	Öppna ett dokument i en ny flik. Ditt utkast finns kvar här.
-Open a folder with manuals, topics and images	Öppna en mapp med manualer, avsnitt och bilder
+Open a folder of documents and the files they use	Öppna en mapp med dokument och filerna de använder
 Open a single file	Öppna en enskild fil
 Open another project…	Öppna ett annat projekt…
 Open block	Öppet block
@@ -1969,10 +1988,16 @@ Select the text inside this table cell to edit it.	Välj texten i den här tabel
 Select two or more cells to merge.	Markera minst två celler att sammanfoga.
 Selected lines	Markerade rader
 Send AsciiDoc source as JSON.	Skicka AsciiDoc-källtext som JSON.
+Send JSON.	Skicka JSON.
+Send a JSON object	Skicka ett JSON-objekt
 Send a JSON object with UTF-8 source text.	Skicka ett JSON-objekt med UTF-8-källtext.
 Send a JSON template request.	Skicka mallbegäran som JSON.
+Send a language or an appearance	Skicka ett språk eller ett utseende
+Send a title	Skicka en titel
+Send a token, a document and save	Skicka en token, ett dokument och save
 Send an equation with AsciiMath or LaTeX notation.	Skicka en ekvation med AsciiMath eller LaTeX notation.
 Send preview settings as attribute and value pairs.	Skicka förhandsgranskningsinställningar som attribut och värdepar.
+Send the settings as JSON.	Skicka inställningarna som JSON.
 Sender	Avsändare
 Separate IDs with commas	Avgränsa ID:n med kommatecken
 Separate role names with spaces	Avgränsa rollnamn med blanksteg
@@ -2274,6 +2299,8 @@ The first list item contains source that could not be moved safely.	Det första 
 The first section crosses source that does not map directly to this document.	Det första avsnittet korsar källan som inte kartlägger direkt till detta dokument.
 The first section has no stable position.	Det första avsnittet saknar en fast position.
 The folder cannot be written as a local asset path.	Mappen kan inte skrivas som en lokal tillgångsväg.
+The folder is unavailable: {}	Mappen är inte tillgänglig: {}
+The folder now has .asciidoc-editor.json. Open the folder again.	Mappen har nu .asciidoc-editor.json. Öppna mappen igen.
 The following list items do not have compatible writable numbers.	Följande listobjekt har inte kompatibla skrivbara nummer.
 The following source contains directives or hidden content that could belong to this list item.	Följande källa innehåller direktiv eller dolda innehåll som kan tillhöra denna lista.
 The following term does not map to the original document.	Följande term kartlägger inte till det ursprungliga dokumentet.
@@ -2301,11 +2328,11 @@ The included content must be a regular file.	Det inkluderade innehållet måste 
 The included document has changed. Its edit could not be restored.	Det medföljande dokumentet har ändrats. Dess redigering kunde inte återställas.
 The included file is unavailable.	Den inkluderade filen är inte tillgänglig.
 The included resource must be UTF-8 text.	Den inkluderade filen måste vara UTF-8-kodad text.
-The included topic changed. Choose the paragraph again.	Det inkluderade ämnet ändrades. Välj punkten igen.
-The included topic changed. Choose the section again.	Det medföljande ämnet ändrades. Välj avsnittet igen.
-The included topic changed. Reopen Code callouts.	Det inkluderade avsnittet har ändrats. Öppna Kodförklaringar igen.
-The included topic changed. Reopen Insert block.	Det inkluderade avsnittet har ändrats. Öppna Infoga block igen.
-The included topic changed. Reopen Review comments.	Det inkluderade avsnittet har ändrats. Öppna Granskningskommentarer igen.
+The included file changed. Choose the paragraph again.	Den inkluderade filen har ändrats. Välj stycket igen.
+The included file changed. Choose the section again.	Den inkluderade filen har ändrats. Välj avsnittet igen.
+The included file changed. Reopen Code callouts.	Den inkluderade filen har ändrats. Öppna Kodförklaringar igen.
+The included file changed. Reopen Insert block.	Den inkluderade filen har ändrats. Öppna Infoga block igen.
+The included file changed. Reopen Review comments.	Den inkluderade filen har ändrats. Öppna Granskningskommentarer igen.
 The including file is not a regular project file.	Inklusive filen är inte en vanlig projektfil.
 The index entry cannot be removed without changing the visible text.	Indexposten kan inte tas bort utan att ändra den synliga texten.
 The index entry position is no longer available.	Indexpostläget är inte längre tillgängligt.
@@ -2316,7 +2343,7 @@ The line break cannot be changed here without affecting the table’s rendering.
 The line of text could not be located.	Det gick inte att hitta textraden.
 The links in a compound cell could not be separated from the copied anchors.	Länkarna i en sammansatt cell kunde inte separeras från kopierade ankare.
 The links in this assembled document could not be checked.	Länkarna i detta sammansatta dokument kunde inte kontrolleras.
-The links in this manual cannot be checked until all included files are available.	Länkarna i den här handboken kan inte kontrolleras förrän alla inkluderade filer finns tillgängliga.
+The links in this document cannot be checked until all included files are available.	Länkarna i det här dokumentet kan inte kontrolleras förrän alla inkluderade filer finns tillgängliga.
 The links to this anchor have overlapping source ranges.	Länkarna till detta ankare har överlappande källområden.
 The list changed during the upload. Choose the list item and try again.	Listan ändrades under uppladdningen. Välj listobjektet och försök igen.
 The list changed. Close and reopen its layout settings.	Listan har ändrats. Stäng panelen och öppna den igen.
@@ -2382,6 +2409,7 @@ The project file changed on disk. Keep a copy of this draft and reopen the saved
 The project file changed while opening it.	Projektfilen ändrades samtidigt som den öppnades.
 The project file changed while saving. The draft is still open.	Projektfilen ändrades medan du sparar. Utkastet är fortfarande öppet.
 The project file for this preview is no longer available.	Projektfilen för denna förhandsgranskning är inte längre tillgänglig.
+The project folder is missing: {}	Projektmappen saknas: {}
 The publishing Ruby runtime is unavailable.	Utgivningen Ruby runtime är inte tillgänglig.
 The publishing converter generates the index. Use an empty section so authored content is kept visible.	Publiceringsomvandlaren genererar indexet. Använd en tom sektion så författad innehåll hålls synlig.
 The publishing parser could not check the legacy headings.	Publiceringsparsern kunde inte kontrollera arvsrubrikerna.
@@ -2397,6 +2425,7 @@ The rendered PDF exceeds the preview size limit.	Den rendered PDF överstiger f�
 The rendered table could change. The original data was kept intact.	Den renderade tabellen kunde ändras. De ursprungliga uppgifterna hölls intakt.
 The replacement could not be written to this block.	Ersättningen kunde inte skrivas till detta block.
 The replacements could not all be written to their source blocks.	Ersättningarna kunde inte alla skrivas till sina källblock.
+The request is too large	Begäran är för stor
 The requested condition would affect content outside its own branch.	Det begärda villkoret skulle påverka innehållet utanför sin egen gren.
 The requested condition would affect content outside its own line.	Det begärda villkoret skulle påverka innehållet utanför sin egen linje.
 The requested paragraph formatting would change nearby source or could not be represented safely.	Den begärda styckeformningen skulle ändra närliggande källa eller inte kunna representeras på ett säkert sätt.
@@ -2414,7 +2443,7 @@ The section crosses content whose source could not be located.	Avsnittet korsar 
 The section did not move to the selected position.	Avsnittet flyttade inte till den valda positionen.
 The section does not have a stable position in the document.	Avsnittet har inte en stabil position i dokumentet.
 The section does not have a unique location in this document.	Avsnittet har inte en unik plats i detta dokument.
-The section sets document attributes that may affect the rest of the manual.	Avsnittet innehåller dokumentattribut som kan påverka resten av handboken.
+The section sets document attributes that may affect the rest of the document.	Avsnittet innehåller dokumentattribut som kan påverka resten av dokumentet.
 The section's complete source could not be located.	Avsnittets fullständiga källa kunde inte vara belägen.
 The sections do not occupy the same complete ranges in their owning file.	Avsnitten upptar inte samma kompletta intervall i sin egen fil.
 The sections share a link target. Moving them could change where an existing link lands.	Avsnitten delar ett länkmål. Att flytta dem kan ändras där en befintlig länk landar.
@@ -2545,6 +2574,7 @@ This change would alter the structure or numbering of the surrounding list.	Denn
 This change would break a link to “{}”. Update the link first.	Denna förändring skulle bryta en länk till "{}". Uppdatera länken först.
 This change would break the link to “{}”.	Denna förändring skulle bryta länken till "{}".
 This change would leave an existing citation without its target.	Denna förändring skulle lämna ett befintligt citat utan dess mål.
+This choice has expired. Open the folder again.	Valet har gått ut. Öppna mappen igen.
 This code listing or its explanations do not map to editable source in this document.	Denna kodlista eller dess förklaringar kartlägger inte till redigerbar källa i detta dokument.
 This column contains every authored cell of a row.	Denna kolumn innehåller varje författad cell i rad.
 This comment is a single paragraph. Remove any empty lines or add a new block comment.	Denna kommentar är ett enda stycke. Ta bort alla tomma rader eller lägg till en ny blockkommentar.
@@ -2574,6 +2604,7 @@ This figure has block metadata that cannot move into text.	Denna siffra har bloc
 This file can’t be opened here. Check the include path or open the document in its project.	Den här filen kan inte öppnas här. Kontrollera inkluderande sökväg eller öppna dokumentet i projektet.
 This file has no complete tagged regions.	Filen saknar fullständiga taggade områden.
 This file has {} lines.	Filen har {} rader.
+This folder has no AsciiDoc documents (.adoc, .asc, .asciidoc, .ad or .txt).	Mappen innehåller inga AsciiDoc-dokument (.adoc, .asc, .asciidoc, .ad eller .txt).
 This group has its own title, link target or formatting. Keep the groups separate to preserve it.	Denna grupp har sin egen titel, länkmål eller formatering. Håll grupperna separata för att bevara den.
 This heading could not be identified as a section in the original document.	Denna rubrik kunde inte identifieras som ett avsnitt i originaldokumentet.
 This heading has more than one declaration for its style.	Denna rubrik har mer än en deklaration för sin stil.
@@ -2628,7 +2659,9 @@ This part of the document header could not be located in the original source.	De
 This phrase uses an attribute format that cannot be changed here.	Denna fras använder ett attributformat som inte kan ändras här.
 This position could not be split safely. Try between two sentences.	Denna position kan inte delas säkert. Försök mellan två meningar.
 This position could not be split safely. Try outside the formatted text.	Denna position kan inte delas säkert. Prova utanför den formaterade texten.
+This project can only be opened in the browser.	Projektet kan bara öppnas i webbläsaren.
 This project folder is unavailable.	Projektmappen är inte tillgänglig.
+This project is no longer in the list.	Projektet finns inte längre i listan.
 This project path is unavailable.	Projektsökvägen är inte tillgänglig.
 This property is supplied by a document attribute. Edit the attribute to change it.	Denna egenskap levereras av en dokumentattribut. Redigera attributet för att ändra den.
 This quote contains an additional positional setting.	Detta citat innehåller en ytterligare positionsinställning.
@@ -2658,9 +2691,9 @@ This text marks an include boundary. Enter a comment for the writer.	Denna text 
 This text needs a different literal text form.	Denna text behöver en annan bokstavlig textform.
 This text would change the structure of the new list item.	Denna text skulle ändra strukturen i den nya listan objekt.
 This title or link target cannot become a paragraph.	Det går inte att göra om den här titeln eller det här länkmålet till ett stycke.
-This topic could not be located in the project.	Detta ämne kunde inte finnas i projektet.
-This topic is included as an excerpt. Its duplicate paragraphs could not be edited independently.	Detta ämne ingår som ett utdrag. Dess dubbla stycken kunde inte redigeras oberoende.
-This topic is included as an excerpt. Whole sections can only be changed when the entire topic is included.	Detta ämne ingår som ett utdrag. Hela sektioner kan endast ändras när hela ämnet ingår.
+This included file could not be found in the project.	Den inkluderade filen hittades inte i projektet.
+This file is included as an excerpt. Its duplicate paragraphs could not be edited independently.	Filen ingår som ett utdrag. Dess dubbla stycken kunde inte redigeras var för sig.
+This file is included as an excerpt. Whole sections can only be changed when the entire file is included.	Filen ingår som ett utdrag. Hela avsnitt kan bara ändras när hela filen inkluderas.
 This would duplicate the definition of footnote “{}”.	Detta skulle duplicera definitionen av fotnot "{}".
 This would duplicate the link target “{}”.	Detta skulle duplicera länkmålet "{}".
 Those include settings cannot be represented together.	Dessa inkluderar inställningar kan inte representeras tillsammans.
@@ -2709,6 +2742,7 @@ Uncompressed	Okomprimerad
 Under the root	Under roten
 Underline	Understrykning
 Undo (ctrl+Z)	Ångra (Ctrl+Z)
+Unexpected request fields	Oväntade fält i begäran
 Unexpected template setting	Oväntad mallinställning
 Unexpected text after a closing quote on line {}.	Oväntad text efter ett avslutande citat på rad {}.
 Ungroup	Dela upp grupp
@@ -2828,6 +2862,7 @@ Wrap on the left	Låt texten löpa till vänster
 Wrap on the right	Låt texten löpa till höger
 Wrap text on the left	Låt texten löpa till vänster
 Wrap text on the right	Låt texten löpa till höger
+Write the project title on one line.	Skriv projekttiteln på en rad.
 YouTube	YouTube
 YouTube default	YouTubes standardinställning
 YouTube settings	YouTube-inställningar
@@ -2867,3 +2902,39 @@ Typst draft	Typst-utkast
 PDF renderer	PDF-motor
 Draft only. Check pagination in Asciidoctor PDF.	Endast utkast. Kontrollera sidbrytningarna i Asciidoctor PDF.
 Preview with Typst. Layout and page breaks may differ from publication.	Förhandsvisa med Typst. Layout och sidbrytningar kan skilja sig från den publicerade versionen.
+“{}” already exists in that folder and isn't an empty folder. Open it as a project, or choose another title.	”{}” finns redan i mappen och är inte en tom mapp. Öppna den som ett projekt eller välj en annan titel.
+“{}” is a reserved name on Windows. Choose another title.	”{}” är ett reserverat namn i Windows. Välj en annan titel.
+Recent projects	Senaste projekt
+Open folder…	Öppna mapp…
+Create project…	Skapa projekt…
+Open file…	Öppna fil…
+Locate…	Leta upp…
+Remove from list	Ta bort från listan
+Project title	Projekttitel
+Main document	Huvuddokument
+Save these settings in the project folder	Spara de här inställningarna i projektmappen
+Create	Skapa
+No recent projects.	Inga senaste projekt.
+The project list gave an answer this editor does not understand.	Projektlistan gav ett svar som redigeraren inte förstår.
+Projects are not available on this page.	Projekt är inte tillgängliga på den här sidan.
+The project list could not be reached.	Det gick inte att nå projektlistan.
+.asciidoc-editor.json is not valid: {}	.asciidoc-editor.json är inte giltig: {}
+.asciidoc-editor.json is missing the "{}" field	.asciidoc-editor.json saknar fältet "{}"
+.asciidoc-editor.json has a "{}" path that is not inside the project folder	.asciidoc-editor.json har en sökväg i "{}" som inte ligger i projektmappen
+.asciidoc-editor.json was written by a newer version of the editor, so the project opens read-only.	.asciidoc-editor.json skrevs av en nyare version av redigeraren, så projektet öppnas skrivskyddat.
+Access to the folder “{}” was not allowed. Open the project again and allow access.	Åtkomst till mappen ”{}” tilläts inte. Öppna projektet igen och tillåt åtkomst.
+Cannot create the project in the chosen folder.	Det går inte att skapa projektet i den valda mappen.
+Cannot read .asciidoc-editor.json as UTF-8 text	Det går inte att läsa .asciidoc-editor.json som UTF-8-text
+The folder couldn’t be read. Check access and choose it again.	Det gick inte att läsa mappen. Kontrollera behörigheten och välj den igen.
+The project list could not be saved.	Det gick inte att spara projektlistan.
+The start screen sent a request this page does not understand.	Startskärmen skickade en begäran som sidan inte förstår.
+This browser cannot open project folders. Use Chrome or Edge.	Den här webbläsaren kan inte öppna projektmappar. Använd Chrome eller Edge.
+This project can only be opened in the desktop app.	Projektet kan bara öppnas i skrivbordsappen.
+This page does not name a document to open.	Sidan anger inget dokument att öppna.
+.asciidoc-editor.json must be a regular file in the project folder	.asciidoc-editor.json måste vara en vanlig fil i projektmappen
+.asciidoc-editor.json lists a template folder that is not in the project: {}	.asciidoc-editor.json anger en mallmapp som inte finns i projektet: {}
+.asciidoc-editor.json has a writer template folder that is not in the project: {}	.asciidoc-editor.json anger en mapp för mallkopior som inte finns i projektet: {}
+Cannot read .asciidoc-editor.json: {}	Det går inte att läsa .asciidoc-editor.json: {}
+Cannot read .asciidoc-editor.json as UTF-8 text: {}	Det går inte att läsa .asciidoc-editor.json som UTF-8-text: {}
+The settings file cannot be read, so it was left unchanged.	Inställningsfilen går inte att läsa, så den lämnades oförändrad.
+The settings file cannot be read or moved aside, so it was left unchanged.	Inställningsfilen går inte att läsa eller flytta undan, så den lämnades oförändrad.

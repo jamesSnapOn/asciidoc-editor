@@ -15,22 +15,48 @@ Med tangentbordet når du verktygsfältet med **Alt+F10**. Gå till en meny
 med **Tabb**. Välj ett kommando med piltangenterna och tryck på **Retur**.
 Tryck på **Esc** för att stänga menyn.
 
-## Öppna en manual
+## Öppna ett projekt
 
-Ett projekt är en mapp med manualer, återanvändbara avsnitt, bilder och
-publiceringsmallar. Välj hela projektmappen när programmet frågar efter
-en mapp. Välj sedan en manual i den. Om du fick en projektkopia tillsammans
-med programmet öppnas en manual automatiskt.
+Ett projekt är en mapp med dina AsciiDoc-dokument och filerna de använder:
+inkluderade filer, bilder och eventuellt publiceringsmallar. Välj den
+översta mappen som rymmer allt som dokumentet hänvisar till.
 
+När programmet startar ser du startskärmen. Där finns **Öppna mapp…**,
+**Skapa projekt…** och **Öppna fil…**. Under knapparna finns listan
+**Senaste projekt**. Första gången står det **Inga senaste projekt.**
+
+- **Öppna mapp…** öppnar en befintlig projektmapp. Om mappen saknar
+  `.asciidoc-editor.json` frågar startskärmen efter **Huvuddokument**.
+  Välj dokumentet som ska öppnas först. Låt **Spara de här
+  inställningarna i projektmappen** vara markerad om programmet ska spara
+  valet i mappen. Avmarkera rutan om valet bara ska sparas på den här
+  datorn. Klicka på **Öppna**.
+- **Skapa projekt…** skapar ett nytt projekt. Skriv en **Projekttitel**,
+  klicka på **Skapa** och välj mappen där projektet ska skapas. Programmet
+  skapar en projektmapp med ett dokument som har titeln som rubrik.
+- **Öppna fil…** öppnar en enskild fil utan projekt. Filen läggs inte till
+  i **Senaste projekt**.
+
+Första gången du öppnar en mapp i skrivbordsprogrammet frågar programmet om
+du litar på projektet. Kontrollera mappen och klicka på **OK**. Programmet
+frågar inte igen för den mappen. Dokumentet öppnas i ett eget fönster, och
+projektet hamnar överst i **Senaste projekt**. Nästa gång klickar du på
+projektets namn i listan.
+
+Om en projektmapp har flyttats eller tagits bort visar skrivbordsprogrammet
+**Ej tillgänglig** på raden. Välj **Leta upp…** och peka ut mappen där
+projektet finns nu, eller välj **Ta bort från listan**. Inga filer tas bort.
+
+- Välj **Arkiv → Öppna projekt…** i Windows, eller
+  **AsciiDoc Editor → Öppna projekt…** på en Mac, för att visa startskärmen
+  igen och byta projekt. När du stänger det sista projektfönstret visas
+  startskärmen.
+- Om du fick en projektkopia tillsammans med programmet öppnas den direkt
+  när programmet startar.
 - Klicka på projektnamnet i verktygsfältet för att öppna en annan fil i
   samma projekt.
-- Välj **Arkiv → Öppna projekt…** för att byta projekt i Windows.
-- Välj **Öppna fil** för att läsa in en enskild fil som ett separat utkast.
-- I webbläsaren kan du välja **Öppna projekt** och sedan **Välj mapp…**.
-  Välj hela projektmappen och klicka på manualen. Om du redan har öppnat
-  en enskild fil med inkluderade avsnitt är **Visa filreferenser** inaktiverad.
-  Ett rött meddelande längst ned förklarar hur du öppnar filen från projektet.
-  Projektfilen öppnas i en ny flik. Ditt utkast finns kvar i den första fliken.
+- I webbläsaren rymmer en sida ett projekt. Ladda om sidan för att komma
+  tillbaka till startskärmen.
 
 Klicka på projektnamnet och välj **Bilder**. Du ser miniatyrer av bilderna
 i den aktuella mappen och dess undermappar. Klicka på en miniatyr för att

@@ -1,5 +1,6 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs, canPublish } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
+import { geometryChecks, pdfPython, skipped, passed } from "./pdf-text.mjs";
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
@@ -34,8 +35,8 @@ try {
     await writeFile(join(root, "artwork", "Instructions.adoc"), "= These are not artwork\n");
     const config = [
         "--project-root", root, "--document", owner, "--edit-project-files",
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs,
     ];
     if (process.env.PDF_THEME_FILE) config.push("--theme", process.env.PDF_THEME_FILE);
     server = spawn(projectService, config);
@@ -106,24 +107,26 @@ try {
     assert.equal(await last.inputValue(), "3");
     await page.keyboard.press("Escape");
     await form.waitFor({state: "hidden"});
-    const [published] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
-            && response.request().method() === "POST", {timeout: 60000}),
-        page.getByRole("button", {name: "PDF preview", exact: true}).click(),
-    ]);
-    assert.equal(published.status(), 200, published.ok() ? "" : await published.text());
-    const proof = execFileSync(process.env.PDF_GEOMETRY_PYTHON ?? "python3", ["-c", `
+    if (geometryChecks) {
+        const [published] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
+                && response.request().method() === "POST", {timeout: 60000}),
+            page.getByRole("button", {name: "PDF preview", exact: true}).click(),
+        ]);
+        assert.equal(published.status(), 200, published.ok() ? "" : await published.text());
+        const proof = execFileSync(pdfPython, ["-c", `
 import io, json, sys
 from pypdf import PdfReader
 pdf = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
 assert any("Keep this body." in page.extract_text() for page in pdf.pages[1:-1])
 print(json.dumps([[page.extract_text().strip(), float(page.mediabox.width), float(page.mediabox.height)] for page in (pdf.pages[0], pdf.pages[-1])]))
 `], {input: await published.body(), encoding: "utf8"});
-    assert.deepEqual(JSON.parse(proof), [["FRONT LAYOUT TWO", 580, 360], ["BACK LAYOUT THREE", 460, 315]]);
-    await sourceHidden();
-    console.log("The Source-hidden cover forms chose project PDF pages without typing paths, kept independent page choices and unrelated options, and matched both printed cover pages.");
-    if (pageArt) {
+        assert.deepEqual(JSON.parse(proof), [["FRONT LAYOUT TWO", 580, 360], ["BACK LAYOUT THREE", 460, 315]]);
         await page.getByRole("button", {name: "Back to editor", exact: true}).click();
+    } else skipped("PDF geometry checks");
+    await sourceHidden();
+    console.log("The Source-hidden cover forms chose project PDF pages without typing paths, kept independent page choices and unrelated options.");
+    if (pageArt) {
         await open();
         await form.getByLabel("Title page", {exact: true}).selectOption({label: "Add title page"});
         await form.getByText("Page artwork", {exact: true}).click();
@@ -138,17 +141,18 @@ print(json.dumps([[page.extract_text().strip(), float(page.mediabox.width), floa
         await chooser.getByRole("button", {name: "Choose Workshop Logo.png", exact: true}).click();
         await form.getByRole("button", {name: "Apply publishing layout", exact: true}).click();
         await form.waitFor({state: "hidden"});
-        const [logo] = await Promise.all([
-            page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
-                && response.request().method() === "POST", {timeout: 60000}),
-            page.getByRole("button", {name: "PDF preview", exact: true}).click(),
-        ]);
-        assert.equal(logo.status(), 200, logo.ok() ? "" : await logo.text());
-        const logoSource = logo.request().postDataJSON().source;
-        assert.match(logoSource, /:title-logo-image: \.\.\/artwork\/Workshop Logo\.png\r\n/);
-        assert.match(logoSource, /:title-page:\r\n/);
-        assert(logoSource.includes(amended.split("\r\n\r\n")[1]));
-        execFileSync(process.env.PDF_GEOMETRY_PYTHON ?? "python3", ["-c", `
+        if (canPublish) {
+            const [logo] = await Promise.all([
+                page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
+                    && response.request().method() === "POST", {timeout: 60000}),
+                page.getByRole("button", {name: "PDF preview", exact: true}).click(),
+            ]);
+            assert.equal(logo.status(), 200, logo.ok() ? "" : await logo.text());
+            const logoSource = logo.request().postDataJSON().source;
+            assert.match(logoSource, /:title-logo-image: \.\.\/artwork\/Workshop Logo\.png\r\n/);
+            assert.match(logoSource, /:title-page:\r\n/);
+            assert(logoSource.includes(amended.split("\r\n\r\n")[1]));
+            if (pdfPython) execFileSync(pdfPython, ["-c", `
 import io, sys
 from pypdf import PdfReader
 pdf = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
@@ -156,8 +160,10 @@ assert "Workshop guide" in pdf.pages[1].extract_text()
 assert any(image.image.size == (8, 6) for image in pdf.pages[1].images)
 assert "Keep this body." in pdf.pages[2].extract_text()
 `], {input: await logo.body()});
+            else skipped("PDF geometry checks");
+        } else skipped("PDF geometry checks");
         await sourceHidden();
-        console.log("The title-page artwork picker retained the cover choices and printed the linked project logo.");
+        passed("The title-page artwork picker retained the cover choices and printed the linked project logo.");
     }
 } finally {
     await browser?.close();

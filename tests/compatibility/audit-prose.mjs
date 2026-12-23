@@ -3,7 +3,7 @@
 // editable paragraph in each file and check save, Undo and reopen.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
-import { downloadDraft, watchSource } from "./editor-workflow.mjs";
+import {downloadDraft, watchSource, openFromStart} from "./editor-workflow.mjs";
 import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
@@ -117,8 +117,10 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const source = page.locator("textarea.source");
-    const canvas = page.frameLocator(".preview > iframe").locator("#content[data-editor-rendered]");
+    // Each imported file opens in a tab of its own: work in the one on show.
+    const canvas = page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe").locator("#content[data-editor-rendered]");
     await page.goto(url.href);
+    await openFromStart(page);
     await page.getByRole("button", {name: "Rich text", exact: true}).click();
     // Empty and attribute-only documents can have a zero-height canvas.
     await canvas.waitFor({state: "attached", timeout: 20000});
@@ -127,7 +129,7 @@ try {
     const violations = await watchSource(page);
 
     const importDraft = async (name, buffer) => {
-        await page.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
+        await page.locator('.asciidoc-editor:not([hidden]) input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
             name, mimeType: "text/plain", buffer,
         });
         await page.locator(`.preview[data-document-filename=${JSON.stringify(name)}]`).waitFor({state: "attached"});

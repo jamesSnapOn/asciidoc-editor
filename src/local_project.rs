@@ -16,6 +16,8 @@ const ENDPOINT: &str = "/api/project";
 const PROJECT_FILE_ENDPOINT: &str = "/api/project-file";
 const PROJECT_FILES_ENDPOINT: &str = "/api/project-files";
 const PROJECT_RESOURCE_ENDPOINT: &str = "/api/project-resource";
+/// A page or link that names no project, folder document or file.
+const NO_DOCUMENT: &str = "This page does not name a document to open.";
 
 struct Local {
     endpoint: &'static str,
@@ -112,16 +114,6 @@ pub async fn mount_workspace_tab(
     let options = Object::new();
     let set = |key: &str, value: &JsValue| Reflect::set(&options, &key.into(), value);
     set("theme", &"auto".into())?;
-    // A standalone review has its own draft and no local project service,
-    // even if the opening URL has query parameters from another host.
-    if page
-        .body()
-        .is_some_and(|body| body.has_attribute("data-asciidoc-review"))
-    {
-        set("autosave", &"asciidoc-editor.review".into())?;
-        set("value", &include_str!("../assets/review.adoc").into())?;
-        return crate::mount_desktop(target, options.unchecked_into()).await;
-    }
     if let (Some(name), Some(text)) = (filename, source) {
         set("initialFilename", &name.into())?;
         set("value", &text.into())?;
@@ -130,12 +122,13 @@ pub async fn mount_workspace_tab(
             return crate::mount_desktop(target, options.unchecked_into()).await;
         }
     }
+    // There is no untitled draft: without a project or a folder document,
+    // the page shows the start screen instead (`workspace-tabs.js`).
     if !marked && !legacy {
-        if let Some(folder) = crate::browser_folder::options(&href).await? {
-            return crate::mount_desktop(target, folder.unchecked_into()).await;
-        }
-        set("autosave", &"asciidoc-editor.source".into())?;
-        return crate::mount_desktop(target, options.unchecked_into()).await;
+        return match crate::browser_folder::options(&href).await? {
+            Some(folder) => crate::mount_desktop(target, folder.unchecked_into()).await,
+            None => Err(NO_DOCUMENT.into()),
+        };
     }
 
     let endpoint = if marked {

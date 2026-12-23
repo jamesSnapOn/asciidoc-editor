@@ -3,17 +3,20 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chooseCommand, watchSource } from "./editor-workflow.mjs";
+import { chooseCommand, openFromStart, watchSource } from "./editor-workflow.mjs";
 
 const arg = name => process.argv.find(item => item.startsWith(name + "="))?.slice(name.length + 1);
 const url = arg("--url") ?? "http://127.0.0.1:8081/";
-const offline = new URL(url).protocol === "file:";
 const modulePath = process.env.PLAYWRIGHT_MODULE;
 const { chromium } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : "playwright");
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "chrome" });
 const button = (parent, name) => parent.getByRole("button", { name, exact: true });
 const white = "rgb(255, 255, 255)";
 const background = el => el.evaluate(node => getComputedStyle(node).backgroundColor);
+// A short document with a list, opened from the start screen.
+const sourceText = "= Preferences check\n\nA paragraph to keep.\n\n* First item\n* Second item\n";
+const listed = {id: "a1b2c3d4e5f60718", name: "Kept project", source: {kind: "browser", handle: "a1b2c3d4e5f60718"},
+    lastOpened: "2026-12-01T00:00:00Z", document: null, trusted: true};
 
 try {
     const page = await browser.newPage({ viewport: {width: 1360, height: 860}, colorScheme: "dark" });
@@ -21,10 +24,13 @@ try {
     const violations = await watchSource(page);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
-    const canvas = page.frameLocator(".preview > iframe");
+    // A new document opens in a tab of its own: work in the one on show.
+    const active = page.locator(".asciidoc-editor:not([hidden])");
+    const canvas = page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
     const content = canvas.locator("#content[data-editor-rendered]");
-    const menu = page.locator("details.preferences");
-    const bar = page.locator(".workspace-bar");
+    const menu = active.locator("details.preferences");
+    const bar = active.locator(".workspace-bar");
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("ade_settings")));
     const exportDraft = async name => {
         const [file] = await Promise.all([page.waitForEvent("download"), button(page, name).click()]);
         return readFile(await file.path(), "utf8");
@@ -72,16 +78,22 @@ try {
         await page.keyboard.press("Escape");
         await menu.locator("fieldset").first().waitFor({state: "hidden"});
     }
-    if (!offline) {
-        await page.context().addCookies([
-            {url, name: "ade_language", value: "invalid"},
-            {url, name: "ade_theme", value: "invalid"},
-        ]);
-    }
+    // Old cookies with unknown values migrate as the defaults.
+    await page.context().addCookies([
+        {url, name: "ade_language", value: "invalid"},
+        {url, name: "ade_theme", value: "invalid"},
+    ]);
     await page.goto(url);
+    await openFromStart(page, {name: "preferences.adoc", text: sourceText});
     await content.waitFor();
-    if (offline) await page.locator("#startup").waitFor({state: "detached"});
     await button(page, "Rich text").waitFor();
+    const migrated = await stored();
+    assert.deepEqual([migrated.language, migrated.appearance, migrated.projects], ["en", "auto", []]);
+    // A choice made in the editor keeps the start screen's project list.
+    await page.evaluate(listed => {
+        const settings = JSON.parse(localStorage.getItem("ade_settings"));
+        localStorage.setItem("ade_settings", JSON.stringify({...settings, projects: [listed]}));
+    }, listed);
     const dark = await background(bar);
     assert.notEqual(dark, white);
     assert.equal(await background(canvas.locator("body")), white);
@@ -98,17 +110,15 @@ try {
     assert.equal(await background(canvas.locator("body")), white);
     assert.equal(await page.locator("html").getAttribute("lang"), "sv");
     assert.equal(await exportDraft("Spara .adoc"), original);
-    if (offline) {
-        assert.deepEqual(await page.evaluate(() => [localStorage.ade_language, localStorage.ade_theme]), ["sv", "dark"]);
-    } else {
-        const cookies = Object.fromEntries((await page.context().cookies(url)).map(c => [c.name, c]));
-        assert.equal(cookies.ade_language.value, "sv");
-        assert.equal(cookies.ade_theme.value, "dark");
-        assert(cookies.ade_theme.expires > Date.now() / 1000);
-    }
+    const saved = await stored();
+    assert.deepEqual([saved.language, saved.appearance, saved.projects], ["sv", "dark", [listed]]);
+    // Cookies are no longer a preference store: the old ones stay as they were.
+    const cookies = Object.fromEntries((await page.context().cookies(url)).map(c => [c.name, c.value]));
+    assert.deepEqual([cookies.ade_language, cookies.ade_theme], ["invalid", "invalid"]);
     await page.reload();
+    // The start screen comes back in Swedish; the document opens again from it.
+    await openFromStart(page, {name: "preferences.adoc", text: sourceText, label: "Öppna fil…"});
     await content.waitFor();
-    if (offline) await page.waitForFunction(() => document.title === "AsciiDoc Editor - Utvärdering");
     assert.equal(await background(bar), dark);
     await button(page, "Formaterad text").waitFor();
     await canvas.locator(".ulist li p").first().click();
@@ -131,7 +141,7 @@ try {
     await path.waitFor({state: "hidden"});
     assert.equal(await exportDraft("Save .adoc"), original);
     await button(page, "New document").click();
-    const form = page.locator(".document-panel");
+    const form = active.locator(".document-panel");
     await form.getByLabel("Title", {exact: true}).fill("Book");
     await openPreferences();
     await choose("Svenska");

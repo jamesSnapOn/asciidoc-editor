@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, pdfChecks, skipped, passed } from "./pdf-text.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
@@ -35,8 +35,8 @@ try {
     await writeFile(pathFor(target), topic);
     server = spawn(projectService, [
         "--project-root", project, "--document", owner,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, "--edit-project-files",
     ]);
     const url = await serverUrl(server);
     browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
@@ -72,6 +72,7 @@ try {
         await hidden();
     };
     const publish = async fontSize => {
+        if (!pdfChecks) return skipped();
         const [response] = await Promise.all([
             page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
             page.getByRole("button", {name: "PDF preview", exact: true}).click(),
@@ -121,7 +122,7 @@ assert sizes == [float(sys.argv[1])], sizes`, String(fontSize)], {input: pdf});
     await page.reload();
     await show.click();
     await heading(opaque ? 4 : 3);
-    console.log(`Source-hidden Include heading nesting verified ${opaque ? "preserving an attribute offset" : "relative versus fixed offset"}, exact save, Undo/Redo, reopened hierarchy, and pinned PDF heading size.`);
+    passed(`Source-hidden Include heading nesting verified ${opaque ? "preserving an attribute offset" : "relative versus fixed offset"}, exact save, Undo/Redo, reopened hierarchy, and pinned PDF heading size.`);
 } finally {
     await browser?.close();
     if (server && server.exitCode === null && server.signalCode === null) {

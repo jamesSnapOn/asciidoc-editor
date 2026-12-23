@@ -1,4 +1,4 @@
-//! Build the offline HTML editor and optionally the Windows desktop package.
+//! Build the Windows desktop package in target/review.
 mod publisher;
 mod web;
 mod windows;
@@ -13,18 +13,19 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(about = "Build the offline HTML editor in target/review")]
+#[command(about = "Build the Windows desktop package in target/review")]
 struct Options {
-    /// Also package the Windows x64 Tauri application and PDF publisher.
+    /// Accepted for existing scripts. Every build makes the Windows x64
+    /// package with the Tauri application and PDF publisher.
     #[arg(long)]
     windows: bool,
     /// Reuse a Trunk build.
     #[arg(long)]
     from_dist: Option<PathBuf>,
     /// Include a writable copy of the project's publishing files.
-    #[arg(long, requires_all = ["windows", "document"])]
+    #[arg(long, requires = "document")]
     project_root: Option<PathBuf>,
-    /// Opening manual relative to the project root.
+    /// Document to open at startup, relative to the project root.
     #[arg(long, requires = "project_root")]
     document: Option<PathBuf>,
     /// Theme folder relative to the project root. Repeat for multiple folders.
@@ -77,6 +78,11 @@ fn build_lock(dir: &Path) -> Result<File> {
     Ok(lock)
 }
 
+/// The files a build writes into `out`.
+fn outputs(out: &Path) -> [PathBuf; 1] {
+    [out.join("AsciiDoc Editor Windows x64.zip")]
+}
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -116,17 +122,12 @@ fn main() -> Result<()> {
         }
     };
     let editor = web::Editor::load(&dist)?;
-    let html = out.join("AsciiDoc Editor.html");
-    fs::write(&html, editor.offline()?)?;
-    println!("Offline editor: {}", html.display());
-    if args.windows {
-        editor.check_desktop()?;
-        let publisher = publisher::stage()?;
-        let native = windows::build()?;
-        let path = out.join("AsciiDoc Editor Windows x64.zip");
-        windows::package(&path, &editor, &native, publisher.path(), project)?;
-        println!("Windows editor: {}", path.display());
-    }
+    editor.check_desktop()?;
+    let publisher = publisher::stage()?;
+    let native = windows::build()?;
+    let [path] = outputs(out);
+    windows::package(&path, &editor, &native, publisher.path(), project)?;
+    println!("Windows editor: {}", path.display());
     Ok(())
 }
 
@@ -134,7 +135,7 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     #[test]
-    fn project_requires_windows_and_manual() {
+    fn project_requires_root_and_manual() {
         for args in [
             vec!["review", "--project-root", "docs"],
             vec!["review", "--windows", "--document", "book.asc"],
@@ -143,6 +144,30 @@ mod tests {
         ] {
             assert!(Options::try_parse_from(args).is_err());
         }
+        for args in [
+            vec!["review", "--project-root", "notes", "--document", "a.adoc"],
+            vec![
+                "review",
+                "--windows",
+                "--project-root",
+                "notes",
+                "--document",
+                "a.adoc",
+            ],
+        ] {
+            assert!(Options::try_parse_from(args).is_ok());
+        }
+    }
+
+    #[test]
+    fn review_without_windows_builds_the_zip_only() {
+        // `--windows` stays accepted for existing scripts. Both forms build
+        // the same single output: the Windows package.
+        for args in [vec!["review"], vec!["review", "--windows"]] {
+            assert!(Options::try_parse_from(args).is_ok());
+        }
+        let out = Path::new("out");
+        assert_eq!(outputs(out), [out.join("AsciiDoc Editor Windows x64.zip")]);
     }
 
     #[test]

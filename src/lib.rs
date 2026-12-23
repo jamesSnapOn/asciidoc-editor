@@ -63,6 +63,7 @@ mod list;
 mod list_edit;
 mod list_projection;
 pub mod local_project;
+pub mod project_config;
 mod media_panel;
 mod media_properties;
 mod named_styles;
@@ -86,6 +87,7 @@ mod render;
 mod section_edit;
 mod section_styles;
 mod source;
+mod start;
 mod storage;
 mod style;
 mod sync;
@@ -97,6 +99,7 @@ mod tag_edit;
 mod theme;
 mod toc;
 mod toolbar;
+pub mod user_settings;
 mod verbatim_edit;
 mod writer_template;
 mod wysiwyg;
@@ -115,6 +118,7 @@ pub const SAMPLE: &str = include_str!("../assets/sample.adoc");
 const STYLE: &str = concat!(
     include_str!("../assets/app.css"),
     include_str!("../assets/workspace.css"),
+    include_str!("../assets/start.css"),
     include_str!("../assets/inspector.css"),
 );
 const STYLE_ID: &str = "asciidoc-editor-style";
@@ -178,7 +182,7 @@ export interface EditorProject {
     /** Opaque concurrency token for value. Omit for a read-only opening document. */
     revision?: string;
     initialAnchor?: string;
-    /** Start with included topics expanded even when project files are writable. */
+    /** Start with included files expanded even when project files are writable. */
     composeOnOpen?: boolean;
     /** Same-origin project asset directory for file icons and publishing diagnostics. */
     assetsRoot?: string;

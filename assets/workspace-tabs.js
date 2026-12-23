@@ -2,7 +2,7 @@
 // selection, undo stack, pending saves and source. Switching never reloads it.
 (() => {
     const tabs = [];
-    let active, serial = 0;
+    let active, serial = 0, startScreen = null;
     const t = (en, sv) => document.documentElement.lang === "sv" ? sv : en;
     const strip = document.createElement("div");
     strip.className = "document-tabs";
@@ -130,6 +130,8 @@
     }
 
     function addTab(host, editor, bar, folder) {
+        startScreen?.remove();
+        startScreen = null;
         const tab = createTab(host, bar);
         tab.editor = editor;
         tab.folder = folder;
@@ -189,9 +191,19 @@
             addTab(host, editor, bar, folder);
         } catch (error) {
             host.remove();
+            // The folder dialog already asks again for a folder this page no
+            // longer holds, so it needs no other message.
+            if (error?.folderRequested) return;
             const reason = t("Could not open this document. ", "Det gick inte att öppna dokumentet. ") + error;
-            if (active) alert(reason);
-            else document.body.textContent = reason;
+            console.error(reason);
+            if (!active && !startScreen && !folder) {
+                document.body.textContent = reason;
+                return;
+            }
+            // A folder link that fails at startup falls back to the start
+            // screen, so the writer can choose again.
+            if (!active) showStartScreen();
+            alert(reason);
         }
     }
 
@@ -215,5 +227,32 @@
             event.returnValue = true;
         }
     });
-    window.addEventListener("TrunkApplicationStarted", () => open(location.href), {once:true});
+    // The start screen, until the first document has a tab.
+    function showStartScreen() {
+        if (document.getElementById("start-screen")) return;
+        const start = document.createElement("div");
+        start.id = "start-screen";
+        document.body.append(start);
+        try {
+            window.wasmBindings.mountStartScreen(start);
+            startScreen = start;
+        } catch (error) {
+            start.textContent = t("Could not show the start screen. ", "Det gick inte att visa startskärmen. ") + error;
+        }
+    }
+
+    // A page that names its document opens it; the pdf-preview query is the
+    // older publishing service's route. A folder document whose folder this
+    // page no longer holds asks for it again over the start screen. Any
+    // other page shows the start screen.
+    window.addEventListener("TrunkApplicationStarted", async () => {
+        const params = new URLSearchParams(location.search);
+        if (document.querySelector('meta[name="asciidoc-project"]') || params.has("pdf-preview"))
+            return open(location.href);
+        if (params.has("folder")) {
+            await open(location.href);
+            if (tabs.length) return;
+        }
+        showStartScreen();
+    }, {once:true});
 })();

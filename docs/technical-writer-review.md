@@ -10,10 +10,12 @@ och återkomma till den senare.
    Välj **Extrahera alla…** och sedan **Extrahera**.
 2. Öppna den uppackade mappen och dubbelklicka på **AsciiDoc Editor.exe**.
    Låt övriga filer och mappar ligga kvar bredvid programmet.
-3. Om en manual öppnas direkt kan du arbeta med kopian som följde med
-   programmet. Om du får välja en mapp, välj en **kopia** av en projektmapp
-   som du litar på. Välj sedan en manual i den. När du sparar ändras
-   filerna i den valda mappen.
+3. Om ett dokument öppnas direkt kan du arbeta med kopian som följde med
+   programmet. Annars ser du startskärmen. Klicka på **Öppna mapp…** och
+   välj en **kopia** av en projektmapp som du litar på. Om programmet
+   frågar efter **Huvuddokument**, välj dokumentet och klicka på
+   **Öppna**. Klicka på **OK** när programmet frågar om du litar på
+   projektet. När du sparar ändras filerna i den valda mappen.
 4. Klicka på jordgloben i verktygsfältet och välj **Svenska**. Prova
    **Mörkt** under **Utseende**. Kontrollera att verktygsfältet och
    sidopanelen blir mörka och att dokumentsidan förblir ljus.

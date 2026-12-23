@@ -1,10 +1,12 @@
 """Exercise the desktop Rust adapter and loopback service with an isolated project."""
 
+import html
 import http.client
 import json
 import os
 from pathlib import Path
 from queue import Queue
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -23,8 +25,8 @@ class DesktopProjectTests(unittest.TestCase):
         directory = Path(temporary.name).resolve()
         self.runtime = directory / "Editor runtime"
         self.project = directory / "Project files"
-        self.manual = "Documents/Å guide.asc"
-        self.topic = "topics/First steps.adoc"
+        self.manual = "source/Å guide.asc"
+        self.topic = "includes/First steps.adoc"
         self.image = b"\x89PNG\r\n\x1a\n"
         for folder in ("web", "ruby/bin", "gems/bin"):
             (self.runtime / folder).mkdir(parents=True)
@@ -34,11 +36,11 @@ class DesktopProjectTests(unittest.TestCase):
         ruby.touch(mode=0o700)
         (self.runtime / "gems/bin/asciidoctor-pdf").touch()
         self.environment = dict(os.environ, PATH=str(ruby.parent) + os.pathsep + os.environ.get("PATH", ""))
-        for folder in ("Documents", "topics", "_media"):
+        for folder in ("source", "includes", "figures"):
             (self.project / folder).mkdir(parents=True)
-        (self.project / self.manual).write_bytes(b"= Guide\n\ninclude::../topics/First steps.adoc[]\n")
-        (self.project / self.topic).write_bytes(b"== Start\n\nimage::../_media/photo.png[]\n")
-        (self.project / "_media/photo.png").write_bytes(self.image)
+        (self.project / self.manual).write_bytes(b"= Guide\n\ninclude::../includes/First steps.adoc[]\n")
+        (self.project / self.topic).write_bytes(b"== Start\n\nimage::../figures/photo.png[]\n")
+        (self.project / "figures/photo.png").write_bytes(self.image)
 
     def launch(self, *args):
         child = subprocess.Popen(
@@ -98,7 +100,7 @@ class DesktopProjectTests(unittest.TestCase):
             self.assertEqual(self.request(self.url.path, headers)[0], 403)
         auth = self.authenticate()
         self.assertEqual(self.request(self.url.path)[0], 403)
-        for path in ("/", "/api/project", "/api/pdf-preview", "/_ade-project/_media/photo.png"):
+        for path in ("/", "/api/project", "/api/pdf-preview", "/_ade-project/figures/photo.png"):
             for headers in [{}, {"Cookie": auth["Cookie"] + "x"}, *({**auth, **h} for h in invalid)]:
                 with self.subTest(path=path, headers=list(headers)):
                     self.assertEqual(self.request(path, headers)[0], 403)
@@ -108,14 +110,14 @@ class DesktopProjectTests(unittest.TestCase):
         for key in ("projectBrowsing", "projectEditing", "composeOnOpen", "pdfPreview", "nativeMenu"):
             self.assertTrue(project[key], key)
         self.assertEqual(json.loads(self.request("/api/pdf-preview", auth)[2])["source"], project["source"])
-        self.assertEqual(self.request(project["assetsRoot"] + "_media/photo.png", auth)[2], self.image)
-        query = urlencode({"from": self.manual, "folder": "topics", "documents": "true"})
+        self.assertEqual(self.request(project["assetsRoot"] + "figures/photo.png", auth)[2], self.image)
+        query = urlencode({"from": self.manual, "folder": "includes", "documents": "true"})
         entry, = json.loads(self.request("/api/project-files?" + query, auth)[2])["entries"]
         query = urlencode({"from": self.manual, "include": entry["target"]})
         topic = json.loads(self.request("/api/project?" + query, auth)[2])
         self.assertEqual(topic["document"], self.topic)
         self.assertEqual(topic["source"].encode(), (self.project / self.topic).read_bytes())
-        self.assertEqual(topic["baseUrl"], "/_ade-project/topics/")
+        self.assertEqual(topic["baseUrl"], "/_ade-project/includes/")
 
     def test_native_menu_language_uses_the_desktop_session(self):
         self.launch(self.project, self.project / self.manual)
@@ -158,7 +160,7 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(self.request("/api/pdf-preview", auth)[0], 404)
 
     def test_manual_selection_discovers_project_and_document_themes_only(self):
-        folders = [self.project / folder for folder in ("_themes", "themes", "Documents/themes")]
+        folders = [self.project / folder for folder in ("_themes", "themes", "source/themes")]
         for folder in folders:
             folder.mkdir()
         for folder in folders:
@@ -167,8 +169,83 @@ class DesktopProjectTests(unittest.TestCase):
         project = json.loads(self.request("/api/project", self.authenticate())[2])
         self.assertEqual(len(project["templates"]), 3)
         self.assertFalse((self.project / ".editor-templates").exists())
-        for args in ([self.project / "topics", self.project / self.manual], [self.project]):
+        for args in ([self.project / "includes", self.project / self.manual], [self.project]):
             self.assertNotEqual(subprocess.run([CHECK, *args], cwd=self.runtime, capture_output=True).returncode, 0)
+
+    def settings_meta(self, auth):
+        page = self.request("/", auth)[2].decode()
+        found = re.search(r'<meta name="asciidoc-settings" content="([^"]*)">', page)
+        return found and html.unescape(found.group(1))
+
+    def test_settings_round_trip(self):
+        settings = self.project.parent / "User data" / "settings.json"
+        settings.parent.mkdir()
+        self.launch(self.project, self.project / self.manual, "--settings", settings)
+        self.assertEqual(self.request("/api/settings")[0], 403)
+        auth = self.authenticate()
+        status, _, body = self.request("/api/settings", auth)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body), {"language": "en", "appearance": "auto"})
+        self.assertFalse(settings.exists())
+        self.assertEqual(json.loads(self.settings_meta(auth)), {"language": "en", "appearance": "auto"})
+        change = {"language": "sv", "appearance": "dark"}
+        foreign = {**auth, "Origin": "https://example.invalid"}
+        self.assertEqual(self.request("/api/settings", foreign, "PUT", change)[0], 403)
+        for bad in ({"language": "xx"}, {"appearance": "blue"}, {"language": "sv", "projects": []}, {}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.request("/api/settings", auth, "PUT", bad)[0], 400)
+        self.assertFalse(settings.exists())
+        status, _, body = self.request("/api/settings", auth, "PUT", change)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body), change)
+        saved = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual((saved["language"], saved["appearance"], saved["projects"]), ("sv", "dark", []))
+        self.assertEqual(json.loads(self.request("/api/settings", auth)[2]), change)
+        reply = Queue()
+        Thread(target=lambda: reply.put(self.service_output.readline()), daemon=True).start()
+        self.assertEqual(reply.get(timeout=5).decode().strip(), "language sv")
+        meta = self.settings_meta(auth)
+        self.assertIn('"language":"sv"', meta)
+        self.assertEqual(json.loads(meta), change)
+        self.assertEqual([p.name for p in settings.parent.iterdir()], ["settings.json"])
+
+    def test_settings_hide_the_project_list(self):
+        settings = self.project.parent / "settings.json"
+        listed = {"id": "p1", "name": "Other", "source": {"kind": "folder", "path": "/elsewhere/Other"},
+                  "lastOpened": "2026-12-01T00:00:00Z", "document": "index.adoc", "trusted": True}
+        original = {"version": 1, "language": "en", "appearance": "light", "projects": [listed]}
+        settings.write_text(json.dumps(original), encoding="utf-8")
+        self.launch(self.project, self.project / self.manual, "--settings", settings)
+        auth = self.authenticate()
+        status, _, body = self.request("/api/settings", auth)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body), {"language": "en", "appearance": "light"})
+        self.assertNotIn(b"elsewhere", body)
+        status, _, body = self.request("/api/settings", auth, "PUT", {"appearance": "dark"})
+        self.assertEqual(status, 200, body)
+        self.assertNotIn("projects", json.loads(body))
+        saved = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual((saved["appearance"], saved["projects"]), ("dark", [listed]))
+        self.assertNotIn(b"elsewhere", self.request("/", auth)[2])
+
+    def test_unreadable_settings_are_left_untouched(self):
+        settings = self.project.parent / "settings.json"
+        settings.write_bytes(b"{not json")
+        self.launch(self.project, self.project / self.manual, "--reader", "--settings", settings)
+        auth = self.authenticate()
+        status, _, body = self.request("/api/settings", auth)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body), {"language": "en", "appearance": "auto"})
+        self.assertEqual(json.loads(self.settings_meta(auth))["appearance"], "auto")
+        self.assertEqual(self.request("/api/settings", auth, "PUT", {"language": "sv"})[0], 409)
+        self.assertEqual(settings.read_bytes(), b"{not json")
+
+    def test_settings_absent_without_path(self):
+        self.launch(self.project, self.project / self.manual)
+        auth = self.authenticate()
+        self.assertEqual(self.request("/api/settings", auth)[0], 404)
+        self.assertEqual(self.request("/api/settings", auth, "PUT", {"language": "sv"})[0], 404)
+        self.assertIsNone(self.settings_meta(auth))
 
 
 if __name__ == "__main__":

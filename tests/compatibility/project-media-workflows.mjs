@@ -1,5 +1,11 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
+import { geometryChecks, pdfPython, skipped } from "./pdf-text.mjs";
+import { available, skipSuite } from "./tools.mjs";
+
+// Optional: ffmpeg creates the video and audio this suite inserts.
+const ffmpeg = process.env.FFMPEG ?? "ffmpeg";
+if (!available(ffmpeg)) skipSuite(import.meta.filename, "ffmpeg (set FFMPEG or add it to PATH)");
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
@@ -28,7 +34,6 @@ try {
     const png = new URL("../fixtures/artwork-placement/equipment-logo.png", import.meta.url);
     await copyFile(png, join(root, "assets", "Old preview.png"));
     await copyFile(png, join(root, "assets", "Panel poster.png"));
-    const ffmpeg = process.env.FFMPEG ?? "ffmpeg";
     execFileSync(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=32x24:d=1:r=10",
         "-pix_fmt", "yuv420p", "-c:v", "libvpx", join(root, "assets", "old.webm")]);
     await copyFile(join(root, "assets", "old.webm"), join(root, "assets", "New clip.webm"));
@@ -37,8 +42,8 @@ try {
     await copyFile(join(root, "other", "Reference tone.wav"), join(root, "other", "Spare tone.wav"));
     const args = [
         "--project-root", root, "--document", owner, "--edit-project-files",
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs,
     ];
     if (process.env.PDF_THEME_FILE) args.push("--theme", process.env.PDF_THEME_FILE);
     server = spawn(projectService, args);
@@ -138,14 +143,15 @@ try {
     await sourceHidden();
     await verifyClip(audio, "other", "Reference tone.wav");
     await verifyClip(video, "assets", "New clip.webm", "#t=0.1,0.8");
-    const [published] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
-            && response.request().method() === "POST", {timeout: 60000}),
-        page.getByRole("button", {name: "PDF preview", exact: true}).click(),
-    ]);
-    assert.equal(published.status(), 200, published.ok() ? "" : await published.text());
-    assert.equal(published.request().postDataJSON().source, after);
-    const proof = execFileSync(process.env.PDF_GEOMETRY_PYTHON ?? "python3", ["-c", `
+    if (geometryChecks) {
+        const [published] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview"
+                && response.request().method() === "POST", {timeout: 60000}),
+            page.getByRole("button", {name: "PDF preview", exact: true}).click(),
+        ]);
+        assert.equal(published.status(), 200, published.ok() ? "" : await published.text());
+        assert.equal(published.request().postDataJSON().source, after);
+        const proof = execFileSync(pdfPython, ["-c", `
 import io, json, sys
 from pypdf import PdfReader
 pdf = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
@@ -158,9 +164,11 @@ for page in pdf.pages:
             links.append(action.get("/URI"))
 print(json.dumps(links))
 `], {input: await published.body(), encoding: "utf8"});
-    assert.deepEqual(JSON.parse(proof), ["../assets/New%20clip.webm", "../other/Reference%20tone.wav"]);
+        assert.deepEqual(JSON.parse(proof), ["../assets/New%20clip.webm", "../other/Reference%20tone.wav"]);
+        console.log("The PDF links to both media files.");
+    } else skipped("PDF geometry checks");
     await sourceHidden();
-    console.log("Chrome loaded the selected project video, local poster, and inserted audio with Source hidden. Playback timing, scoped paths, PDF links, Escape, Undo/Redo, reopened media and exact CRLF all matched.");
+    console.log("Chrome loaded the selected project video, local poster, and inserted audio with Source hidden. Playback timing, scoped paths, Escape, Undo/Redo, reopened media and exact CRLF all matched.");
 } finally {
     await browser?.close();
     if (server && server.exitCode === null && server.signalCode === null) {

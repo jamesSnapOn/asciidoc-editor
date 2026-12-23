@@ -1,6 +1,6 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import {chooseCommand, watchSource, downloadDraft} from "./editor-workflow.mjs";
-import {extractPdfText} from "./pdf-text.mjs";
+import {extractPdfText, pdfChecks, skipped} from "./pdf-text.mjs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -39,8 +39,8 @@ async function checkManual(file, product, number, stations, portable) {
     page.on("pageerror", error => errors.push(error.message));
     const server = spawn(projectService, [
         "--project-root", root, "--document", file,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, "--edit-project-files",
     ]);
     let diagnostic = "";
     server.stderr.on("data", chunk => { diagnostic = (diagnostic + chunk).slice(-2000); });
@@ -93,14 +93,16 @@ async function checkManual(file, product, number, stations, portable) {
         assert.equal(await draft(), original);
         await page.getByTitle("Redo (ctrl+shift+Z)", {exact: true}).click();
         await checkCanvas(revised);
-        const [pdf] = await Promise.all([
-            page.waitForResponse(r => r.url().endsWith("/api/pdf-preview") && r.request().method() === "POST",
-                {timeout: 60000}),
-            button("PDF preview").click(),
-        ]);
-        assert.equal(pdf.status(), 200, pdf.ok() ? "" : await pdf.text());
-        checkText(extractPdfText(await pdf.body()), revised);
-        await button("Back to editor").click();
+        if (pdfChecks) {
+            const [pdf] = await Promise.all([
+                page.waitForResponse(r => r.url().endsWith("/api/pdf-preview") && r.request().method() === "POST",
+                    {timeout: 60000}),
+                button("PDF preview").click(),
+            ]);
+            assert.equal(pdf.status(), 200, pdf.ok() ? "" : await pdf.text());
+            checkText(extractPdfText(await pdf.body()), revised);
+            await button("Back to editor").click();
+        } else skipped();
         assert.equal(await readFile(resolve(root, file), "utf8"), original);
         const [save] = await Promise.all([
             page.waitForResponse(r => r.url().endsWith("/api/project-file") && r.request().method() === "PUT"),

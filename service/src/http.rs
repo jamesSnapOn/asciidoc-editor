@@ -3,6 +3,8 @@ use crate::{
     publishing::{self, Proof},
     templates::Catalog,
     token,
+    user_settings::{self, UserSettings},
+    workspace,
 };
 use futures_util::TryStreamExt;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::UnsyncBoxBody};
@@ -21,6 +23,7 @@ use std::{
     convert::Infallible,
     io::{Read, Seek, SeekFrom},
     net::TcpListener,
+    path::Path,
     sync::{Arc, Mutex},
     thread,
     time::Duration,
@@ -28,13 +31,14 @@ use std::{
 use tokio::{io::AsyncReadExt, runtime::Builder, sync::oneshot};
 use tokio_util::io::ReaderStream;
 
-type Request = hyper::Request<Bytes>;
-type ResponseBox = Response<UnsyncBoxBody<Bytes, std::io::Error>>;
+pub(crate) type Request = hyper::Request<Bytes>;
+pub(crate) type ResponseBox = Response<UnsyncBoxBody<Bytes, std::io::Error>>;
 
 const MEDIA: &str = "/_ade-project/";
 const PDF: &str = "/api/pdf-preview";
 const TYPST: &str = "/api/typst-preview";
 const PROJECT: &str = "/api/project";
+const SETTINGS: &str = "/api/settings";
 
 /// Drop the handle to stop accepting requests for this project.
 pub struct Service {
@@ -43,13 +47,11 @@ pub struct Service {
 }
 struct Host {
     cfg: Config,
-    port: u16,
+    gate: Gate,
     catalog: Mutex<Catalog>,
     writes: Mutex<()>,
     renders: Mutex<()>,
     equation: Mutex<Option<(Value, Value)>>,
-    start: Mutex<Option<String>>,
-    cookie: Option<String>,
     language: Box<dyn Fn(bool) + Send + Sync>,
 }
 impl Service {
@@ -60,61 +62,20 @@ impl Service {
         cfg.prepare()?;
         let listener = TcpListener::bind(("127.0.0.1", cfg.port))
             .map_err(|e| anyhow::anyhow!("Cannot bind port {}: {e}", cfg.port))?;
-        let port = listener.local_addr()?.port();
-        listener.set_nonblocking(true)?;
         let catalog = Mutex::new(Catalog::load(&cfg)?);
-        let mut url = format!("http://127.0.0.1:{port}/");
-        let desktop = cfg.runtime.is_some();
-        let key = desktop.then(|| format!("/_start/{}", token()));
-        if let Some(path) = &key {
-            url.push_str(&path[1..]);
-        }
+        let (gate, url) = Gate::new(listener.local_addr()?.port(), cfg.runtime.is_some());
         let host = Arc::new(Host {
             cfg,
-            port,
+            gate,
             catalog,
             writes: Mutex::new(()),
             renders: Mutex::new(()),
             equation: Mutex::new(None),
-            start: Mutex::new(key),
-            cookie: desktop.then(|| format!("ade_{port}={}", token())),
             language: Box::new(language),
         });
-        // Idle keep-alive connections must never occupy a filesystem worker.
-        // Tauri and the CLI each own the lifetime of their project runtime.
-        let runtime = Builder::new_current_thread()
-            .enable_all()
-            .max_blocking_threads(6)
-            .build()?;
-        let listener = {
-            let _context = runtime.enter();
-            tokio::net::TcpListener::from_std(listener)?
-        };
-        let (shutdown, closed) = oneshot::channel::<()>();
-        thread::Builder::new()
-            .name("project-http".into())
-            .spawn(move || {
-                runtime.spawn(async move {
-                    loop {
-                        let Ok((socket, _)) = listener.accept().await else {
-                            break;
-                        };
-                        let host = host.clone();
-                        tokio::spawn(async move {
-                            let service = service_fn(move |request| serve(host.clone(), request));
-                            let _ = http1::Builder::new()
-                                .timer(TokioTimer::new())
-                                .serve_connection(TokioIo::new(socket), service)
-                                .await;
-                        });
-                    }
-                });
-                let _ = runtime.block_on(closed);
-                runtime.shutdown_timeout(Duration::from_secs(1));
-            })?;
         Ok(Self {
             url,
-            _shutdown: shutdown,
+            _shutdown: listen(listener, "project-http", host)?,
         })
     }
     pub fn url(&self) -> &str {
@@ -122,28 +83,78 @@ impl Service {
     }
 }
 
+/// One loopback server: the project service or the launcher.
+pub(crate) trait Handler: Send + Sync + 'static {
+    fn gate(&self) -> &Gate;
+    /// Checks a request before its body is read.
+    fn check(&self, _req: &Request) -> Result<()> {
+        Ok(())
+    }
+    /// Answers an admitted request. It runs on a blocking thread.
+    fn route(&self, req: &Request) -> Result;
+}
+
+/// Accepts connections on `listener` until the returned sender is dropped.
+pub(crate) fn listen(
+    listener: TcpListener,
+    name: &str,
+    handler: Arc<impl Handler>,
+) -> anyhow::Result<oneshot::Sender<()>> {
+    listener.set_nonblocking(true)?;
+    // Idle keep-alive connections must never occupy a filesystem worker.
+    // Tauri and the CLI each own the lifetime of their project runtime.
+    let runtime = Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(6)
+        .build()?;
+    let listener = {
+        let _context = runtime.enter();
+        tokio::net::TcpListener::from_std(listener)?
+    };
+    let (shutdown, closed) = oneshot::channel::<()>();
+    thread::Builder::new().name(name.into()).spawn(move || {
+        runtime.spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let handler = handler.clone();
+                tokio::spawn(async move {
+                    let service = service_fn(move |request| serve(handler.clone(), request));
+                    let _ = http1::Builder::new()
+                        .timer(TokioTimer::new())
+                        .serve_connection(TokioIo::new(socket), service)
+                        .await;
+                });
+            }
+        });
+        let _ = runtime.block_on(closed);
+        runtime.shutdown_timeout(Duration::from_secs(1));
+    })?;
+    Ok(shutdown)
+}
+
 async fn serve(
-    host: Arc<Host>,
+    handler: Arc<impl Handler>,
     request: hyper::Request<Incoming>,
 ) -> std::result::Result<ResponseBox, Infallible> {
     let (parts, stream) = request.into_parts();
     let mut req = Request::from_parts(parts, Bytes::new());
     let result = async {
-        host.authorize(&req)?;
+        handler.gate().authorize(&req)?;
         if matches!(*req.method(), Method::POST | Method::PUT) {
             if req.headers().contains_key("transfer-encoding") {
                 return Err(Error(411, "Missing content length".into()));
             }
-            if req.uri().path() == "/api/writer-template"
-                && length(&req).is_some_and(|len| len > 32768)
-            {
-                return Err(bad("Invalid template request"));
-            }
+            handler.check(&req)?;
             *req.body_mut() = stream.collect().await.map_err(bad)?.to_bytes();
         }
-        tokio::task::spawn_blocking(move || host.route(&req))
-            .await
-            .map_err(|_| Error(500, "Project request failed.".into()))?
+        tokio::task::spawn_blocking(move || match handler.gate().admit(&req)? {
+            Some(response) => Ok(response),
+            None => handler.route(&req),
+        })
+        .await
+        .map_err(|_| Error(500, "Project request failed.".into()))?
     }
     .await;
     let mut response =
@@ -160,24 +171,89 @@ async fn serve(
     Ok(response)
 }
 
-struct Error(u16, String);
-type Result<T = ResponseBox> = std::result::Result<T, Error>;
-fn bad(msg: impl ToString) -> Error {
+/// Who may talk to a loopback server. Every request must name this server as
+/// its host and origin. A desktop server also hands out one cookie, once, at
+/// `/_start/<token>`, and then refuses requests without it.
+pub(crate) struct Gate {
+    port: u16,
+    start: Mutex<Option<String>>,
+    cookie: Option<String>,
+}
+impl Gate {
+    /// The gate and the URL to open first.
+    pub(crate) fn new(port: u16, desktop: bool) -> (Self, String) {
+        let mut url = format!("http://127.0.0.1:{port}/");
+        let key = desktop.then(|| format!("/_start/{}", token()));
+        if let Some(path) = &key {
+            url.push_str(&path[1..]);
+        }
+        let gate = Gate {
+            port,
+            start: Mutex::new(key),
+            cookie: desktop.then(|| format!("ade_{port}={}", token())),
+        };
+        (gate, url)
+    }
+    fn authorize(&self, req: &Request) -> Result<()> {
+        let host = get(req, "Host").unwrap_or("");
+        if !(["127.0.0.1", "localhost"].iter().any(|name| {
+            host == format!("{name}:{}", self.port) || (self.port == 80 && host == *name)
+        })) || get(req, "Origin").is_some_and(|o| o != format!("http://{host}"))
+            || !matches!(
+                get(req, "Sec-Fetch-Site"),
+                None | Some("same-origin" | "none")
+            )
+        {
+            return Err(forbidden());
+        }
+        Ok(())
+    }
+    /// Answers the one-time start URL, or refuses a request without the cookie.
+    fn admit(&self, req: &Request) -> Result<Option<ResponseBox>> {
+        let Some(cookie) = &self.cookie else {
+            return Ok(None);
+        };
+        let url = req.uri().path_and_query().map_or("/", |p| p.as_str());
+        let mut start = self.start.lock().unwrap();
+        if req.method() == Method::GET && start.as_deref() == Some(url) {
+            *start = None;
+            let mut response = reply(303, "text/plain", "");
+            let headers = response.headers_mut();
+            headers.insert("location", HeaderValue::from_static("/"));
+            headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+            headers.insert(
+                "set-cookie",
+                format!("{cookie}; Path=/; HttpOnly; SameSite=Strict")
+                    .parse()
+                    .unwrap(),
+            );
+            return Ok(Some(response));
+        }
+        if !get(req, "Cookie").is_some_and(|s| s.split(';').any(|v| v.trim() == cookie)) {
+            return Err(forbidden());
+        }
+        Ok(None)
+    }
+}
+
+pub(crate) struct Error(pub(crate) u16, pub(crate) String);
+pub(crate) type Result<T = ResponseBox> = std::result::Result<T, Error>;
+pub(crate) fn bad(msg: impl ToString) -> Error {
     Error(400, msg.to_string())
 }
-fn missing<E>(_: E) -> Error {
+pub(crate) fn missing<E>(_: E) -> Error {
     Error(404, "The project file is unavailable.".into())
 }
 fn invalid(msg: impl ToString) -> Error {
     Error(422, msg.to_string())
 }
-fn forbidden() -> Error {
+pub(crate) fn forbidden() -> Error {
     Error(
         403,
         "This operation is unavailable for this session.".into(),
     )
 }
-fn reply(status: u16, mime: &str, data: impl Into<Vec<u8>>) -> ResponseBox {
+pub(crate) fn reply(status: u16, mime: &str, data: impl Into<Vec<u8>>) -> ResponseBox {
     let bytes = Bytes::from(data.into());
     Response::builder()
         .status(status)
@@ -200,17 +276,17 @@ fn stream_file(file: std::fs::File, count: u64, status: u16, mime: &str) -> Resp
         .body(StreamBody::new(stream).boxed_unsync())
         .unwrap()
 }
-fn json_response(status: u16, data: Value) -> ResponseBox {
+pub(crate) fn json_response(status: u16, data: Value) -> ResponseBox {
     reply(
         status,
         "application/json",
         serde_json::to_vec(&data).unwrap(),
     )
 }
-fn get<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
+pub(crate) fn get<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
     req.headers().get(name)?.to_str().ok()
 }
-fn length(req: &Request) -> Option<usize> {
+pub(crate) fn length(req: &Request) -> Option<usize> {
     get(req, "Content-Length")?.parse().ok()
 }
 fn query(s: &str) -> Result<HashMap<String, String>> {
@@ -273,46 +349,23 @@ fn range(value: &str, len: u64) -> Option<(u64, u64)> {
         ))
     }
 }
-impl Host {
-    fn authorize(&self, req: &Request) -> Result<()> {
-        let host = get(req, "Host").unwrap_or("");
-        if !(["127.0.0.1", "localhost"].iter().any(|name| {
-            host == format!("{name}:{}", self.port) || (self.port == 80 && host == *name)
-        })) || get(req, "Origin").is_some_and(|o| o != format!("http://{host}"))
-            || !matches!(
-                get(req, "Sec-Fetch-Site"),
-                None | Some("same-origin" | "none")
-            )
+impl Handler for Host {
+    fn gate(&self) -> &Gate {
+        &self.gate
+    }
+    fn check(&self, req: &Request) -> Result<()> {
+        if req.uri().path() == "/api/writer-template" && length(req).is_some_and(|len| len > 32768)
         {
-            return Err(forbidden());
+            return Err(bad("Invalid template request"));
         }
         Ok(())
     }
     fn route(&self, req: &Request) -> Result {
         let url = req.uri().path_and_query().map_or("/", |p| p.as_str());
-        if let Some(cookie) = &self.cookie {
-            let mut start = self.start.lock().unwrap();
-            if req.method() == Method::GET && start.as_deref() == Some(url) {
-                *start = None;
-                let mut response = reply(303, "text/plain", "");
-                let headers = response.headers_mut();
-                headers.insert("location", HeaderValue::from_static("/"));
-                headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-                headers.insert(
-                    "set-cookie",
-                    format!("{cookie}; Path=/; HttpOnly; SameSite=Strict")
-                        .parse()
-                        .unwrap(),
-                );
-                return Ok(response);
-            }
-            if !get(req, "Cookie").is_some_and(|s| s.split(';').any(|v| v.trim() == cookie)) {
-                return Err(forbidden());
-            }
-        }
         let (path, args) = url.split_once('?').unwrap_or((url, ""));
         match *req.method() {
             Method::GET | Method::HEAD => self.read(req, path, args),
+            Method::PUT if url == SETTINGS && self.cfg.settings.is_some() => self.put_settings(req),
             Method::PUT if url == "/api/project-file" => {
                 if self.cfg.read_only {
                     return Err(forbidden());
@@ -341,7 +394,8 @@ impl Host {
             _ => Err(missing(())),
         }
     }
-
+}
+impl Host {
     fn read(&self, req: &Request, path: &str, args: &str) -> Result {
         let cfg = &self.cfg;
         let root = &cfg.project_root;
@@ -382,35 +436,21 @@ impl Host {
             return Ok(response);
         }
         if !path.starts_with("/api/") {
-            let name = percent_decode_str(path.strip_prefix('/').ok_or_else(|| missing(()))?)
-                .decode_utf8()
-                .map_err(missing)?;
-            if name.is_empty() || name == "index.html" {
-                let mut html = String::new();
-                files::open(&cfg.dist, "index.html")
-                    .map_err(missing)?
-                    .read_to_string(&mut html)
-                    .map_err(missing)?;
-                let head = regex::Regex::new(r"(?i)<head(?:\s[^>]*)?>").unwrap();
-                let html = head.replace(
-                    &html,
-                    r#"$0<meta name="asciidoc-project" content="/api/project">"#,
-                );
-                return Ok(reply(200, "text/html; charset=utf-8", html.into_owned()));
+            let name = dist_name(path)?;
+            let mut metas = String::new();
+            if is_index(&name) {
+                metas.push_str(r#"<meta name="asciidoc-project" content="/api/project">"#);
+                if let Some(file) = &cfg.settings {
+                    metas.push_str(&settings_meta(&read_settings(file).unwrap_or_default()));
+                }
             }
-            let file = files::open(&cfg.dist, &name).map_err(missing)?;
-            let mime = match name.rsplit('.').next().unwrap() {
-                "wasm" => "application/wasm",
-                "js" | "mjs" => "text/javascript",
-                "css" => "text/css",
-                "json" => "application/json",
-                "html" => "text/html",
-                "woff2" => "font/woff2",
-                "txt" => "text/plain",
-                _ => files::mime(&name).unwrap_or("application/octet-stream"),
-            };
-            let len = file.metadata().map_err(missing)?.len();
-            return Ok(stream_file(file, len, 200, mime));
+            return serve_dist(&cfg.dist, &name, &metas);
+        }
+        if path == SETTINGS {
+            let file = cfg.settings.as_deref().ok_or_else(|| missing(()))?;
+            // An unreadable file is left for the start screen to move aside.
+            let settings = read_settings(file).unwrap_or_default();
+            return Ok(json_response(200, shown_settings(&settings)));
         }
         let mut params = query(args)?;
         if path == "/api/project-files" {
@@ -542,6 +582,36 @@ impl Host {
             }
         }
         Ok(json_response(200, data))
+    }
+    fn put_settings(&self, req: &Request) -> Result {
+        let file = self.cfg.settings.as_deref().ok_or_else(|| missing(()))?;
+        let (language, appearance) = preferences(req)?;
+        let _lock = self.writes.lock().unwrap();
+        let mut settings = match std::fs::read_to_string(file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => UserSettings::default(),
+            text => text
+                .map_err(|e| e.to_string())
+                .and_then(|text| user_settings::parse(&text))
+                .map_err(|_| {
+                    Error(
+                        409,
+                        "The settings file cannot be read, so it was left unchanged.".into(),
+                    )
+                })?,
+        };
+        let changed = language.is_some_and(|v| v != settings.language);
+        if let Some(v) = language {
+            settings.language = v.into();
+        }
+        if let Some(v) = appearance {
+            settings.appearance = v.into();
+        }
+        workspace::save_settings(file, &settings)
+            .map_err(|e| Error(500, format!("Could not save the settings. {e}")))?;
+        if changed {
+            (self.language)(settings.language == "sv");
+        }
+        Ok(json_response(200, shown_settings(&settings)))
     }
     fn post(&self, req: &Request, path: &str) -> Result {
         let cfg = &self.cfg;
@@ -678,6 +748,99 @@ impl Host {
         }
         Ok(response)
     }
+}
+/// The URL path as a name inside the web build: decoded, without the leading `/`.
+pub(crate) fn dist_name(path: &str) -> Result<String> {
+    let name = path.strip_prefix('/').ok_or_else(|| missing(()))?;
+    Ok(percent_decode_str(name)
+        .decode_utf8()
+        .map_err(missing)?
+        .into_owned())
+}
+/// True for the names that serve the editor page.
+pub(crate) fn is_index(name: &str) -> bool {
+    name.is_empty() || name == "index.html"
+}
+/// Serves a file of the web build. The page itself gets `metas` at the start of its head.
+pub(crate) fn serve_dist(dist: &Path, name: &str, metas: &str) -> Result {
+    if is_index(name) {
+        let mut html = String::new();
+        files::open(dist, "index.html")
+            .map_err(missing)?
+            .read_to_string(&mut html)
+            .map_err(missing)?;
+        let head = regex::Regex::new(r"(?i)<head(?:\s[^>]*)?>").unwrap();
+        let html = head.replace(&html, |caps: &regex::Captures| {
+            format!("{}{metas}", &caps[0])
+        });
+        return Ok(reply(200, "text/html; charset=utf-8", html.into_owned()));
+    }
+    let file = files::open(dist, name).map_err(missing)?;
+    let mime = match name.rsplit('.').next().unwrap() {
+        "wasm" => "application/wasm",
+        "js" | "mjs" => "text/javascript",
+        "css" => "text/css",
+        "json" => "application/json",
+        "html" => "text/html",
+        "woff2" => "font/woff2",
+        "txt" => "text/plain",
+        _ => files::mime(name).unwrap_or("application/octet-stream"),
+    };
+    let len = file.metadata().map_err(missing)?.len();
+    Ok(stream_file(file, len, 200, mime))
+}
+/// The settings file, or an error when it is missing, unreadable or newer.
+pub(crate) fn read_settings(file: &Path) -> std::result::Result<UserSettings, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+    user_settings::parse(&text)
+}
+/// The part of the settings a project window sees. The project list stays private,
+/// so one project window never learns the paths of the user's other projects.
+fn shown_settings(settings: &UserSettings) -> Value {
+    json!({"language": settings.language, "appearance": settings.appearance})
+}
+/// The page's `asciidoc-settings` meta: the language and appearance only.
+pub(crate) fn settings_meta(settings: &UserSettings) -> String {
+    format!(
+        r#"<meta name="asciidoc-settings" content="{}">"#,
+        attribute(&shown_settings(settings).to_string())
+    )
+}
+/// Reads a JSON request that changes the language, the appearance or both.
+pub(crate) fn preferences(req: &Request) -> Result<(Option<&'static str>, Option<&'static str>)> {
+    if get(req, "Content-Type").and_then(|s| s.split(';').next()) != Some("application/json") {
+        return Err(Error(415, "Send the settings as JSON.".into()));
+    }
+    if length(req) != Some(req.body().len()) {
+        return Err(bad("Incomplete request"));
+    }
+    let data: Value = serde_json::from_slice(req.body()).map_err(bad)?;
+    let fields = data
+        .as_object()
+        .filter(|map| !map.is_empty())
+        .ok_or_else(|| bad("Send a language or an appearance"))?;
+    let pick = |value: &Value, options: &[&'static str]| {
+        options.iter().copied().find(|o| value.as_str() == Some(o))
+    };
+    let mut language = None;
+    let mut appearance = None;
+    for (key, value) in fields {
+        let (slot, choice) = match key.as_str() {
+            "language" => (&mut language, pick(value, &["en", "sv"])),
+            "appearance" => (&mut appearance, pick(value, &["auto", "light", "dark"])),
+            _ => (&mut language, None),
+        };
+        *slot = Some(choice.ok_or_else(|| bad(format!("Invalid setting: {key}")))?);
+    }
+    Ok((language, appearance))
+}
+/// Escapes text for a double-quoted HTML attribute.
+fn attribute(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 fn encode(s: &str) -> String {
     utf8_percent_encode(
