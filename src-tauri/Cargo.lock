@@ -126,6 +126,7 @@ dependencies = [
  "pathdiff",
  "percent-encoding",
  "regex",
+ "rfd",
  "rustix",
  "serde",
  "serde_json",

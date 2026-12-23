@@ -17,12 +17,16 @@ separate `CLAUDE.md` or tool-specific file.
 - `service/`: the local project service. `cargo project` runs it. It serves
   the web build, reads and writes project files, and runs the PDF publisher.
   `service/src/launcher.rs` is the launcher: a mode with no project folder
-  that serves the desktop start screen and the project list.
+  that serves the start screen and the project list. The desktop app uses it,
+  and so does `cargo project` without `--project-root`
+  (`service/src/start_screen.rs`).
 - `src-tauri/`: the macOS and Windows desktop app. It runs the launcher for
   the start screen and starts a project service for each project window.
-- `tools/run-mac-app.sh`: builds and starts the Mac app from a checkout.
-- `tools/review/`: `cargo review`, which builds the portable Windows
-  package.
+- `tools/run-mac-app.sh` and `tools/run-windows-app.ps1`: build and start the
+  desktop app from a checkout. Keep them doing the same thing.
+- `tools/review/`: `cargo review`, which builds the portable Windows package,
+  and with `--mac` the Mac app. `.github/workflows/desktop.yml` publishes both
+  on every push to `main`.
 - `publishers/typst/`: the experimental Typst draft publisher.
 - `tests/`: Python HTTP tests and the Playwright workflows in
   `tests/compatibility/`.

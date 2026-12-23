@@ -1,14 +1,17 @@
 //! Local project host shared by Tauri and the developer CLI.
 mod config;
+pub mod dialogs;
 mod files;
 mod http;
 mod launcher;
 mod publishing;
+mod start_screen;
 mod templates;
 pub mod workspace;
 pub use config::Config;
 pub use http::Service;
 pub use launcher::{Desktop, FolderPurpose, Launcher};
+pub use start_screen::StartScreen;
 
 #[path = "../../src/project_config.rs"]
 pub mod project_config;

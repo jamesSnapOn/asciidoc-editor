@@ -18,7 +18,6 @@ use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
-    net::TcpListener,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -76,21 +75,43 @@ pub struct Launcher {
 
 impl Launcher {
     /// Serves the start screen from `dist` on a free loopback port. `settings`
-    /// is the user settings file. It's created on the first change.
+    /// is the user settings file. It's created on the first change. The URL
+    /// works once, in the desktop app's own window.
     pub fn start(
         dist: PathBuf,
         settings: PathBuf,
         desktop: Arc<dyn Desktop>,
     ) -> anyhow::Result<Self> {
-        let dist = dunce::canonicalize(&dist)
-            .context("Build the web editor with trunk build --locked first")?;
+        Self::listen(dist, settings, desktop, 0, true)
+    }
+
+    /// Serves the start screen on `port` for the browser on this computer. The
+    /// URL is the bare address, so it can be opened again. Pages from other
+    /// sites are refused, as they are by a project service without a window.
+    pub fn serve(
+        dist: PathBuf,
+        settings: PathBuf,
+        desktop: Arc<dyn Desktop>,
+        port: u16,
+    ) -> anyhow::Result<Self> {
+        Self::listen(dist, settings, desktop, port, false)
+    }
+
+    fn listen(
+        dist: PathBuf,
+        settings: PathBuf,
+        desktop: Arc<dyn Desktop>,
+        port: u16,
+        window: bool,
+    ) -> anyhow::Result<Self> {
+        let dist = dunce::canonicalize(&dist).context(config::NO_BUILD)?;
         ensure!(
             dist.join("index.html").is_file(),
             "The editor build is missing index.html"
         );
         let settings = std::path::absolute(settings)?;
-        let listener = TcpListener::bind(("127.0.0.1", 0))?;
-        let (gate, url) = Gate::new(listener.local_addr()?.port(), true);
+        let listener = http::bind(port)?;
+        let (gate, url) = Gate::new(listener.local_addr()?.port(), window);
         let state = Arc::new(State {
             gate,
             dist,
@@ -105,7 +126,7 @@ impl Launcher {
         })
     }
 
-    /// The one-time URL that signs the start screen in.
+    /// The URL to open first.
     pub fn url(&self) -> &str {
         &self.url
     }

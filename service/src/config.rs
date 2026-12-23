@@ -3,24 +3,49 @@ use crate::{
     project_config::{self, FILE_NAME, ProjectConfig},
 };
 use anyhow::{Context, Result, ensure};
-use clap::Parser;
+use clap::{Parser, builder::TypedValueParser};
 use serde::Deserialize;
 use std::{
     env,
     path::{Path, PathBuf},
 };
 
-#[derive(Parser, Debug)]
-#[command(about = "Open a trusted AsciiDoc project on localhost")]
+/// What to do when the web build is missing.
+pub(crate) const NO_BUILD: &str =
+    "Build the web editor first: trunk build --locked --dist target/preview";
+/// The Ruby executable's name on this platform.
+const RUBY: &str = if cfg!(windows) { "ruby.exe" } else { "ruby" };
+
+// Shown in **PDF preview**, and translated in assets/sv.tsv.
+const NO_RUBY: &str =
+    "PDF preview needs Ruby and Asciidoctor PDF. Install Ruby, then start the editor again.";
+const NO_PUBLISHER: &str =
+    "PDF preview needs Asciidoctor PDF. Install it, then start the editor again.";
+
+/// Open AsciiDoc projects in a browser, on this computer only.
+///
+/// Without options, the start screen opens and creates projects. To go
+/// straight to one document, name its folder and the document.
+#[derive(Parser, Debug, Clone, PartialEq)]
 pub struct Config {
-    /// Trusted folder containing the manual, topics and assets.
-    #[arg(long)]
+    /// Open this trusted folder directly, without the start screen.
+    #[arg(long, requires = "document", default_value = "", hide_default_value = true,
+        value_parser = clap::builder::OsStringValueParser::new().map(PathBuf::from))]
     pub project_root: PathBuf,
-    /// Manual relative to the project root.
-    #[arg(long)]
+    /// Document to open first, relative to the project root.
+    #[arg(
+        long,
+        requires = "project_root",
+        default_value = "",
+        hide_default_value = true
+    )]
     pub document: String,
+    /// Settings file with the start screen's project list. Defaults to the
+    /// desktop app's file.
+    #[arg(long = "settings", conflicts_with = "project_root")]
+    pub settings_file: Option<PathBuf>,
     /// Folder containing the compiled web editor.
-    #[arg(long, default_value = "dist")]
+    #[arg(long, default_value = "target/preview")]
     pub dist: PathBuf,
     /// Loopback port for the editor and project API.
     #[arg(long, default_value_t = 8081)]
@@ -43,10 +68,10 @@ pub struct Config {
     #[arg(long)]
     pub ruby: Option<PathBuf>,
     /// Use one fixed PDF theme.
-    #[arg(long)]
+    #[arg(long, requires = "project_root")]
     pub theme: Option<String>,
     /// Directory used to locate the fixed theme.
-    #[arg(long)]
+    #[arg(long, requires = "project_root")]
     pub themes_dir: Option<String>,
     /// Directory containing the PDF fonts.
     #[arg(long)]
@@ -61,18 +86,19 @@ pub struct Config {
     #[arg(short = 'r', long)]
     pub require: Vec<String>,
     /// Run the converter from this folder. Defaults to the project root.
-    #[arg(long)]
+    #[arg(long, requires = "project_root")]
     pub working_directory: Option<PathBuf>,
     /// JSON file listing available publishing templates.
-    #[arg(long)]
+    #[arg(long, requires = "project_root")]
     pub templates: Option<PathBuf>,
     /// Add a folder of PDF themes. Repeat for additional folders.
-    #[arg(long)]
+    #[arg(long, requires = "project_root")]
     pub template_directory: Vec<PathBuf>,
     /// Store customized theme copies in a separate folder.
-    #[arg(long)]
+    #[arg(long, requires = "project_root")]
     pub writer_templates: Option<PathBuf>,
-    /// Use the manual folder, discover project themes and enable template copies.
+    /// Use the document's folder, discover project themes and enable template
+    /// copies. Projects opened from the start screen always do.
     #[arg(long)]
     pub discover: bool,
     /// Per-user settings file served at `/api/settings`. Desktop only.
@@ -82,6 +108,9 @@ pub struct Config {
     pub(crate) runtime: Option<PathBuf>,
     #[arg(skip)]
     pub(crate) gems: Option<PathBuf>,
+    /// Why PDF preview can't work here. The project opens without it.
+    #[arg(skip)]
+    pub(crate) pdf_missing: Option<&'static str>,
 }
 
 pub fn find(name: &Path) -> Option<PathBuf> {
@@ -218,7 +247,7 @@ impl Config {
         let root = dunce::canonicalize(parent.join(data.root))?;
         ensure!(root.starts_with(parent), "Invalid bundled project");
         let (document, themes) = (data.document, data.themes);
-        let mut cfg = Self::with_runtime(runtime, &root, &document)?;
+        let mut cfg = Self::desktop_base(&runtime)?.open(&root, &document);
         cfg.template_directory = themes.iter().map(|t| root.join(t)).collect();
         cfg.working_directory = Some(
             root.join(&document)
@@ -244,12 +273,22 @@ impl Config {
         document: Option<&str>,
         settings: Option<PathBuf>,
     ) -> Result<Self> {
-        let runtime = dunce::canonicalize(runtime)?;
+        Self::desktop_base(runtime)?.project(root, document, settings)
+    }
+
+    /// Configures the project in `root` with this configuration's publisher and
+    /// web build, on a free port. See [`Config::for_project`].
+    pub(crate) fn project(
+        &self,
+        root: &Path,
+        document: Option<&str>,
+        settings: Option<PathBuf>,
+    ) -> Result<Self> {
         let root = dunce::canonicalize(root)?;
         let mut cfg = match read_dot_file(&root)? {
             Some(dot) => {
                 main_document(&root, &dot)?;
-                let mut cfg = Self::with_runtime(runtime, &root, &dot.document)?;
+                let mut cfg = self.open(&root, &dot.document);
                 if dot.is_newer() {
                     // A newer editor wrote this file. Open it, but change nothing.
                     cfg.read_only = true;
@@ -266,7 +305,7 @@ impl Config {
             }
             None => {
                 let document = document.context("Choose the main document for this project")?;
-                let mut cfg = Self::with_runtime(runtime, &root, document)?;
+                let mut cfg = self.open(&root, document);
                 cfg.discover = true;
                 cfg
             }
@@ -279,7 +318,12 @@ impl Config {
     /// file's folder is the root, but a `.asciidoc-editor.json` there is ignored:
     /// no project themes, writer templates or discovery. The file stays editable.
     pub fn for_file(runtime: &Path, file: &Path, settings: Option<PathBuf>) -> Result<Self> {
-        let runtime = dunce::canonicalize(runtime)?;
+        Self::desktop_base(runtime)?.file(file, settings)
+    }
+
+    /// Configures one AsciiDoc file with this configuration's publisher and web
+    /// build, on a free port. See [`Config::for_file`].
+    pub(crate) fn file(&self, file: &Path, settings: Option<PathBuf>) -> Result<Self> {
         ensure!(
             !files::linked(file),
             "Choose the file itself, not a link to it: {}",
@@ -299,33 +343,44 @@ impl Config {
             .with_context(|| format!("Cannot open the file {}", file.display()))?;
         ensure!(file.is_file(), "Choose a file: {}", file.display());
         let root = file.parent().context("Invalid file")?;
-        let mut cfg = Self::with_runtime(runtime, root, name)?;
+        let mut cfg = self.open(root, name);
         cfg.settings = settings;
         Ok(cfg)
     }
 
-    /// A configuration that runs the publisher from the desktop runtime folder.
-    fn with_runtime(runtime: PathBuf, root: &Path, document: &str) -> Result<Self> {
-        let mut cfg = Self::try_parse_from([
-            "editor",
-            "--project-root",
-            root.to_str().context("Invalid root")?,
-            "--document",
-            document,
-            "--port",
-            "0",
-        ])?;
+    /// The desktop app's configuration before a project is chosen. It uses the
+    /// web build and the publisher in the runtime folder. A checkout may have
+    /// no publisher there. Then `prepare` looks for one on this computer.
+    fn desktop_base(runtime: &Path) -> Result<Self> {
+        let runtime = dunce::canonicalize(runtime)?;
+        let mut cfg = Self::try_parse_from(["editor"])?;
         cfg.dist = runtime.join("web");
-        cfg.gems = Some(runtime.join("gems"));
-        cfg.asciidoctor_pdf = Some(runtime.join("gems/bin/asciidoctor-pdf"));
-        cfg.ruby = Some(if cfg!(windows) {
-            runtime.join("ruby/bin/ruby.exe")
-        } else {
-            find(Path::new("ruby")).context("Ruby is missing")?
-        });
+        let converter = runtime.join("gems/bin/asciidoctor-pdf");
+        if converter.is_file() {
+            cfg.gems = Some(runtime.join("gems"));
+            cfg.asciidoctor_pdf = Some(converter);
+            // An app without its own Ruby uses the one on `PATH`.
+            let ruby = runtime.join("ruby/bin").join(RUBY);
+            cfg.ruby = Some(if ruby.is_file() { ruby } else { RUBY.into() });
+        }
         cfg.typst_adapter = env::var_os("ASCIIDOC_TYPST_ADAPTER").map(PathBuf::from);
         cfg.runtime = Some(runtime);
         Ok(cfg)
+    }
+
+    /// This configuration for one document, on a free port.
+    fn open(&self, root: &Path, document: &str) -> Self {
+        Self {
+            project_root: root.to_owned(),
+            document: document.to_owned(),
+            port: 0,
+            ..self.clone()
+        }
+    }
+
+    /// True when no project was named, so the start screen should open.
+    pub fn start_screen(&self) -> bool {
+        self.project_root.as_os_str().is_empty()
     }
 
     pub(crate) fn prepare(&mut self) -> Result<()> {
@@ -337,8 +392,7 @@ impl Config {
         }
         files::document(root, &self.document)
             .context("Choose an existing manual inside the project")?;
-        self.dist = dunce::canonicalize(&self.dist)
-            .context("Build the web editor with trunk build --locked first")?;
+        self.dist = dunce::canonicalize(&self.dist).context(NO_BUILD)?;
         ensure!(
             self.dist.join("index.html").is_file(),
             "The editor build is missing index.html"
@@ -399,21 +453,37 @@ impl Config {
                 "Use a separate local folder for writer templates"
             );
         }
-        let gems = Path::new("target/pdf-gems");
-        if self.asciidoctor_pdf.is_none()
-            && find(Path::new("asciidoctor-pdf")).is_none()
-            && gems.join("bin/asciidoctor-pdf").is_file()
-        {
-            self.gems = Some(dunce::canonicalize(gems)?);
-            self.asciidoctor_pdf = Some(gems.join("bin/asciidoctor-pdf"));
+        self.publisher(find, Path::new("target/pdf-gems"))
+    }
+
+    /// Finds the publisher with `find`, or in the `local` gem folder. When there
+    /// is none, the project still opens and `pdf_missing` says what to install.
+    /// A converter or Ruby named on the command line must exist.
+    fn publisher(&mut self, find: impl Fn(&Path) -> Option<PathBuf>, local: &Path) -> Result<()> {
+        let find = |name: &Path| {
+            if name.components().count() > 1 {
+                self::find(name)
+            } else {
+                find(name)
+            }
+        };
+        if self.asciidoctor_pdf.is_none() {
+            let installed = find(Path::new("asciidoctor-pdf"));
+            if installed.is_none() && local.join("bin/asciidoctor-pdf").is_file() {
+                self.gems = Some(dunce::canonicalize(local)?);
+                self.asciidoctor_pdf = Some(local.join("bin/asciidoctor-pdf"));
+            } else if installed.is_none() {
+                self.pdf_missing = Some(NO_PUBLISHER);
+                return Ok(());
+            } else {
+                self.asciidoctor_pdf = installed;
+            }
         }
         self.asciidoctor_pdf = Some(
-            find(
-                self.asciidoctor_pdf
-                    .as_deref()
-                    .unwrap_or(Path::new("asciidoctor-pdf")),
-            )
-            .context("Install Asciidoctor PDF or use --no-pdf")?,
+            self.asciidoctor_pdf
+                .as_deref()
+                .and_then(find)
+                .context("The Asciidoctor PDF command wasn't found")?,
         );
         // RubyGems on Windows installs a Ruby script and a .bat launcher.
         // Invoke the script directly so a command shell never parses paths.
@@ -425,10 +495,17 @@ impl Config {
                 .and_then(|p| p.extension())
                 .is_none()
         {
-            self.ruby = Some(PathBuf::from("ruby.exe"));
+            self.ruby = Some(RUBY.into());
         }
-        if let Some(ruby) = &mut self.ruby {
-            *ruby = find(ruby).context("Ruby executable not found")?;
+        if let Some(ruby) = &self.ruby {
+            match find(ruby) {
+                Some(path) => self.ruby = Some(path),
+                None if ruby == Path::new(RUBY) => {
+                    self.ruby = None;
+                    self.pdf_missing = Some(NO_RUBY);
+                }
+                None => anyhow::bail!("Ruby executable not found: {}", ruby.display()),
+            }
         }
         Ok(())
     }
@@ -453,11 +530,7 @@ mod tests {
     }
 
     // Builds an editor runtime and a project with `notes/index.adoc`.
-    fn fixture(dot_file: Option<&str>) -> Option<Fixture> {
-        if cfg!(unix) && find(Path::new("ruby")).is_none() {
-            eprintln!("skipped: the desktop configuration needs Ruby on PATH");
-            return None;
-        }
+    fn fixture(dot_file: Option<&str>) -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let runtime = dir.path().join("Editor runtime");
         for folder in ["web", "ruby/bin", "gems/bin"] {
@@ -470,20 +543,18 @@ mod tests {
         if let Some(text) = dot_file {
             fs::write(root.join(FILE_NAME), text).unwrap();
         }
-        Some(Fixture {
+        Fixture {
             _dir: dir,
             runtime,
             root,
-        })
+        }
     }
 
     #[test]
     fn dot_file_chooses_document_and_templates() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":1,"document":"notes/index.adoc","templates":["styles"]}"#,
-        )) else {
-            return;
-        };
+        ));
         fs::create_dir(f.root.join("styles")).unwrap();
         let cfg = Config::for_project(&f.runtime, &f.root, None, None).unwrap();
         let root = dunce::canonicalize(&f.root).unwrap();
@@ -496,11 +567,9 @@ mod tests {
 
     #[test]
     fn dot_file_wins_over_the_chosen_document() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":1,"document":"notes/index.adoc","writerTemplates":"local/copies"}"#,
-        )) else {
-            return;
-        };
+        ));
         fs::write(f.root.join("other.asciidoc"), "= Other\n").unwrap();
         let cfg = Config::for_project(&f.runtime, &f.root, Some("other.asciidoc"), None).unwrap();
         let root = dunce::canonicalize(&f.root).unwrap();
@@ -511,11 +580,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn dot_file_with_linked_writer_folder_is_refused() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":1,"document":"notes/index.adoc","writerTemplates":"out/copies"}"#,
-        )) else {
-            return;
-        };
+        ));
         let outside = f.root.parent().unwrap().join("Elsewhere");
         fs::create_dir(&outside).unwrap();
         std::os::unix::fs::symlink(&outside, f.root.join("out")).unwrap();
@@ -525,7 +592,7 @@ mod tests {
 
     #[test]
     fn no_dot_file_discovers() {
-        let Some(f) = fixture(None) else { return };
+        let f = fixture(None);
         let settings = f.root.parent().unwrap().join("settings.json");
         let cfg = Config::for_project(
             &f.runtime,
@@ -568,7 +635,7 @@ mod tests {
 
     #[test]
     fn a_saved_dot_file_opens_with_the_themes_discovery_found() {
-        let Some(f) = fixture(None) else { return };
+        let f = fixture(None);
         fs::create_dir_all(f.root.join("_themes")).unwrap();
         fs::create_dir_all(f.root.join("notes/themes")).unwrap();
         let root = dunce::canonicalize(&f.root).unwrap();
@@ -588,17 +655,15 @@ mod tests {
 
     #[test]
     fn no_dot_file_needs_a_document() {
-        let Some(f) = fixture(None) else { return };
+        let f = fixture(None);
         assert!(Config::for_project(&f.runtime, &f.root, None, None).is_err());
     }
 
     #[test]
     fn single_file_ignores_the_dot_file() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":1,"document":"notes/index.adoc","templates":["styles"],"writerTemplates":"copies"}"#,
-        )) else {
-            return;
-        };
+        ));
         fs::create_dir(f.root.join("styles")).unwrap();
         fs::write(f.root.join("notes/aside.asc"), "= Aside\n").unwrap();
         fs::write(
@@ -627,7 +692,7 @@ mod tests {
 
     #[test]
     fn single_file_must_be_an_asciidoc_file() {
-        let Some(f) = fixture(None) else { return };
+        let f = fixture(None);
         fs::write(f.root.join("notes/readme.md"), "# Readme\n").unwrap();
         let error =
             Config::for_file(&f.runtime, &f.root.join("notes/readme.md"), None).unwrap_err();
@@ -645,31 +710,25 @@ mod tests {
 
     #[test]
     fn dot_file_with_escaping_template_is_refused() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":1,"document":"notes/index.adoc","templates":["../x"]}"#,
-        )) else {
-            return;
-        };
+        ));
         let error = Config::for_project(&f.runtime, &f.root, None, None).unwrap_err();
         assert!(format!("{error:#}").contains(FILE_NAME), "{error:#}");
     }
 
     #[test]
     fn dot_file_with_missing_template_folder_is_refused() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":1,"document":"notes/index.adoc","templates":["pdf"]}"#,
-        )) else {
-            return;
-        };
+        ));
         let error = Config::for_project(&f.runtime, &f.root, None, None).unwrap_err();
         assert!(format!("{error:#}").contains(FILE_NAME), "{error:#}");
     }
 
     #[test]
     fn broken_dot_file_is_refused() {
-        let Some(f) = fixture(Some("{not json")) else {
-            return;
-        };
+        let f = fixture(Some("{not json"));
         let error =
             Config::for_project(&f.runtime, &f.root, Some("notes/index.adoc"), None).unwrap_err();
         assert!(format!("{error:#}").contains(FILE_NAME), "{error:#}");
@@ -677,11 +736,9 @@ mod tests {
 
     #[test]
     fn newer_dot_file_opens_read_only() {
-        let Some(f) = fixture(Some(
+        let f = fixture(Some(
             r#"{"version":2,"document":"notes/index.adoc","templates":{"new":"shape"}}"#,
-        )) else {
-            return;
-        };
+        ));
         let cfg = Config::for_project(&f.runtime, &f.root, None, None).unwrap();
         assert!(cfg.read_only);
         assert_eq!(cfg.document, "notes/index.adoc");
@@ -692,11 +749,9 @@ mod tests {
     #[test]
     fn dot_file_with_missing_document_is_refused() {
         for version in [1, 2] {
-            let Some(f) = fixture(Some(&format!(
+            let f = fixture(Some(&format!(
                 r#"{{"version":{version},"document":"chapters/gone.asc"}}"#
-            ))) else {
-                return;
-            };
+            )));
             let error = Config::for_project(&f.runtime, &f.root, None, None).unwrap_err();
             let message = format!("{error:#}");
             assert!(message.contains(FILE_NAME), "version {version}: {message}");
@@ -715,15 +770,93 @@ mod tests {
             r#"{"x":1}"#,
             r#""notes/index.pdf""#,
         ] {
-            let Some(f) = fixture(Some(&format!(r#"{{"version":2,"document":{document}}}"#)))
-            else {
-                return;
-            };
+            let f = fixture(Some(&format!(r#"{{"version":2,"document":{document}}}"#)));
             let error = Config::for_project(&f.runtime, &f.root, None, None).unwrap_err();
             assert!(
                 format!("{error:#}").contains(FILE_NAME),
                 "{document}: {error:#}"
             );
         }
+    }
+
+    #[test]
+    fn a_project_opens_without_a_publisher() {
+        let f = fixture(None);
+        fs::create_dir(f.root.join("themes")).unwrap();
+        let mut cfg =
+            Config::for_project(&f.runtime, &f.root, Some("notes/index.adoc"), None).unwrap();
+        // Neither the desktop runtime nor the computer has the publisher.
+        cfg.publisher(|_| None, Path::new("no/such/gems")).unwrap();
+        assert!(cfg.pdf_missing.is_some());
+        assert!(!cfg.no_pdf);
+        cfg.prepare().unwrap();
+        // The project keeps its themes for the day the publisher is installed.
+        assert_eq!(cfg.template_directory.len(), 1);
+    }
+
+    #[test]
+    fn a_publisher_named_on_the_command_line_must_exist() {
+        let f = fixture(None);
+        let mut cfg =
+            Config::for_project(&f.runtime, &f.root, Some("notes/index.adoc"), None).unwrap();
+        cfg.asciidoctor_pdf = Some(f.root.join("gone"));
+        assert!(cfg.publisher(|_| None, Path::new("no/such/gems")).is_err());
+    }
+
+    #[test]
+    fn the_desktop_runtime_uses_its_own_ruby() {
+        let f = fixture(None);
+        let ruby = f.runtime.join("ruby/bin").join(RUBY);
+        fs::write(&ruby, "").unwrap();
+        fs::write(f.runtime.join("gems/bin/asciidoctor-pdf"), "").unwrap();
+        let mut cfg =
+            Config::for_project(&f.runtime, &f.root, Some("notes/index.adoc"), None).unwrap();
+        cfg.publisher(|_| None, Path::new("no/such/gems")).unwrap();
+        assert_eq!(cfg.pdf_missing, None);
+        assert_eq!(cfg.ruby, Some(dunce::canonicalize(ruby).unwrap()));
+    }
+
+    #[test]
+    fn gems_without_ruby_are_a_missing_publisher() {
+        let f = fixture(None);
+        fs::write(f.runtime.join("gems/bin/asciidoctor-pdf"), "").unwrap();
+        let mut cfg =
+            Config::for_project(&f.runtime, &f.root, Some("notes/index.adoc"), None).unwrap();
+        cfg.publisher(|_| None, Path::new("no/such/gems")).unwrap();
+        assert_eq!(cfg.pdf_missing, Some(NO_RUBY));
+    }
+
+    #[test]
+    fn a_project_on_the_command_line_needs_both_options() {
+        for args in [
+            vec!["editor", "--project-root", "notes"],
+            vec!["editor", "--document", "a.adoc"],
+            vec!["editor", "--working-directory", "notes"],
+        ] {
+            assert!(Config::try_parse_from(&args).is_err(), "{args:?}");
+        }
+        let start = Config::try_parse_from(["editor", "--discover"]).unwrap();
+        assert!(start.start_screen());
+        let project =
+            Config::try_parse_from(["editor", "--project-root", "n", "--document", "a.adoc"])
+                .unwrap();
+        assert!(!project.start_screen());
+    }
+
+    #[test]
+    fn the_start_screen_passes_its_options_to_each_project() {
+        let f = fixture(Some(r#"{"version":1,"document":"notes/index.adoc"}"#));
+        let start = Config::try_parse_from(["editor", "--no-pdf", "--read-only", "--port", "9000"])
+            .unwrap();
+        let settings = f.root.parent().unwrap().join("settings.json");
+        let cfg = start
+            .project(&f.root, None, Some(settings.clone()))
+            .unwrap();
+        assert!(cfg.no_pdf && cfg.read_only && !cfg.start_screen());
+        assert_eq!((cfg.port, cfg.document.as_str()), (0, "notes/index.adoc"));
+        assert_eq!(cfg.settings, Some(settings));
+        assert!(cfg.runtime.is_none());
+        let file = start.file(&f.root.join("notes/index.adoc"), None).unwrap();
+        assert_eq!((file.port, file.document.as_str()), (0, "index.adoc"));
     }
 }

@@ -60,8 +60,7 @@ impl Service {
         language: impl Fn(bool) + Send + Sync + 'static,
     ) -> anyhow::Result<Self> {
         cfg.prepare()?;
-        let listener = TcpListener::bind(("127.0.0.1", cfg.port))
-            .map_err(|e| anyhow::anyhow!("Cannot bind port {}: {e}", cfg.port))?;
+        let listener = bind(cfg.port)?;
         let catalog = Mutex::new(Catalog::load(&cfg)?);
         let (gate, url) = Gate::new(listener.local_addr()?.port(), cfg.runtime.is_some());
         let host = Arc::new(Host {
@@ -92,6 +91,13 @@ pub(crate) trait Handler: Send + Sync + 'static {
     }
     /// Answers an admitted request. It runs on a blocking thread.
     fn route(&self, req: &Request) -> Result;
+}
+
+/// Listens on this computer only. Port 0 takes a free port.
+pub(crate) fn bind(port: u16) -> anyhow::Result<TcpListener> {
+    TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
+        anyhow::anyhow!("Cannot use port {port}: {e}. Choose another one with --port.")
+    })
 }
 
 /// Accepts connections on `listener` until the returned sender is dropped.
@@ -171,6 +177,16 @@ async fn serve(
     Ok(response)
 }
 
+/// A whole page load that began on another port of this computer. In a browser,
+/// the start screen hands over to a project this way. Frames, scripts and
+/// pages on other sites don't match.
+fn from_start_screen(req: &Request) -> bool {
+    req.method() == Method::GET
+        && get(req, "Sec-Fetch-Site") == Some("same-site")
+        && get(req, "Sec-Fetch-Mode") == Some("navigate")
+        && get(req, "Sec-Fetch-Dest") == Some("document")
+}
+
 /// Who may talk to a loopback server. Every request must name this server as
 /// its host and origin. A desktop server also hands out one cookie, once, at
 /// `/_start/<token>`, and then refuses requests without it.
@@ -199,10 +215,10 @@ impl Gate {
         if !(["127.0.0.1", "localhost"].iter().any(|name| {
             host == format!("{name}:{}", self.port) || (self.port == 80 && host == *name)
         })) || get(req, "Origin").is_some_and(|o| o != format!("http://{host}"))
-            || !matches!(
+            || !(matches!(
                 get(req, "Sec-Fetch-Site"),
                 None | Some("same-origin" | "none")
-            )
+            ) || from_start_screen(req))
         {
             return Err(forbidden());
         }
@@ -621,6 +637,16 @@ impl Host {
         }
         if cfg.no_pdf {
             return Err(missing(()));
+        }
+        if let Some(message) = cfg.pdf_missing
+            && !matches!(path, "/api/writer-template" | TYPST)
+        {
+            // The title check runs by itself. Without a publisher to compare
+            // PDFs with, it has nothing to offer.
+            if path == "/api/legacy-title" {
+                return Ok(json_response(200, json!({"status": "blocked"})));
+            }
+            return Err(invalid(message));
         }
         match path {
             "/api/writer-template" => {

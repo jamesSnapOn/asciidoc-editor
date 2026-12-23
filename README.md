@@ -12,51 +12,74 @@ can complete on your own and where you need help. The writing guide and
 feedback checklist are in Swedish.
 
 - **Writers** · [Windows](#open-the-editor-on-windows) · [Mac](#open-the-editor-on-a-mac) · [Open a project](#open-a-project) · [Skriva och redigera en manual](docs/authoring.md) · [Prova AsciiDoc Editor](docs/technical-writer-review.md)
-- **Developers** · [Quick start](#quick-start-from-a-checkout) · [Run the browser editor](#run-the-editor-in-a-browser) · [Build Windows Tauri](#build-the-windows-app-with-tauri) · [Build Mac Tauri](#build-the-mac-app-with-tauri) · [Run the tests](docs/development.md#low-resource-local-checks)
+- **Developers** · [Quick start](#quick-start-from-a-checkout) · [Run the browser editor](#run-the-editor-in-a-browser) · [Build the apps](#build-the-desktop-apps) · [Releases](docs/development.md#desktop-releases) · [Run the tests](docs/development.md#low-resource-local-checks)
 
 ![A writer editing a bulleted list with the list controls open in Properties](docs/images/desktop-workspace.png)
 
 ## Quick start from a checkout
 
 These steps run the editor from this repository so you can try the start
-screen and projects. Run every command from the repository root.
+screen and projects. Run every command from the repository root. The
+commands are the same on Windows and Mac unless a step says otherwise.
 
 ### Set up once
 
-Install [Rust with rustup](https://rustup.rs/). Then add the WebAssembly
-target and the build tools:
+1. Install the compiler tools for your system.
+   - **Mac:** run `xcode-select --install`.
+   - **Windows:** follow the
+     [Tauri setup instructions](https://v2.tauri.app/start/prerequisites/#windows)
+     to install the C++ build tools and WebView2.
+2. Install [Rust with rustup](https://rustup.rs/).
+3. Add the WebAssembly target and Trunk, which builds the web editor:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install trunk --version 0.21.14 --locked
-cargo install wasm-bindgen-cli --version 0.2.127 --locked
 ```
 
 ### Run it in a browser
 
-This is the fastest way to try the editor. You need Chrome or Edge.
+You need Chrome or Edge. Build the web editor, then start the project
+service:
 
 ```sh
-trunk serve --address 127.0.0.1 --port 8081 --locked
+trunk build --locked --dist target/preview
 ```
 
-The first build takes a few minutes. When the terminal prints the
-server's address, open [http://127.0.0.1:8081/](http://127.0.0.1:8081/).
-You see the start screen. The browser build has no PDF preview. Press
-**Ctrl+C** in the terminal to stop the server.
+```sh
+cargo project
+```
 
-### Run it as the Mac app
+The first build takes a few minutes. When the terminal prints the address,
+open [http://127.0.0.1:8081/](http://127.0.0.1:8081/). You see the start
+screen. Press **Ctrl+C** in the terminal to stop the service.
+
+After you change the editor's code, run the first command again and reload
+the page. See [Run the editor in a browser](#run-the-editor-in-a-browser) for
+other ways to start.
+
+### Run it as a desktop app
+
+On a Mac:
 
 ```sh
 tools/run-mac-app.sh
 ```
 
+On Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run-windows-app.ps1
+```
+
 The script builds the web editor and the app, puts them together in
 `target/tauri-dev` and starts the app. The first build takes a few
 minutes. The app opens the start screen. Choose **Quit** in the app to
-stop it. After you change the code, run the script again. PDF preview
-also needs Ruby and Asciidoctor PDF. See
-[Run Tauri on macOS](docs/development.md#run-tauri-on-macos).
+stop it. After you change the code, run the script again.
+
+You can edit and save without any other tools. If you click **PDF preview**
+and it says that Asciidoctor PDF is missing, see
+[Install the PDF publisher](docs/development.md#install-the-pdf-publisher).
 
 ### Try the start screen
 
@@ -64,50 +87,63 @@ also needs Ruby and Asciidoctor PDF. See
    **Open file…**. **Recent projects** says **No recent projects.**
 2. Click **Create project…**, type a **Project title** such as `Test`,
    click **Create** and choose an empty folder. The editor creates a
-   `test` folder there and opens `test.adoc`. In the Mac app, the
+   `test` folder there and opens `test.adoc`. In the desktop app, the
    document opens in its own window and the start screen closes.
-3. Go back to the start screen. In the Mac app, close the document's
-   window. In a browser, reload the page. The start screen shows **Test**
-   in **Recent projects**.
-4. Click **Test**. The document opens again. A browser may ask you to
-   allow access to the folder again.
-5. Click the globe and choose **Svenska**. Quit the app, or reload the
-   page, and open it again. The start screen is still in Swedish.
+3. Go back to the start screen. In the desktop app, close the document's
+   window. In a browser, open
+   [http://127.0.0.1:8081/](http://127.0.0.1:8081/) again. The start screen
+   shows **Test** in **Recent projects**.
+4. Click **Test**. The document opens again.
+5. Go back to the start screen, click the globe and choose **Svenska**.
+   Quit the app, or reload the page, and open it again. The start screen is
+   still in Swedish.
 
 To try a folder of your own AsciiDoc files, click **Open folder…**. See
 [Open a project](#open-a-project).
 
-To start again with an empty list in the Mac app, quit it and delete
-`~/Library/Application Support/io.github.jamessnapon.asciidoc-editor.review/settings.json`.
-In a browser, use the browser's site settings to clear the data for
-`127.0.0.1:8081`.
+The desktop app and `cargo project` share one list. To start again with an
+empty list, stop both and delete the
+[settings file](docs/development.md#the-settings-file).
 
 ## Open the editor on Windows
 
-The file **AsciiDoc Editor Windows x64.zip** contains the editor and the
-tools it uses to create PDFs. If you haven't received it yet, ask the
-person running the test to send you a copy.
-
 You'll need a 64-bit Windows PC with the Microsoft Edge WebView2 Runtime.
+Windows 11 includes it.
 
-1. In File Explorer, right-click **AsciiDoc Editor Windows x64.zip** and
-   choose **Extract All…**.
-2. Choose a folder where you can save files and click **Extract**.
-3. Open that folder and double-click **AsciiDoc Editor.exe**. Keep the
+1. Download
+   [AsciiDoc-Editor-Windows-x64.zip](https://github.com/jamesSnapOn/asciidoc-editor/releases/latest/download/AsciiDoc-Editor-Windows-x64.zip),
+   or use the ZIP file that someone sent you.
+2. In File Explorer, right-click the ZIP file and choose **Extract All…**.
+3. Choose a folder where you can save files and click **Extract**.
+4. Open that folder and double-click **AsciiDoc Editor.exe**. Keep the
    **runtime** folder and the other files alongside the app.
-4. [Open a project](#open-a-project). The Windows app includes the tools
-   to edit documents and the files they include, view images, work with
-   templates and preview PDFs. You don't need a terminal or a separate server.
+5. The app isn't signed, so Windows may show **Windows protected your PC**.
+   Click **More info** and then **Run anyway**.
+6. [Open a project](#open-a-project).
 
-If the app won't start, check that you extracted the whole ZIP file.
-This version is unsigned. If Windows blocks the app or the window stays
-blank, tell the sender what happened and include any message you saw.
+The ZIP file contains the editor and the tools it uses to create PDFs. You
+don't need a terminal or a separate server. If the app won't start, check
+that you extracted the whole ZIP file. If the window stays blank, tell us
+what happened and include any message you saw.
 
 ## Open the editor on a Mac
 
-If you have **AsciiDoc Editor.app**, double-click it in Finder. Keep it
-alongside its **runtime** folder and any supplied project. To run the
-editor from a checkout, see [Build the Mac app with Tauri](#build-the-mac-app-with-tauri).
+You'll need a Mac with Apple silicon and macOS 11 or later. For a Mac with
+an Intel processor, [run the app from a checkout](#quick-start-from-a-checkout).
+
+1. Download
+   [AsciiDoc-Editor-Mac-arm64.zip](https://github.com/jamesSnapOn/asciidoc-editor/releases/latest/download/AsciiDoc-Editor-Mac-arm64.zip)
+   and double-click it in Finder to extract it.
+2. Drag **AsciiDoc Editor.app** to your **Applications** folder and
+   double-click it.
+3. The app isn't signed, so macOS says that it can't verify the app. Click
+   **Done**.
+4. Open **System Settings → Privacy & Security**, scroll down to the message
+   about AsciiDoc Editor and click **Open Anyway**. You do this once for each
+   version you download.
+5. [Open a project](#open-a-project).
+
+The app contains the tools it uses to create PDFs.
 
 ## Open a project
 
@@ -165,23 +201,21 @@ Click **Open file…** and choose one AsciiDoc file (`.adoc`, `.asc`,
 `.asciidoc`, `.ad` or `.txt`). The file opens without a project, and it
 isn't added to **Recent projects**. The desktop app may first ask whether
 you trust the file's folder. There, **Save to project** writes back to
-that file. In a browser, choose **Save .adoc** to download a copy.
+that file.
 
 ### When a project is missing
 
-**In the desktop app**, if you move, rename or delete a project's folder,
-its row in **Recent projects** shows **Unavailable**.
+If you move, rename or delete a project's folder, its row in **Recent
+projects** shows **Unavailable**.
 
 - Click **Locate…** and choose the folder where the project is now. The
   project opens from there, and the list remembers the new place.
 - Click **Remove from list** to take the project off the list. This never
   deletes any files.
 
-**In a browser**, a row shows **Unavailable**, with **Locate…** and
-**Remove from list**, only when the browser no longer holds access to the
-project's folder. A moved or deleted folder still looks normal in the
-list. When you click it, the
-start screen says that the project folder is missing, and the row stays.
+The [static browser build](#work-on-the-editors-own-code) can't tell that a
+folder has moved. When you click the project, the start screen says that the
+project folder is missing, and the row stays.
 
 ### Switch projects
 
@@ -197,12 +231,9 @@ project included, and you're working in that copy. That project isn't
 listed in **Recent projects**. **Open project…** still shows the start
 screen.
 
-**In a browser**, a page holds one project. To open another, reload the
-page. You see the start screen again. The browser build is
-mainly for development and testing. It needs Chrome or Edge, which can
-open local folders. When you reopen a project, the browser may ask you
-again to allow access to its folder. For PDF preview and publishing
-templates in the browser, [start the project service](#run-the-editor-in-a-browser).
+**In a browser**, a project opens in the same tab as the start screen. To
+open another one, go back to the address where you started, such as
+[http://127.0.0.1:8081/](http://127.0.0.1:8081/).
 
 ### Browse the project
 
@@ -271,9 +302,8 @@ document and its PDF keep their original language.
 Choose **System** to follow your computer's display settings, or choose
 **Light** or **Dark**. The page stays white in all three modes. The app
 remembers your choices and your **Recent projects** on this computer. They
-never go into a project folder. The desktop app keeps them in
-`settings.json` in its configuration folder. A browser keeps them in its
-own storage for that address.
+never go into a project folder. The desktop app and `cargo project` keep them
+in the same [settings file](docs/development.md#the-settings-file).
 
 ## Edit, save and check a document
 
@@ -348,124 +378,135 @@ need to run the Windows executable on a writer's PC.
 
 ## Run the editor in a browser
 
-Run the commands from the repository root. Start by [building the Rust
-editor for WebAssembly](docs/development.md#build-the-browser-editor).
-The result in `target/preview` runs in a browser or inside Tauri.
+The browser version is mainly for development and testing. It has the same
+start screen, projects and PDF preview as the desktop app. Run the commands
+from the repository root, after the
+[quick start setup](#set-up-once).
 
-### Open a project and save changes
+### Start with the start screen
 
-The project service serves the editor and gives it access to one project
-folder. Cargo builds the service on first use. Replace the two paths with
-your own:
+```sh
+trunk build --locked --dist target/preview
+```
+
+```sh
+cargo project
+```
+
+Open [http://127.0.0.1:8081/](http://127.0.0.1:8081/). The start screen
+opens and creates projects, as described in [Open a project](#open-a-project).
+Your computer's own dialogs ask for folders and files, and ask whether you
+trust a project. If you don't see a dialog, look behind the browser window.
+
+Each project gets its own address with another port number. Save your
+changes and press **Ctrl+C** in the terminal to stop the start screen and
+every project you opened from it.
+
+### Start with one document
+
+You can skip the start screen and go straight to a document. Replace both
+paths with your own:
+
+```sh
+cargo project --project-root path/to/project --document guide.adoc
+```
 
 - `--project-root` is the project folder.
 - `--document` is the document to open first, relative to that folder.
 
-```sh
-cargo project --dist target/preview --project-root path/to/project --document guide.adoc --discover
-```
+Use this form for scripts and tests, or when a project needs special
+[publisher settings](docs/development.md#configure-the-publisher). It uses
+only its command-line options and doesn't read `.asciidoc-editor.json`. Add
+`--discover` to offer the PDF themes in `_themes` and `themes` folders.
 
-PDF preview needs [Asciidoctor PDF](docs/development.md#install-the-pdf-publisher).
-If you haven't installed it, replace `--discover` with `--no-pdf` to skip
-publishing. `--discover` publishes from the document's folder and offers
-any PDF themes it finds in `_themes` or `themes` folders. See
-[Configure the publisher](docs/development.md#configure-the-publisher)
-for where it looks. The service runs on port **8081**.
+### Other options
 
-Open [the editor](http://127.0.0.1:8081/). The document opens straight
-away, without the start screen. `cargo project` uses only its command-line
-options and doesn't read `.asciidoc-editor.json`. Click the project name in the
-upper left to browse the project. Turn off **Show included references** to
-expand included files. **Save to project** updates the open file. **Save
-included edits** updates the included files you edited from within the
-document. Both commands write to the project folder.
+- `--port` chooses another port if a program already uses 8081.
+- `--read-only` lets you try edits without changing any project files.
+- `--no-pdf` turns PDF preview off.
 
-For read-only mode and other options, see
-[Opening a local project](docs/development.md#opening-a-local-project).
+`cargo project --help` lists every option. **PDF preview** needs
+[Asciidoctor PDF](docs/development.md#install-the-pdf-publisher). Without it,
+projects still open, and **PDF preview** says what to install.
 
 For a faster first look, developers can enable [Typst drafts](docs/typst-prototype.md)
 alongside **PDF preview**. Use **PDF preview** for final checks. Typst can
 change the layout and leave some document attributes unresolved.
 
-### Choose a port and stop the editor
+### Work on the editor's own code
 
-- **Browser** — Use port **8081**. The project service serves the editor
-  and the project at [http://127.0.0.1:8081/](http://127.0.0.1:8081/).
-  Start just one server. Save your changes and press **Ctrl+C** in its
-  terminal to stop it before switching projects. Closing the browser
-  leaves the server running. If another program needs 8081, add
-  `--port` followed by a free port number and use the address printed at startup.
-- **Windows and Mac Tauri** — Each app starts its own service on a free
-  port. Save your changes and choose **Quit** from the app menu to stop
-  the app and release the port.
+This command rebuilds the editor and reloads the page each time you save a
+source file:
 
-### Which command opens my files?
+```sh
+trunk serve --address 127.0.0.1 --port 8081 --locked
+```
 
-- **Open file…** on the start screen opens a single file. **Save .adoc**
-  downloads a copy.
-- **Open folder…** and **Create project…** on the start screen let the
-  browser read and write a folder you choose. Chrome or Edge asks you to
-  allow edit access. Without it, the project doesn't open. After a browser
-  reload, you see the start screen. Click the project in
-  **Recent projects** and allow access to its folder again if the browser
-  asks.
-- **The project service** connects a folder at startup. It can also
-  provide PDF preview. **Save to project** writes to the original file
-  by default. To try edits without changing project documents, start the
-  service with `--read-only`.
+It serves only static files, without the project service. Chrome or Edge
+opens the folders itself, asks you to allow access and keeps its own project
+list. It has no PDF preview. A page holds one project, and reloading the page
+returns to the start screen. See
+[Run a standalone server](docs/development.md#low-resource-local-checks).
 
 Save before switching addresses. Each hostname and port has its own
 browser storage.
 
-## Build the Mac app with Tauri
+## Build the desktop apps
 
-Follow [Run Tauri on macOS](docs/development.md#run-tauri-on-macos) to build
-the native window and launch the app from Terminal. The app shows the
-[start screen](#open-a-project) when it starts. Tauri runs the Rust project service inside
-the app. PDF preview uses Ruby.
+Every push to `main` builds both apps and publishes them on the
+[releases page](https://github.com/jamesSnapOn/asciidoc-editor/releases).
+See [Desktop releases](docs/development.md#desktop-releases). To run the app
+while you work on it, use the
+[quick start](#run-it-as-a-desktop-app). Build a package yourself when you want
+to include a project or test the packaging.
 
-## Build the Windows app with Tauri
+[`cargo review`](tools/review/src/main.rs) builds the web editor and the
+[Tauri desktop app](src-tauri/), adds Ruby and Asciidoctor PDF, and writes
+one ZIP file to `target/review`. It uses one build job, so that your
+computer stays responsive. Add `--jobs 8` to build faster.
 
-These instructions are for developers preparing the Windows app for a
-writer. Run the commands for your operating system from the root of this
-repository.
+### Build the Mac app
 
-[`cargo review`](tools/review/src/main.rs) builds the web editor
-and the [Tauri desktop app](src-tauri/) with one Rust job at a time.
-It packages the app with Ruby and Asciidoctor PDF. It still accepts
-`--windows`, so existing scripts keep working.
+You need a Mac with Apple silicon and the [quick start setup](#set-up-once).
+The build runs offline after these two commands have fetched what it needs:
 
-You'll find the finished package at
-`target/review/AsciiDoc Editor Windows x64.zip`. Send the writer the entire
-ZIP file. The executable needs the other files to run.
+```sh
+cargo fetch --locked
+```
 
-By default, the app shows the [start screen](#open-a-project), where the
-writer opens or creates a project. To open a specific document at startup
-instead, [include a project](#include-a-project-in-the-zip) when you build
-the ZIP file.
+```sh
+cargo install wasm-bindgen-cli --version 0.2.127 --locked
+```
 
-### On Windows
+Build the app:
 
-Follow the [Tauri setup instructions](https://v2.tauri.app/start/prerequisites/)
-to install the C++ build tools, WebView2 and stable Rust for x64 MSVC.
-Install [Trunk 0.21.14](https://github.com/trunk-rs/trunk/releases/tag/v0.21.14)
-and 7-Zip. Make sure PowerShell can find `cargo`, `trunk`, `curl.exe` and `7z`.
+```sh
+cargo review --mac
+```
+
+You'll find it in `target/review/AsciiDoc Editor Mac arm64.zip`. A copy that
+you build yourself opens without a warning. A downloaded copy
+[needs approval](#open-the-editor-on-a-mac).
+
+### Build the Windows app on Windows
+
+Do the [quick start setup](#set-up-once) and install 7-Zip. Make sure
+PowerShell can find `cargo`, `trunk`, `curl.exe` and `7z`.
 
 ```powershell
-rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc
 cargo review
 ```
 
-### On macOS or Linux
+You'll find the package at `target/review/AsciiDoc Editor Windows x64.zip`.
+Send the writer the entire ZIP file. The executable needs the other files to
+run.
+
+### Build the Windows app on macOS or Linux
 
 Install stable Rust, Trunk 0.21.14, curl, Ruby with
 RubyGems and either bsdtar or 7-Zip. Extract [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases)
 into `target/local-tools/llvm-mingw/` or add the directory containing
 `x86_64-w64-mingw32-clang` to your `PATH`.
-
-The web editor builds offline on macOS and Linux. The commands below fetch
-the Rust dependencies and install the version of `wasm-bindgen-cli` that
-matches `Cargo.lock` before starting the build.
 
 ```sh
 rustup target add wasm32-unknown-unknown x86_64-pc-windows-gnullvm
@@ -474,12 +515,12 @@ cargo install wasm-bindgen-cli --version 0.2.127 --locked --jobs 1
 cargo review
 ```
 
-### Include a project in the ZIP
+### Include a project in the Windows ZIP
 
-To give the writer a working copy of a project, add the project options to
-the last command for your operating system. When the writer starts the
-app, it opens the chosen document from the extracted copy instead of the
-start screen. The included project isn't added to **Recent projects**. Each build
+By default, the app shows the [start screen](#open-a-project). To give the
+writer a working copy of a project instead, add the project options. When the
+writer starts the app, it opens the chosen document from the extracted copy.
+The included project isn't added to **Recent projects**. Each build
 replaces the previous ZIP file, so move it first if you want to keep it.
 
 ```powershell
@@ -501,14 +542,14 @@ see everything in the ZIP file.
 The build skips symbolic links and any file or folder whose name begins
 with a dot. This excludes Git history, `.asciidoc-editor.json` and custom
 templates saved in `.editor-templates`. The options above take the place
-of `.asciidoc-editor.json` for the included project. If the document uses one of those templates, send it
-separately. Place it in the same folder within the extracted project
-before checking the PDF.
+of `.asciidoc-editor.json` for the included project. If the document uses one
+of those templates, send it separately. Place it in the same folder within
+the extracted project before checking the PDF.
 
-### Test the build
+### Test a build
 
-1. Extract the ZIP file to a new folder on Windows and start the app.
-   You see the start screen, or the included project's document.
+1. Extract the ZIP file to a new folder and start the app. You see the start
+   screen, or the included project's document.
 2. If you see the start screen, click **Open folder…** and open a test
    copy of a project. With **Source** closed, check that the document shows text
    from an included file and an image.
@@ -518,14 +559,13 @@ before checking the PDF.
    project, it opens again by itself. Otherwise you see the start screen.
    Click the project in **Recent projects** to reopen it. Check both edits
    in the editor and in **PDF preview**.
-5. Choose **File → Open project…**. The start screen appears. Open a
+5. Choose **Open project…** in the **File** menu on Windows, or in the
+   **AsciiDoc Editor** menu on a Mac. The start screen appears. Open a
    different project. Check that it opens in a new window with its own
    project name and templates.
 
-The [Windows workflow](.github/workflows/windows-review.yml) creates a small
-synthetic project, builds the ZIP with it and checks that the app starts
-and generates a PDF. The [development guide](docs/development.md) explains
-how to run the editor locally, configure PDF preview and run the other checks.
+The [desktop workflow](.github/workflows/desktop.yml) checks both apps with a
+small synthetic project before it publishes them.
 
 ## Other references
 

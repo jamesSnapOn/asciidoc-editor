@@ -1,6 +1,6 @@
 # Build and test AsciiDoc Editor
 
-For a writer testing the desktop app, [build the Windows ZIP](../README.md#build-the-windows-app-with-tauri).
+For a writer testing the desktop app, use a [release](https://github.com/jamesSnapOn/asciidoc-editor/releases/latest) or [build the app](../README.md#build-the-desktop-apps).
 For development, choose the setup that matches what you want to test.
 Run commands from the repository root. The shell examples use macOS or
 Linux. In PowerShell, use `python` for `python3` and put multiline shell
@@ -8,31 +8,56 @@ commands on one line without the trailing backslashes.
 
 | What you want to test | Where to start |
 | --- | --- |
-| The Windows package and its project files | [Check a Windows build](#check-a-windows-build) |
-| The native desktop window on a Mac | [Run Tauri on macOS](#run-tauri-on-macos) |
-| The Rust editor in a browser | [Build the browser editor](#build-the-browser-editor) |
-| The start screen, or the editor without a project | [Run a standalone server](#low-resource-local-checks) |
+| The app in its own window | [Run the desktop app from a checkout](#run-the-desktop-app-from-a-checkout) |
+| The start screen and projects in a browser | [Open projects in a browser](#open-projects-in-a-browser) |
+| The packages that writers download | [Check a package](#check-a-package) |
+| How a push to `main` becomes a release | [Desktop releases](#desktop-releases) |
+| The editor while you change its code | [Run a standalone server](#low-resource-local-checks) |
 | The editor in Chrome, end to end | [Run the browser checks](#run-the-browser-checks) |
-| Project folders, included files and images in a browser | [Open a local project](#opening-a-local-project) |
 | The PDF publisher and its templates | [Preview a publishing theme](#previewing-a-publishing-theme-locally) |
 | The JavaScript package | [Build the web package](#build-the-web-package) |
 
-## Check a Windows build
+## Check a package
 
 The [`cargo review`](../tools/review/src/main.rs) command runs Trunk, prepares the
 publisher and compiles the [Tauri host](../src-tauri/src/main.rs) with its
 own Cargo manifest and lockfile. The [publisher setup](../tools/review/src/publisher.rs)
 checks download hashes, caches the downloads in `target/runtime-cache/` and
-tests PDF generation with a template, nested includes and an image. The ZIP
-contains Ruby 3.3.14, Asciidoctor 2.0.26 and Asciidoctor PDF
-2.3.28. The first build needs internet access. The command still accepts
-`--windows`, which earlier versions needed to build the ZIP.
+tests PDF generation with a template, nested includes and an image. The first
+build needs internet access.
 
-Use `--from-dist target/preview` to reuse a current Trunk
-build. Rebuild the web editor after changing its code. Keep the entire ZIP
-together, including `WebView2Loader.dll` when present. The executable starts
-a local service for each open project and finds its files in the adjacent
-`runtime` folder.
+| | Windows ZIP | Mac app |
+| --- | --- | --- |
+| Command | `cargo review` | `cargo review --mac` |
+| Ruby | RubyInstaller 3.3.14 | Homebrew's portable Ruby 3.3.8 |
+| Publisher | Asciidoctor 2.0.26 and Asciidoctor PDF 2.3.28 | The same |
+| `runtime` folder | Beside the executable | In `Contents/Resources` |
+| Can include a project | Yes | No |
+
+Stay on Ruby 3.3 when you update these versions. Ruby 3.4 no longer includes
+the `bigdecimal` library, and PDFs with OpenType fonts then fail.
+
+The command builds an optimized web editor in `target/preview-release`. This
+takes several minutes. Use `--from-dist target/preview-release` to reuse it.
+Rebuild it after changing the editor's code. Don't share a package made from
+`target/preview`: that development build is far larger and slower.
+
+Keep the entire Windows ZIP together, including `WebView2Loader.dll` when
+present. The app starts a local service for each open project and finds its
+files in the `runtime` folder.
+
+To check a package as the release workflow does, extract it, build the check
+program and give the script the package's `runtime` folder. The script opens a
+small synthetic project and creates a PDF with the package's own tools.
+
+```sh
+cargo build --manifest-path service/Cargo.toml --locked --examples
+python3 tests/check_package.py project target/check-project
+python3 tests/check_package.py runtime "path/to/AsciiDoc Editor.app/Contents/Resources/runtime" target/check-project
+```
+
+On a Mac, `tests/start-mac-app.sh "path/to/AsciiDoc Editor.app"` also starts
+the app with the bare environment that Finder uses.
 
 ### Optional: check a ZIP built with the private sample project
 
@@ -40,9 +65,9 @@ This check is for maintainers who have a local copy of the private sample
 project. It depends on that project's exact documents and text, so it
 doesn't work with other projects. When the ZIP is missing or was built
 with another project, the script prints `Skipped:` and exits. To check
-your own project, follow [Test the build](../README.md#test-the-build) instead.
+your own project, follow [Test a build](../README.md#test-a-build) instead.
 
-First [build the ZIP with the sample project included](../README.md#include-a-project-in-the-zip).
+First [build the ZIP with the sample project included](../README.md#include-a-project-in-the-windows-zip).
 Install Node.js, Playwright and Chrome as
 described in the [browser audit](asciidoc-compatibility.md#browser-audit).
 If you installed Playwright in `target/compatibility-tools`, set
@@ -62,13 +87,42 @@ It previews PDFs with the original template and a customized copy. Set
 in the PDF. Set `BROWSER_CHANNEL=msedge` to use Edge.
 
 The test harness launches the same Rust library as Tauri. On macOS and
-Linux it uses the host's Ruby and the packaged Ruby libraries. For a native Windows check, run
-**Actions → Windows writer review → Run workflow** when the [workflow](../.github/workflows/windows-review.yml)
-is available in GitHub. It builds with a small synthetic project, moves the extracted
-files, checks an included file, an SVG image and a PDF with the Windows runtimes, then
-starts the executable and waits for the editor window to show the document
-title. A successful run attaches the sample ZIP. Test the actual project
-separately on a Windows PC.
+Linux it uses the host's Ruby and the packaged Ruby libraries.
+
+## Desktop releases
+
+The [desktop workflow](../.github/workflows/desktop.yml) runs on every push to
+`main`.
+
+1. It tests the project service, the start screen and the packaging on
+   Windows and on macOS.
+2. It builds both packages, extracts them, creates a PDF with each one's own
+   Ruby and starts the apps.
+3. If both platforms succeed, it publishes a release named
+   `desktop-v<version>-build.<number>` with both ZIP files. If either one
+   fails, nothing is published.
+
+The links in the README always point to the newest release. Older builds stay
+on the [releases page](https://github.com/jamesSnapOn/asciidoc-editor/releases).
+Builds run one at a time. If you push several times while a build runs, only
+the newest push is built next.
+
+A separate job, **Windows quick start**, runs
+[`tools/run-windows-app.ps1`](../tools/run-windows-app.ps1) on a clean
+computer. It doesn't hold up a release.
+
+To build both packages without publishing them, for example from another
+branch, choose **Actions → Desktop apps → Run workflow**. The packages are
+attached to the finished run.
+
+To change the version, edit `version` in
+[`tauri.conf.json`](../src-tauri/tauri.conf.json) and in the `Cargo.toml` files.
+
+The workflow needs no secrets. The apps aren't signed, so
+[Windows](../README.md#open-the-editor-on-windows) and
+[macOS](../README.md#open-the-editor-on-a-mac) warn people who download them.
+Removing the Mac warning needs an Apple Developer account, a Developer ID
+certificate and notarization.
 
 ## Build the browser editor
 
@@ -81,7 +135,8 @@ Install stable Rust with rustup and
 [Trunk 0.21.14](https://github.com/trunk-rs/trunk/releases/tag/v0.21.14).
 Put `trunk` on `PATH`. On macOS and Linux, `nix develop` also provides
 the web build tools. If you already have the version of `wasm-bindgen`
-pinned in `Cargo.lock`, skip the `cargo install` step.
+pinned in `Cargo.lock`, skip the `cargo install` step. You can also skip it if
+you're online: Trunk downloads a matching copy.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -103,70 +158,80 @@ $env:RAYON_NUM_THREADS = "1"
 trunk build --locked --dist target/preview
 ```
 
-Now [open a project](#opening-a-local-project) or [run the standalone
-server](#low-resource-local-checks). After editing Rust or CSS, rerun the
+If your shell sets `NO_COLOR=1`, Trunk stops with an error about `--no-color`.
+Run `export NO_COLOR=true` first, or `$env:NO_COLOR = "true"` in PowerShell.
+
+Now [open projects in a browser](#open-projects-in-a-browser). After editing Rust or CSS, rerun the
 build command and refresh the browser. Run one build at a time.
 
-## Run Tauri on macOS
+## Run the desktop app from a checkout
 
-This builds a native executable for local development. Install the Xcode
-Command Line Tools and the tools from
-[Build the browser editor](#build-the-browser-editor). You can build the
-Mac app independently of the Windows package.
+This builds a development version of the app. Do the
+[quick start setup](../README.md#set-up-once) first. Then build the web editor
+and the Tauri host, copy the web files next to the host, and start the app.
 
-PDF preview needs Ruby with RubyGems, with `ruby` and `gem` on `PATH`.
-From the repository root in zsh or bash, install the PDF publisher once
-in the development folder. Skip this step if you don't need PDF preview.
-
-```sh
-gem install --no-document --install-dir "$PWD/target/tauri-dev/runtime/gems" asciidoctor:2.0.26 asciidoctor-pdf:2.3.28
-```
-
-Build the web editor and the Tauri host, copy the web files next to the
-host, and start the app.
+On a Mac:
 
 ```sh
 tools/run-mac-app.sh
 ```
 
-The [script](../tools/run-mac-app.sh) runs `trunk build`, builds the
-Tauri host and puts both in `target/tauri-dev`. To build with one job on
-a low-memory machine, run `CARGO_BUILD_JOBS=1 tools/run-mac-app.sh`.
+On Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run-windows-app.ps1
+```
+
+Each script ([Mac](../tools/run-mac-app.sh), [Windows](../tools/run-windows-app.ps1))
+runs `trunk build`, builds the Tauri host and puts both in `target/tauri-dev`.
+To build with one job on a low-memory machine, set `CARGO_BUILD_JOBS` to `1`
+first. Run the script again after changing the editor, Tauri, the Rust project
+service or its embedded Ruby helpers.
 
 The app opens the start screen. Click **Open folder…**, **Create project…**
 or **Open file…**, as described in [Open a project](../README.md#open-a-project).
 The project opens in its own window, and the start screen closes. Saving
-writes to the project folder. Use **AsciiDoc Editor → Open project…** to
+writes to the project folder. Choose **Open project…** in the
+**AsciiDoc Editor** menu on a Mac or the **File** menu on Windows to
 show the start screen again. When you close the last project window, the start
-screen comes back. Choose **Quit** to stop the app. To launch it again
-from the repository root, run `"target/tauri-dev/AsciiDoc Editor"`. Your
+screen comes back. Choose **Quit** to stop the app. Your
 projects stay in **Recent projects**.
 
-The app keeps your language, appearance, project list and trusted
-folders in `settings.json` in its configuration folder:
-`~/Library/Application Support/io.github.jamessnapon.asciidoc-editor.review`
-on macOS and `%APPDATA%\io.github.jamessnapon.asciidoc-editor.review` on
-Windows. To start again with an empty list, quit the app and delete that
-file. If the app can't read the file, it starts with the defaults and
-renames the file to `settings.invalid.json`. If it can't rename the file
-either, it leaves the file as it is and refuses to save changes. The start
-screen shows why.
+To launch the app again without building, run
+`"target/tauri-dev/AsciiDoc Editor"` from the repository root. On Windows,
+run `& "target\tauri-dev\AsciiDoc Editor.exe"`.
+
+PDF preview needs the [PDF publisher](#install-the-pdf-publisher). Everything
+else works without it.
+
+### The settings file
+
+The desktop app and the start screen of `cargo project` keep your language,
+appearance, project list and trusted folders in one `settings.json` file:
+
+- **macOS:** `~/Library/Application Support/io.github.jamessnapon.asciidoc-editor.review`
+- **Windows:** `%APPDATA%\io.github.jamessnapon.asciidoc-editor.review`
+- **Linux:** `~/.config/io.github.jamessnapon.asciidoc-editor.review`
+
+To start again with an empty list, stop the app and `cargo project`, and
+delete the file. To leave your own list alone while you test, run
+`cargo project --settings path/to/test-settings.json`. If the editor can't
+read the file, it starts with the defaults and renames the file to
+`settings.invalid.json`. If it can't rename the file either, it leaves the
+file as it is and refuses to save changes. The start screen shows why.
+
+### An included project
 
 A `runtime/project.json` file, which `cargo review --project-root` adds to
 the Windows ZIP, makes the app open that project at startup instead of the
 start screen. The project isn't added to **Recent projects**.
 
-Run the script again after changing the editor, Tauri, the Rust project
-service or its embedded Ruby helpers. The development executable uses
-the adjacent `runtime` folder. These steps don't create a Finder bundle
-or a signed installer.
-
 ## Low-resource local checks
 
 After [building the web files](#build-the-browser-editor), run the tests
 and start the standalone server only for browser tests. Stop any running
-project service first. For normal use, [open a project](#opening-a-local-project)
-directly. The project service also serves the editor.
+project service first. For normal use, [open projects with the project
+service](#open-projects-in-a-browser), which also serves the editor.
 
 ```sh
 cargo test --locked -j 1 -- --test-threads=1
@@ -198,8 +263,13 @@ Run the packaging tests with
 
 The HTTP regression tests use Python 3.10 or later as a test runner.
 After building the service and its examples and installing the
-[PDF publisher](#install-the-pdf-publisher), run
-`python3 -B -m unittest discover -s tests -p 'test_*.py'` on macOS or Linux.
+[PDF publisher](#install-the-pdf-publisher), run these commands on macOS or
+Linux. Two theme tests need `GEM_PATH` to find the publisher's libraries.
+
+```sh
+cargo build --manifest-path service/Cargo.toml --locked --bins --examples
+GEM_PATH="$PWD/target/pdf-gems" python3 -B -m unittest discover -s tests -p 'test_*.py'
+```
 
 ## Run the browser checks
 
@@ -264,19 +334,39 @@ with `?pdf-preview` belong to the optional tier. The
 [browser audit](asciidoc-compatibility.md#browser-audit) explains how to
 run them with templates and produce the coverage report.
 
-## Opening a local project
+## Open projects in a browser
 
-After [building the web files](#build-the-browser-editor), run one server
-for the whole project. `cargo project` builds and runs the
-[Rust service](../service/src/main.rs). Use `cargo project --help` to
-see all startup options. This example enables saves without requiring Ruby.
-Replace the folder and document with your own paths. The document path is relative to the project folder.
+After [building the web files](#build-the-browser-editor), start the
+[Rust service](../service/src/main.rs). `cargo project` builds it on first use.
 
 ```sh
-cargo project --dist target/preview \
-  --project-root "/path/to/project" --document "guide.adoc" \
-  --no-pdf
+cargo project
 ```
+
+Open the URL printed in the terminal. The start screen is the one that the
+desktop app shows. The service runs the same
+[launcher](../service/src/launcher.rs) and opens your computer's own dialogs to
+choose folders and files. On Linux, the dialogs need a desktop with XDG
+portals. Each project opens in the same browser tab, served by its own project
+service on a free port. That service can reach only that project's folder.
+
+Options such as `--read-only`, `--no-pdf` and `--asciidoctor-pdf` apply to
+every project you open from the start screen. `--settings` chooses another
+[settings file](#the-settings-file). Use `cargo project --help` to see all
+options.
+
+### Opening a local project
+
+To skip the start screen, name a project folder and a document. The document
+path is relative to the project folder. Replace both with your own.
+
+```sh
+cargo project --project-root "/path/to/project" --document "guide.adoc"
+```
+
+This form uses only the command-line options. It doesn't read
+`.asciidoc-editor.json` and doesn't change **Recent projects**. The options for
+one project's templates and folders work only in this form.
 
 Open the URL printed in the terminal. The project name appears
 in the upper left. Click it to browse the folder. Each file opens
@@ -289,39 +379,40 @@ in a tab inside the editor. Turn off **Show included references** to expand incl
   draft, run the service with that flag and open the same document at the
   original address. Choose **Save .adoc** to download a copy. Opening a
   writable project loads the file on disk and leaves old drafts untouched.
-- `--no-pdf` skips the publisher. You can save project changes with or
-  without PDF preview.
+- `--no-pdf` turns PDF preview off. You don't need it when Asciidoctor PDF is
+  missing. The project opens, and **PDF preview** says what to install.
 - The browser uses port 8081 by default. Change `--port` if another
   program needs it. Tauri and isolated tests use `--port 0` to allocate
   a private port automatically.
 - Save your work and press **Ctrl+C** in the terminal to stop the browser
-  service. Restart with different paths to change projects. Browser drafts
+  service. To change projects, use the start screen. Browser drafts
   are separate for each hostname and port, including `localhost` and
   `127.0.0.1`. Use the same address to recover a draft.
 
 ## Install the PDF publisher
 
-The packaged Windows app already contains the publisher. For browser
-development, use the project's publishing environment or install the same
-Asciidoctor and Asciidoctor PDF versions with RubyGems. On macOS or Linux
-you can reuse the Mac development folder. Skip `gem install` if you already
-installed the gems there. Run the exports in each new terminal.
+The apps on the releases page already contain the publisher. Install it only
+to preview PDFs from a checkout. You need Ruby 3.0 or later with RubyGems. The
+Ruby 2.6 that comes with macOS is too old.
+
+Run this command once from the repository root, on any system:
 
 ```sh
-gem install --no-document --install-dir "$PWD/target/tauri-dev/runtime/gems" asciidoctor:2.0.26 asciidoctor-pdf:2.3.28
-export GEM_HOME="$PWD/target/tauri-dev/runtime/gems"
-export GEM_PATH="$GEM_HOME"
-export PATH="$GEM_HOME/bin:$PATH"
-asciidoctor-pdf --version
+gem install --no-document --install-dir target/pdf-gems asciidoctor:2.0.26 asciidoctor-pdf:2.3.28
 ```
 
-For browser development on Windows with Ruby and RubyGems on `PATH`,
-run `gem install --no-document asciidoctor:2.0.26 asciidoctor-pdf:2.3.28`
-and check `asciidoctor-pdf --version` in PowerShell.
+Then start `cargo project` or the desktop app from the repository root again,
+and choose **PDF preview** in a document.
 
-The browser service looks for `asciidoctor-pdf` on your `PATH`. If it
-cannot find it there, it looks in `target/pdf-gems/bin`. Pass
-`--asciidoctor-pdf` to select a specific installation.
+The editor uses the first publisher it finds:
+
+1. the one that `--asciidoctor-pdf` names
+2. in the desktop app, the one in its `runtime/gems` folder
+3. `asciidoctor-pdf` on your `PATH`
+4. `target/pdf-gems` in the folder where you start the editor
+
+To publish with your project's own environment, make sure its `asciidoctor-pdf`
+is on your `PATH`.
 
 ## Previewing a publishing theme locally
 

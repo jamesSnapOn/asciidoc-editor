@@ -65,6 +65,15 @@ impl Editor {
         Ok(Self { index, js, wasm })
     }
 
+    /// The files of the web build, by name.
+    pub fn files(&self) -> [(&str, &[u8]); 3] {
+        [
+            ("index.html", self.index.as_bytes()),
+            (&self.js.0, &self.js.1),
+            (&self.wasm.0, &self.wasm.1),
+        ]
+    }
+
     pub fn check_desktop(&self) -> Result<()> {
         ensure!(
             self.index.contains("data-asciidoc-desktop")

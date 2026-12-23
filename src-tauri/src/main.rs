@@ -1,9 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use asciidoc_project::{
-    Config, Desktop, FolderPurpose, Launcher, Service, user_settings::UserSettings, workspace,
+    Config, Desktop, FolderPurpose, Launcher, Service, dialogs, user_settings::UserSettings,
+    workspace,
 };
-use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+use rfd::{MessageDialog, MessageLevel};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -196,23 +197,28 @@ fn newer_project_notice(config: &Config) -> Option<&'static str> {
     })
 }
 
-/// The `runtime` folder beside the executable, with the web build in it.
+/// The `runtime` folder with the web build in it. It's beside the executable,
+/// or in `Contents/Resources` when the executable is in a Mac app bundle.
+fn runtime_folder(folder: &Path) -> Option<PathBuf> {
+    [folder.join("runtime"), folder.join("../Resources/runtime")]
+        .into_iter()
+        .find(|runtime| runtime.join("web/index.html").is_file())
+}
+
 fn runtime() -> Result<PathBuf, String> {
-    let runtime = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|p| p.join("runtime")))
-        .ok_or(label(
+    let exe = std::env::current_exe().map_err(|_| {
+        label(
             "Could not locate the editor folder.",
             "Det gick inte att hitta programmappen.",
-        ))?;
-    if !runtime.join("web/index.html").is_file() {
-        return Err(label(
+        )
+    })?;
+    exe.parent().and_then(runtime_folder).ok_or_else(|| {
+        label(
             "Extract the entire ZIP and keep the runtime folder next to AsciiDoc Editor.",
             "Packa upp hela zip-filen och behåll mappen runtime bredvid AsciiDoc Editor.",
         )
-        .into());
-    }
-    Ok(runtime)
+        .into()
+    })
 }
 
 // A project has one native window. Only requests for its editor route
@@ -323,46 +329,15 @@ struct TauriDesktop {
 
 impl Desktop for TauriDesktop {
     fn choose_folder(&self, purpose: FolderPurpose) -> Option<PathBuf> {
-        let title = match purpose {
-            FolderPurpose::Open => label(
-                "Choose the project folder that contains your documents and the files they use",
-                "Välj projektmappen med dina dokument och filerna de använder",
-            ),
-            FolderPurpose::CreateIn => label(
-                "Choose the folder to create the project in",
-                "Välj mappen där projektet ska skapas",
-            ),
-            FolderPurpose::Locate => label(
-                "Choose where the project folder is now",
-                "Välj var projektmappen finns nu",
-            ),
-        };
-        FileDialog::new().set_title(title).pick_folder()
+        dialogs::choose_folder(purpose, SWEDISH.load(Ordering::Relaxed))
     }
 
     fn choose_file(&self) -> Option<PathBuf> {
-        FileDialog::new()
-            .set_title(label(
-                "Choose the document to open",
-                "Välj dokumentet som ska öppnas",
-            ))
-            .add_filter(
-                label("AsciiDoc documents", "AsciiDoc-dokument"),
-                &["asc", "adoc", "asciidoc", "ad", "txt"],
-            )
-            .pick_file()
+        dialogs::choose_file(SWEDISH.load(Ordering::Relaxed))
     }
 
     fn confirm_trust(&self, root: &Path) -> bool {
-        let approved = MessageDialog::new()
-            .set_title(label("Open trusted project?", "Litar du på projektet?"))
-            .set_description(label(
-                "Open {} with its local files and publishing templates?\n\nSave to project updates files in this folder. Only open projects you trust.",
-                "Vill du öppna {} med tillhörande filer och publiceringsmallar?\n\nSpara i projektet ändrar filerna i mappen. Öppna bara projekt som du litar på."
-            ).replace("{}", &root.to_string_lossy()))
-            .set_buttons(MessageButtons::OkCancel)
-            .show();
-        approved == MessageDialogResult::Ok
+        dialogs::confirm_trust(root, SWEDISH.load(Ordering::Relaxed))
     }
 
     fn open_project(&self, root: &Path, document: &str) -> Result<Option<String>, String> {
@@ -666,6 +641,24 @@ mod tests {
     }
 
     #[test]
+    fn the_runtime_is_beside_the_app_or_in_its_bundle() {
+        let dir = scratch("layout");
+        let bundle = dir.join("Editor.app/Contents");
+        std::fs::create_dir_all(bundle.join("MacOS")).unwrap();
+        assert_eq!(runtime_folder(&bundle.join("MacOS")), None);
+        for web in [
+            bundle.join("Resources/runtime/web"),
+            dir.join("runtime/web"),
+        ] {
+            std::fs::create_dir_all(&web).unwrap();
+            std::fs::write(web.join("index.html"), "").unwrap();
+        }
+        assert!(runtime_folder(&bundle.join("MacOS")).is_some());
+        assert_eq!(runtime_folder(&dir), Some(dir.join("runtime")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn the_old_language_file_seeds_new_settings() {
         let dir = scratch("seed");
         std::fs::write(dir.join("language"), "sv").unwrap();
@@ -718,18 +711,10 @@ mod tests {
         )
         .unwrap();
         let settings = app.join("config").join(SETTINGS);
-        match bundled_config(&app.join("runtime"), settings.clone()) {
-            Ok(config) => {
-                assert_eq!(config.settings, Some(settings));
-                assert_eq!(config.document, "log.adoc");
-                assert!(config.project_root.ends_with("night shift"));
-            }
-            // The bundled config looks for Ruby on PATH outside Windows.
-            Err(message) if message.contains("Ruby is missing") => {
-                println!("Skipped bundled config check: ruby is not on PATH")
-            }
-            Err(message) => panic!("{message}"),
-        }
+        let config = bundled_config(&app.join("runtime"), settings.clone()).unwrap();
+        assert_eq!(config.settings, Some(settings));
+        assert_eq!(config.document, "log.adoc");
+        assert!(config.project_root.ends_with("night shift"));
         std::fs::remove_dir_all(app).unwrap();
     }
 
@@ -749,18 +734,10 @@ mod tests {
         }
         let open =
             |name: &str| Config::for_project(&app.join("runtime"), &app.join(name), None, None);
-        match (open("current"), open("newer")) {
-            (Ok(current), Ok(newer)) => {
-                assert_eq!(newer_project_notice(&current), None);
-                let notice = newer_project_notice(&newer).unwrap();
-                assert!(notice.starts_with(".asciidoc-editor.json "), "{notice}");
-                assert!(notice.contains("read-only"), "{notice}");
-            }
-            (Err(e), _) | (_, Err(e)) if format!("{e:#}").contains("Ruby is missing") => {
-                println!("Skipped newer project notice check: ruby is not on PATH")
-            }
-            (Err(e), _) | (_, Err(e)) => panic!("{e:#}"),
-        }
+        assert_eq!(newer_project_notice(&open("current").unwrap()), None);
+        let notice = newer_project_notice(&open("newer").unwrap()).unwrap();
+        assert!(notice.starts_with(".asciidoc-editor.json "), "{notice}");
+        assert!(notice.contains("read-only"), "{notice}");
         std::fs::remove_dir_all(app).unwrap();
     }
 
@@ -805,14 +782,7 @@ mod tests {
             ..UserSettings::default()
         };
         asciidoc_project::workspace::save_settings(&settings, &chosen).unwrap();
-        let mut config = match bundled_config(&app.join("runtime"), settings) {
-            Ok(config) => config,
-            Err(message) if message.contains("Ruby is missing") => {
-                println!("Skipped bundled service check: ruby is not on PATH");
-                return;
-            }
-            Err(message) => panic!("{message}"),
-        };
+        let mut config = bundled_config(&app.join("runtime"), settings).unwrap();
         config.no_pdf = true;
         config.typst_adapter = None;
         let service = Service::start(config, |_| {}).unwrap();

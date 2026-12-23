@@ -1655,6 +1655,8 @@ PDF preview	Förhandsvisa PDF
 PDF preview controls	Kontroller för PDF-förhandsvisning
 PDF preview endpoint not found.	Tjänsten för PDF-förhandsvisning hittades inte.
 PDF preview is disabled for this project.	PDF-förhandsvisning är avstängd för det här projektet.
+PDF preview needs Asciidoctor PDF. Install it, then start the editor again.	PDF-förhandsvisning kräver Asciidoctor PDF. Installera det och starta sedan redigeraren igen.
+PDF preview needs Ruby and Asciidoctor PDF. Install Ruby, then start the editor again.	PDF-förhandsvisning kräver Ruby och Asciidoctor PDF. Installera Ruby och starta sedan redigeraren igen.
 PDF producer	PDF-producent
 PDF publisher	PDF-utgivare
 PDF publishing layout	Sidlayout för PDF

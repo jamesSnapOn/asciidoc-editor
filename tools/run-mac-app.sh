@@ -5,7 +5,7 @@
 set -eu
 
 if [ "$(uname -s)" != "Darwin" ]; then
-    echo "This script builds the Mac app. On Windows, use cargo review (see README.md)." >&2
+    echo "This script builds the Mac app. On Windows, run tools/run-windows-app.ps1." >&2
     exit 1
 fi
 
