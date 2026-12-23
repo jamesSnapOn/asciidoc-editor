@@ -1,4 +1,5 @@
 // Run from the repository root against a trusted project. No writes to the project.
+import { editorDist } from "./project-service.mjs";
 import {digest,projectHash,publisherVersion,reusable} from "./publisher-cache.mjs";
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
@@ -32,7 +33,7 @@ let failed = false;
 
 async function worker() {
     const args = ["--port","0","--read-only","--project-root",root,"--document",documents[0],
-        "--dist",process.env.EDITOR_DIST ?? "target/preview","--discover"];
+        "--dist",editorDist,"--discover"];
     if (modes.includes("typst")) args.push("--typst-adapter",adapter);
     const child = spawn(exe,args,{stdio:["ignore","pipe","inherit"]});
     const exit = once(child,"exit");

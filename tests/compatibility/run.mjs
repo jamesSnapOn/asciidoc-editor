@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import {extractPdfText} from "./pdf-text.mjs";
+import { extractPdfText, canReadPdfText } from "./pdf-text.mjs";
+import { skipSuite } from "./tools.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { chooseCommand, downloadDraft, watchSource } from "./editor-workflow.mjs";
+import { chooseCommand, downloadDraft, openFromStart, watchSource } from "./editor-workflow.mjs";
 import { pathToFileURL } from "node:url";
 import { conditionalWorkflows } from "./conditional-workflows.mjs";
 import { tagWorkflows } from "./tag-workflows.mjs";
@@ -343,6 +344,10 @@ if (args.includes("--list")) {
     console.log(inventory.join("\n"));
     process.exit(0);
 }
+// The ?pdf-preview checks read the published text. The standalone matrix does not.
+if (url.searchParams.has("pdf-preview") && !canReadPdfText) {
+    skipSuite("run.mjs ?pdf-preview", "Poppler's pdftotext (set PDFTOTEXT or add it to PATH)");
+}
 const { chromium } = await import(playwrightModule
     ? pathToFileURL(resolve(playwrightModule)).href
     : "playwright");
@@ -414,7 +419,14 @@ async function inFreshEditor(run) {
         const page = await context.newPage();
         page.setDefaultTimeout(4000);
         await page.goto(url.href);
+        // A page that names no document shows the start screen. Open an empty
+        // file there, where the untitled draft used to be. The publishing
+        // service's ?pdf-preview page opens its own document.
+        const start = page.getByRole("button", { name: "Open file…", exact: true });
         const richText = page.getByRole("button", { name: "Rich text", exact: true });
+        await start.or(richText).first().waitFor({timeout: 20000});
+        if (await start.isVisible()) await openFromStart(page);
+        await keepOneDocument(page);
         await richText.waitFor({timeout: 20000});
         await richText.click();
         assert.equal(await page.locator("textarea.source:visible").count(), 0, "Source should be hidden at the start of the workflow");
@@ -436,13 +448,55 @@ async function inFreshEditor(run) {
     }
 }
 
+// The fixtures work on one document at a time. A document that opens in a
+// tab of its own, from Open or New document, closes the tabs before it, and
+// their changes are discarded as a writer would confirm.
+async function keepOneDocument(page) {
+    await page.evaluate(() => {
+        const closeOthers = () => {
+            const shown = document.querySelector(".asciidoc-editor[data-workspace-scope]:not([hidden])")?.id;
+            if (!shown) return;
+            const others = [...document.querySelectorAll(".document-tabs [role=tab]")]
+                .filter(tab => {
+                    const host = document.getElementById(tab.getAttribute("aria-controls"));
+                    return host?.matches(".asciidoc-editor[data-workspace-scope]") && host.id !== shown;
+                })
+                .map(tab => tab.nextElementSibling);
+            if (!others.length) return;
+            const confirm = window.confirm;
+            window.confirm = () => true;
+            try {
+                // Focus each close button first, as a pointer click does, so
+                // focus doesn't stay in a preview frame that is removed.
+                for (const close of others) {
+                    close.focus();
+                    close.click();
+                }
+            } finally {
+                window.confirm = confirm;
+            }
+        };
+        new MutationObserver(closeOthers).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden"]});
+    });
+}
+
+// Each document opens with the editor's own Open, in a tab of its own, or in
+// place when the editor can take it.
 async function open(page, id, bytes, heading, extension = "adoc") {
     const filename = `${id}.${extension}`;
-    await page.locator('.asciidoc-editor:not([hidden]) input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
+    const shown = page.locator(".asciidoc-editor:not([hidden])");
+    const before = await shown.getAttribute("id");
+    await shown.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
         name: filename,
         mimeType: "text/plain",
         buffer: bytes,
     });
+    await page.waitForFunction(({ before, filename }) => {
+        const editors = document.querySelectorAll(".asciidoc-editor");
+        const editor = document.querySelector(".asciidoc-editor:not([hidden])");
+        return editors.length === 1 && (editor?.id !== before
+            || editor.querySelector(".preview")?.dataset.documentFilename === filename);
+    }, { before, filename });
     await page.locator(`.preview[data-document-filename=${JSON.stringify(filename)}]`).waitFor();
     await preview(page).getByRole("heading", { level: 1, name: heading, exact: true }).waitFor();
 }
@@ -889,14 +943,13 @@ async function auditDeleteReferencedFigure(page) {
 }
 
 async function auditCanvas(page) {
-    await page.locator(".asciidoc-editor").evaluate((editor) => {
-        editor.style.setProperty("--ade-preview-heading-font", "monospace");
-        editor.style.setProperty("--ade-preview-link", "#245c73");
+    // The document opens in an editor of its own, so theme the page, an
+    // ancestor of every editor, and fix every canvas's size.
+    await page.locator("body").evaluate((body) => {
+        body.style.setProperty("--ade-preview-heading-font", "monospace");
+        body.style.setProperty("--ade-preview-link", "#245c73");
     });
-    await page.locator(".preview > iframe").evaluate((frame) => {
-        frame.style.width = "720px";
-        frame.style.height = "560px";
-    });
+    await page.addStyleTag({content: ".asciidoc-editor .preview > iframe { width: 720px !important; height: 560px !important }"});
     await open(page, "canvas-fidelity", canvasSource, canvasHeading);
 
     const content = preview(page).locator("#content");
@@ -1041,6 +1094,12 @@ async function auditNewDocument(page) {
     const title = "New workshop guide";
     const body = "Read the instructions before starting.";
     const frame = preview(page);
+    // Start from a document with content, so the check below proves that the
+    // new document doesn't carry the earlier document's text.
+    const sample = await readFile(new URL("../../assets/sample.adoc", import.meta.url));
+    await open(page, "new-document-base", sample, "AsciiDoc Editor");
+    assert.ok(await frame.locator("#content").getByText("Getting started").count() > 0,
+        "the earlier document shows its own text");
     assert.equal(await page.locator("textarea.source").isVisible(), false);
 
     await page.getByRole("button", { name: "New document", exact: true }).click();
@@ -1547,11 +1606,6 @@ async function auditLargeImage(page) {
     const { createHash } = await import("node:crypto");
     const digest = createHash("sha256").update(Buffer.from(encoded, "base64")).digest();
     assert(digest.equals(Buffer.from(photo.hash)), "the saved JPEG bytes changed");
-    await page.getByText("Saving draft…", { exact: true }).waitFor({ state: "hidden", timeout: 20000 });
-    await page.reload();
-    await image.waitFor({ timeout: 20000 });
-    assert.equal(await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth; }), 2800);
-    assertSaved("autosaved-large-jpeg", saved, await save(page));
     const reset = "Empty page";
     await open(page, "clear-large-photo", documentBytes(reset, "", ""), reset);
     await image.waitFor({ state: "detached" });
@@ -1559,7 +1613,7 @@ async function auditLargeImage(page) {
     await image.waitFor({ timeout: 20000 });
     await image.evaluate((img) => img.decode());
     assert.equal(await image.evaluate((img) => img.naturalWidth), 2800);
-    console.log(`Verified ${(photo.bytes / 1024 / 1024).toFixed(1)} MiB JPEG through import, autosave, and exact AsciiDoc save and reopen.`);
+    console.log(`Verified ${(photo.bytes / 1024 / 1024).toFixed(1)} MiB JPEG through import and exact AsciiDoc save and reopen.`);
 }
 
 async function auditImageLayout(page) {

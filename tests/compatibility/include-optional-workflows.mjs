@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, pdfChecks, skipped, passed } from "./pdf-text.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
@@ -32,8 +32,8 @@ try {
     await writeFile(pathFor(owner), original);
     server = spawn(projectService, [
         "--project-root", project, "--document", owner,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", "--edit-project-files",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, "--edit-project-files",
     ]);
     const url = await serverUrl(server);
     browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
@@ -64,6 +64,7 @@ try {
         await hidden();
     };
     const publish = async optionalFile => {
+        if (!pdfChecks) return skipped();
         const [response] = await Promise.all([
             page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
             page.getByRole("button", {name: "PDF preview", exact: true}).click(),
@@ -110,7 +111,7 @@ try {
     assert.equal(await optional.isDisabled(), inherited);
     if (!inherited) assert.equal(await optional.isChecked(), !required);
     const workflow = inherited ? "preserving inherited options" : required ? "requiring the file again" : "allowing a missing file";
-    console.log(`Source-hidden Include verified ${workflow}, exact options, Undo/Redo, reopened settings, and pinned PDF.`);
+    passed(`Source-hidden Include verified ${workflow}, exact options, Undo/Redo, reopened settings, and pinned PDF.`);
 } finally {
     await browser?.close();
     if (server && server.exitCode === null && server.signalCode === null) {

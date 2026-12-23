@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, pdfChecks, skipped } from "./pdf-text.mjs";
 
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE
@@ -117,11 +117,10 @@ try {
     "--document",
     owner,
     "--dist",
-    resolve(process.env.EDITOR_DIST ?? "dist"),
+    editorDist,
     "--port",
     "0",
-    "--asciidoctor-pdf",
-    process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
+    ...publisherArgs,
     "--edit-project-files",
   ]);
   const url = await serverUrl(server);
@@ -170,6 +169,7 @@ try {
     await hidden();
   };
   const publish = async (updated) => {
+    if (!pdfChecks) return skipped();
     const [response] = await Promise.all([
       page.waitForResponse(
         (response) =>

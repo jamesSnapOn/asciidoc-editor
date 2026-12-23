@@ -397,15 +397,15 @@ mod tests {
         let project = tempfile::tempdir()?;
         let root = project.path();
         let topic = "topics/Night shift.adoc";
-        let manual = "Documents/Å guide.asc";
-        for dir in ["Documents", "topics", "_media"] {
+        let manual = "guides/Å guide.asc";
+        for dir in ["guides", "topics", "pictures"] {
             fs::create_dir(root.join(dir))?;
         }
         let original = b"= Night shift\r\n\r\nCheck the data.\r\n";
         fs::write(root.join(manual), b"= Guide\n")?;
         fs::write(root.join(topic), original)?;
         fs::write(root.join("topics/sample.rb"), b"puts 'test'\n")?;
-        fs::write(root.join("_media/Wall diagram.PNG"), b"png")?;
+        fs::write(root.join("pictures/Wall diagram.PNG"), b"png")?;
         let topics = list(root, manual, "topics", "documents")?;
         assert_eq!(
             topics["entries"],
@@ -418,8 +418,8 @@ mod tests {
             "../topics/sample.rb"
         );
         assert_eq!(
-            list(root, topic, "_media", "images")?["entries"][0]["target"],
-            "../_media/Wall diagram.PNG"
+            list(root, topic, "pictures", "images")?["entries"][0]["target"],
+            "../pictures/Wall diagram.PNG"
         );
         let updated = "= Revisión\r\n\r\nCheck.\r\n".as_bytes();
         let rev = hash(original);

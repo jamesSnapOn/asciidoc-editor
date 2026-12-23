@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import { chooseCommand, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractPdfText } from "./pdf-text.mjs";
+import { extractPdfText, pdfChecks, skipped, passed } from "./pdf-text.mjs";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : "playwright");
@@ -40,8 +40,8 @@ try {
     await symlink(pathFor(pumpFile), pathFor("topics/mechanical/Linked topic.adoc"));
     server = spawn(projectService, [
         "--project-root", project, "--document", owner,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf",
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs,
         ...(readOnly ? ["--read-only"] : []),
     ]);
     const url = await serverUrl(server);
@@ -140,16 +140,18 @@ try {
             await form.getByRole("button", {name: editing ? "Apply include changes" : "Insert include", exact: true}).click();
             await form.waitFor({state: "hidden"});
             await save(expected);
-            const [pdf] = await Promise.all([
-                page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
-                page.getByRole("button", {name: "PDF preview", exact: true}).click(),
-            ]);
-            assert.equal(pdf.status(), 200, pdf.ok() ? "" : await pdf.text());
-            const printed = extractPdfText(await pdf.body());
-            assert.match(printed, /Keep this introduction/);
-            assert.equal(printed.includes("Follow the pump setup instructions."), !editing);
-            assert.equal(printed.includes("Follow the replacement backup guide."), editing);
-            await page.getByRole("button", {name: "Back to editor", exact: true}).click();
+            if (pdfChecks) {
+                const [pdf] = await Promise.all([
+                    page.waitForResponse(response => new URL(response.url()).pathname === "/api/pdf-preview" && response.request().method() === "POST"),
+                    page.getByRole("button", {name: "PDF preview", exact: true}).click(),
+                ]);
+                assert.equal(pdf.status(), 200, pdf.ok() ? "" : await pdf.text());
+                const printed = extractPdfText(await pdf.body());
+                assert.match(printed, /Keep this introduction/);
+                assert.equal(printed.includes("Follow the pump setup instructions."), !editing);
+                assert.equal(printed.includes("Follow the replacement backup guide."), editing);
+                await page.getByRole("button", {name: "Back to editor", exact: true}).click();
+            } else skipped();
             await page.getByTitle("Undo (ctrl+Z)", {exact: true}).click();
             await save(original);
             await page.getByTitle("Redo (ctrl+shift+Z)", {exact: true}).click();
@@ -157,7 +159,7 @@ try {
             await page.reload();
             await canvas(page).locator("a[data-edit-include]").waitFor();
             await checkFiles(expected);
-            console.log(`Source-hidden project file chooser verified ${editing ? "preserving and changing an attributed reference" : "selecting a managed topic without typing a path"}, exact save, Undo/Redo, reopen, and pinned PDF.`);
+            passed(`Source-hidden project file chooser verified ${editing ? "preserving and changing an attributed reference" : "selecting a managed topic without typing a path"}, exact save, Undo/Redo, reopen, and pinned PDF.`);
         }
     }
 } finally {

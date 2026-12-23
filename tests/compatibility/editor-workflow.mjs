@@ -18,6 +18,19 @@ export async function chooseCommand(page, group, command) {
     await menu.and(page.locator("details[open]")).waitFor({ state: "detached" });
 }
 
+// A page that names no document shows the start screen. Open a single file
+// there, as a writer does with **Open file…**. `text` may be a string or a
+// Buffer, so a test can open exact bytes. Pass `label` on a Swedish page.
+export async function openFromStart(page, {name = "untitled.adoc", text = "", label = "Open file…"} = {}) {
+    const open = page.getByRole("button", {name: label, exact: true});
+    await open.waitFor();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), open.click()]);
+    await chooser.setFiles({name, mimeType: "text/plain", buffer: Buffer.isBuffer(text) ? text : Buffer.from(text)});
+    // The start screen leaves once the document has its tab.
+    await page.locator("#start-screen").waitFor({state: "detached"});
+    await page.locator(".asciidoc-editor:not([hidden])").waitFor();
+}
+
 const recentSaves = new WeakMap();
 
 // Chrome can suppress bursts of downloads even when each click reaches the

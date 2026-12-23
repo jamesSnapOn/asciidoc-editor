@@ -2,10 +2,18 @@
 mod config;
 mod files;
 mod http;
+mod launcher;
 mod publishing;
 mod templates;
+pub mod workspace;
 pub use config::Config;
 pub use http::Service;
+pub use launcher::{Desktop, FolderPurpose, Launcher};
+
+#[path = "../../src/project_config.rs"]
+pub mod project_config;
+#[path = "../../src/user_settings.rs"]
+pub mod user_settings;
 
 #[allow(dead_code)]
 #[path = "../../src/diagram_arrow.rs"]

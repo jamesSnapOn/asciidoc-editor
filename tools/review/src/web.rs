@@ -1,9 +1,8 @@
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use flate2::{Compression, write::GzEncoder};
 use regex::Regex;
-use sha2::{Digest, Sha256, Sha384};
-use std::{fs, io::Write, path::Path};
+use sha2::{Digest, Sha384};
+use std::{fs, path::Path};
 
 pub const NOTICES: &[&str] = &[
     "font-awesome/ASCIIDOCTOR-PDF-LICENSE.txt",
@@ -17,12 +16,6 @@ pub struct Editor {
     pub index: String,
     pub js: (String, Vec<u8>),
     pub wasm: (String, Vec<u8>),
-}
-
-fn pack(data: &[u8]) -> Result<String> {
-    let mut output = GzEncoder::new(Vec::new(), Compression::default());
-    output.write_all(data)?;
-    Ok(STANDARD.encode(output.finish()?))
 }
 
 fn read(path: &Path) -> Result<Vec<u8>> {
@@ -69,10 +62,6 @@ impl Editor {
             js.0.trim_end_matches(".js") == wasm.0.trim_end_matches("_bg.wasm"),
             "Mismatched Trunk build hashes"
         );
-        ensure!(
-            contains(&wasm.1, b"data-asciidoc-review"),
-            "Rebuild the editor for offline use"
-        );
         Ok(Self { index, js, wasm })
     }
 
@@ -84,30 +73,6 @@ impl Editor {
         );
         Ok(())
     }
-
-    pub fn offline(&self) -> Result<String> {
-        let mut notices = format!(
-            "LICENSE\n{}",
-            fs::read_to_string(crate::repo().join("LICENSE"))?
-        );
-        for file in NOTICES {
-            let name = file.rsplit('/').next().unwrap();
-            let text = fs::read_to_string(crate::repo().join("assets").join(file))?;
-            notices.push_str(&format!("\n\n{name}\n{text}"));
-        }
-        let escaped = notices
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
-        // HTML parsing normalizes CRLF before the browser checks the script hash.
-        let boot = include_str!("../boot.js").replace("\r\n", "\n");
-        Ok(include_str!("../index.html")
-            .replace("@HASH@", &STANDARD.encode(Sha256::digest(boot.as_bytes())))
-            .replace("@BOOT@", &boot)
-            .replace("@LICENSES@", &escaped)
-            .replace("@BINDINGS@", &pack(&self.js.1)?)
-            .replace("@ENGINE@", &pack(&self.wasm.1)?))
-    }
 }
 
 fn contains(bytes: &[u8], needle: &[u8]) -> bool {
@@ -117,7 +82,6 @@ fn contains(bytes: &[u8], needle: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
 
     fn fixture(dir: &Path, wasm: &[u8]) -> Result<String> {
         let mut html = String::new();
@@ -134,50 +98,26 @@ mod tests {
     }
 
     #[test]
-    fn offline_payload_and_policy_match_the_indexed_files() -> Result<()> {
+    fn load_selects_the_indexed_files() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let dir = tmp.path();
-        fixture(dir, b"\0asm\xffdata-asciidoc-review")?;
+        fixture(dir, b"\0asm\xffengine")?;
         fs::write(dir.join("asciidoc-editor-dead.js"), "old")?;
         let editor = Editor::load(dir)?;
+        assert_eq!(editor.js.0, "asciidoc-editor-ab12.js");
+        assert_eq!(editor.js.1, b"export default 1");
+        assert_eq!(editor.wasm.0, "asciidoc-editor-ab12_bg.wasm");
+        assert_eq!(editor.wasm.1, b"\0asm\xffengine");
         assert!(editor.check_desktop().is_err());
-        let html = editor.offline()?;
-        for (id, expected) in [("bindings", editor.js.1), ("engine", editor.wasm.1)] {
-            let value = html
-                .split_once(&format!("id=\"{id}\">"))
-                .unwrap()
-                .1
-                .split('<')
-                .next()
-                .unwrap();
-            let data = STANDARD.decode(value)?;
-            let mut actual = vec![];
-            flate2::read::GzDecoder::new(&data[..]).read_to_end(&mut actual)?;
-            assert_eq!(expected, actual);
-        }
-        let script = html
-            .split_once("<script type=\"module\">")
-            .unwrap()
-            .1
-            .split_once("</script>")
-            .unwrap()
-            .0;
-        assert_eq!(script, include_str!("../boot.js").replace("\r\n", "\n"));
-        assert!(html.contains(&format!(
-            "script-src 'sha256-{}'",
-            STANDARD.encode(Sha256::digest(script))
-        )));
         Ok(())
     }
 
     #[test]
-    fn rejects_old_stale_duplicate_incomplete_or_linked_files() -> Result<()> {
+    fn rejects_stale_duplicate_incomplete_or_linked_files() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let dir = tmp.path();
-        fixture(dir, b"old")?;
-        assert!(Editor::load(dir).is_err());
         let index = dir.join("index.html");
-        let html = fixture(dir, b"data-asciidoc-review")?;
+        let html = fixture(dir, b"engine")?;
         for invalid in [html.repeat(2), html.split_once('>').unwrap().1.to_owned()] {
             fs::write(&index, invalid)?;
             assert!(Editor::load(dir).is_err());

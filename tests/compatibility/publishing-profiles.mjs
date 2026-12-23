@@ -1,4 +1,6 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
+import { pdfChecks, pdfPython } from "./pdf-text.mjs";
+import { hasGem, skipSuite } from "./tools.mjs";
 // Run each publishing variant in a disposable project. A profile starts only
 // after the previous publisher and browser have closed.
 import assert from "node:assert/strict";
@@ -10,8 +12,8 @@ import {join, resolve} from "node:path";
 import {createInterface} from "node:readline";
 
 const fixtures = resolve("tests/fixtures");
-const dist = resolve(process.env.EDITOR_DIST || "dist");
-const geometryPython = process.env.PDF_GEOMETRY_PYTHON || process.env.PYTHON || "python3";
+const dist = editorDist;
+const geometryPython = pdfPython;
 
 // Each image has a distinct intrinsic size or fill so the proofs can identify
 // the actual asset used on the canvas and in the PDF, including after Undo.
@@ -106,9 +108,19 @@ if (requested.includes("--list")) {
     console.log(profiles.map(p => p.name).join("\n"));
     process.exit(0);
 }
+// Optional: these profiles measure published pages.
+if (!pdfChecks || !pdfPython) {
+    skipSuite(import.meta.filename, "Asciidoctor PDF, Poppler's pdftotext and Python with pypdf and Pillow (set PDF_GEOMETRY_PYTHON)");
+}
 const outcomes = [];
 assert(requested.every(name => profiles.some(p => p.name === name)), "Unknown publishing profile");
+// The code profile also needs the rouge gem for highlighting.
+const rouge = await hasGem("rouge");
 for (const profile of profiles.filter(p => !requested.length || requested.includes(p.name))) {
+    if (profile.name === "code" && !rouge) {
+        console.log("Skipped the code profile: needs the rouge gem where Asciidoctor PDF runs.");
+        continue;
+    }
     const root = await mkdtemp(join(tmpdir(), "editor-profile-"));
     const theme = join(root, "_themes");
     let server;
@@ -123,7 +135,7 @@ for (const profile of profiles.filter(p => !requested.length || requested.includ
         const options = (profile.options || []).map(s => s.startsWith("--") || s === "rouge" ? s : join(root, s));
         server = spawn(projectService, ["--dist", dist, "--port", "0",
             "--project-root", root, "--document", profile.document || "manual.adoc",
-            "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF || "asciidoctor-pdf", ...options],
+            ...publisherArgs, ...options],
             {stdio: ["ignore", "pipe", "ignore"]});
         const lines = createInterface({input: server.stdout});
         const timer = setTimeout(() => server.kill(), 30000);

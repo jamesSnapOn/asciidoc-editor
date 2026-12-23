@@ -1,4 +1,4 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist } from "./project-service.mjs";
 // node tests/compatibility/local-project-workflows.mjs --url=http://127.0.0.1:8081/
 // Compare the static build with the same editor served from a temporary project.
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { chooseCommand, guardProjectSource, openCommandMenu } from "./editor-workflow.mjs";
+import { chooseCommand, guardProjectSource, openCommandMenu, openFromStart } from "./editor-workflow.mjs";
 
 const staticUrl = new URL(process.argv.find(arg => arg.startsWith("--url="))?.slice(6)
     ?? "http://127.0.0.1:8081/");
@@ -72,11 +72,11 @@ async function openEditor(url, allowed, legacy) {
 
 async function checkStatic() {
     const { context, page, errors } = await openEditor(staticUrl, []);
-    await checkPage(page, "AsciiDoc Editor", false);
+    // The static build starts on the start screen; the main document opens
+    // there on its own, without its project.
+    await openFromStart(page, { name: main, text: original });
+    await checkPage(page, "Service guide", false);
     assert.equal(await browse(page).count(), 0);
-    await page.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
-        name: main, mimeType: "text/plain", buffer: Buffer.from(original),
-    });
     const link = canvas(page).locator("a[data-edit-include]");
     await link.click();
     const folderDialog = page.getByRole("dialog", { name: "Open project" });
@@ -113,7 +113,7 @@ async function checkPage(page, title, editable) {
 async function checkProject(editable) {
     const server = spawn(projectService, [
         "--project-root", root, "--document", main, "--no-pdf",
-        "--dist", resolve(process.env.EDITOR_DIST ?? "target/preview"), "--port", "0",
+        "--dist", editorDist, "--port", "0",
         ...(editable ? [] : ["--read-only"]),
     ]);
     let diagnostic = "";

@@ -1,8 +1,14 @@
-import { projectService } from "./project-service.mjs";
+import { projectService, editorDist, publisherArgs } from "./project-service.mjs";
 import {writeProfileResults} from "./profile-report.mjs";
 import { chooseCommand, openCommandMenu, guardProjectSource } from "./editor-workflow.mjs";
 import assert from "node:assert/strict";
-import {extractPdfText} from "./pdf-text.mjs";
+import {extractPdfText, pdfChecks} from "./pdf-text.mjs";
+import {available, hasGem, skipSuite} from "./tools.mjs";
+
+// Optional: diagrams need the asciidoctor-diagram gem and Java for PlantUML.
+if (!pdfChecks || !await hasGem("asciidoctor-diagram") || !available("java", ["-version"])) {
+    skipSuite(import.meta.filename, "Asciidoctor PDF, Poppler's pdftotext, the asciidoctor-diagram gem and Java");
+}
 import {execFileSync, spawn} from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -887,8 +893,8 @@ with pdfplumber.open(io.BytesIO(sys.stdin.buffer.read())) as pdf:
 function start(extension) {
     const server = spawn(projectService, [
         "--project-root", root, "--document", document,
-        "--dist", resolve(process.env.EDITOR_DIST ?? "dist"), "--port", "0",
-        "--asciidoctor-pdf", process.env.ASCIIDOCTOR_PDF ?? "asciidoctor-pdf", ...extension,
+        "--dist", editorDist, "--port", "0",
+        ...publisherArgs, ...extension,
     ], { stdio: ["ignore", "pipe", "pipe"] });
     sessions.push(server);
     return new Promise((resolve, reject) => {

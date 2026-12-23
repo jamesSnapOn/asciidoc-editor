@@ -1,4 +1,9 @@
-"""Verify a trusted local Flush Frame review ZIP, editing only a disposable extraction."""
+"""Maintainers-only check of a Windows ZIP built with the private sample project.
+
+The checks depend on that project's exact documents and text, so the script
+skips when the ZIP is missing or was built with any other project. It edits
+only a disposable extraction.
+"""
 
 import json
 import os
@@ -10,9 +15,22 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / "target/review/AsciiDoc Editor Windows x64.zip"
+SAMPLE_DOCUMENT = "Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc"
+
+
+def skip(reason):
+    print(f"Skipped: {reason}")
+    raise SystemExit(0)
 
 
 def main():
+    if not ARCHIVE.is_file():
+        skip(f"{ARCHIVE.relative_to(ROOT)} does not exist. Build it with the private sample project first.")
+    with ZipFile(ARCHIVE) as archive:
+        if "runtime/project.json" not in archive.namelist():
+            skip("the ZIP has no included project.")
+        if json.loads(archive.read("runtime/project.json")).get("document") != SAMPLE_DOCUMENT:
+            skip("the ZIP was built with a different project. This check only works with the private sample.")
     with TemporaryDirectory(prefix="TW review ") as folder:
         with ZipFile(ARCHIVE) as archive:
             names = archive.namelist()

@@ -1,9 +1,10 @@
 // Run against the standalone editor in a fresh browser context:
 // node tests/compatibility/workspace-workflows.mjs --url=http://127.0.0.1:8084/
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chooseCommand, downloadDraft, openCommandMenu, watchSource } from "./editor-workflow.mjs";
+import { chooseCommand, downloadDraft, openCommandMenu, openFromStart, watchSource } from "./editor-workflow.mjs";
 
 const url = new URL(process.argv.slice(2).find(arg => arg.startsWith("--url="))?.slice(6)
     ?? "http://127.0.0.1:8081/");
@@ -22,6 +23,9 @@ try {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
+    // The editor's own sample document, opened from the start screen.
+    const sample = await readFile(new URL("../../assets/sample.adoc", import.meta.url));
+    await openFromStart(page, { name: "sample.adoc", text: sample });
     await canvas(page).getByRole("heading", { name: "AsciiDoc Editor", exact: true }).waitFor();
     assert.equal(await button(page, "Rich text").getAttribute("aria-pressed"), "true");
     assert.equal(await button(page, "Source").getAttribute("aria-pressed"), "false");
@@ -256,7 +260,7 @@ async function formatSelection(page) {
 // on the enclosing paragraph. Walk across the gap with a real mouse instead.
 async function exerciseRollover(page) {
     const source = "= Rollover\n\nimage:missing-detail.png[Side view]\n\nSee https://example.com[Details]\n";
-    await page.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
+    await page.locator('.asciidoc-editor:not([hidden]) input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
         name: "rollover.adoc", mimeType: "text/plain", buffer: Buffer.from(source),
     });
     const frame = canvas(page);

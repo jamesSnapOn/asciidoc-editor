@@ -1,0 +1,174 @@
+/* Start screen. It sits in an `.asciidoc-editor` host, so it takes the
+   editor's colours, light and dark defaults and `--ade-*` overrides. */
+.asciidoc-editor .start-screen {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--_ade-bg-context);
+}
+.asciidoc-editor .start-screen .workspace-bar .file-row { justify-content: space-between; }
+.asciidoc-editor .start-body {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(20px, 5vh, 56px) 24px 40px;
+}
+.asciidoc-editor .start-title {
+  font-size: 22px;
+  font-weight: 680;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+}
+.asciidoc-editor .start-screen .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-button-bg);
+  color: var(--_ade-fg);
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.asciidoc-editor .start-screen .button:not(:disabled):hover {
+  background: var(--hover-tint);
+  color: var(--_ade-fg-hover);
+}
+.asciidoc-editor .start-screen .button.primary {
+  background: var(--_ade-accent);
+  border-color: var(--_ade-accent);
+  color: var(--_ade-accent-fg);
+}
+.asciidoc-editor .start-screen .button.primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--_ade-accent) 88%, black);
+  color: var(--_ade-accent-fg);
+}
+.asciidoc-editor .start-screen :is(.button, .start-open):disabled {
+  cursor: default;
+  opacity: .55;
+}
+.asciidoc-editor .start-screen :is(button, input, select):focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: 1px;
+}
+.asciidoc-editor .start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Never hidden: a live region must be in the accessibility tree before its
+   message arrives. Empty, it only takes back the gap it would add. */
+.asciidoc-editor .start-alert:empty { margin-block-start: -18px; }
+.asciidoc-editor .start-alert p {
+  padding: 10px 12px;
+  border: 1px solid var(--_ade-danger-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-danger-bg);
+  color: var(--_ade-danger);
+  overflow-wrap: anywhere;
+}
+.asciidoc-editor .start-form {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  background: var(--_ade-bg);
+  border: var(--sheet-edge);
+  border-radius: 8px;
+}
+.asciidoc-editor .start-form > label:not(.start-check) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .start-form :is(input[type="text"], select) {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-input-bg);
+  color: var(--_ade-fg);
+  font: inherit;
+}
+.asciidoc-editor .start-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.asciidoc-editor .start-check input { accent-color: var(--_ade-accent); }
+.asciidoc-editor .start-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.asciidoc-editor .start-recent h2 {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .start-empty { color: var(--_ade-fg-dim); }
+.asciidoc-editor .start-projects {
+  display: grid;
+  background: var(--_ade-bg);
+  border: var(--sheet-edge);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.asciidoc-editor .start-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-inline-end: 10px;
+}
+.asciidoc-editor .start-project + .start-project { border-top: var(--sheet-edge); }
+.asciidoc-editor .start-open {
+  display: grid;
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: transparent;
+  color: var(--_ade-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.asciidoc-editor .start-open:not(:disabled):hover { background: var(--hover-tint); }
+.asciidoc-editor .start-name { font-weight: 600; }
+.asciidoc-editor :is(.start-name, .start-folder) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .start-folder {
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .start-folder:empty { display: none; }
+.asciidoc-editor .start-project.unavailable .start-name { color: var(--_ade-fg-dim); }
+.asciidoc-editor .start-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--_ade-warn);
+}
+.asciidoc-editor .start-row-actions {
+  display: flex;
+  gap: 6px;
+  padding-block: 6px;
+}

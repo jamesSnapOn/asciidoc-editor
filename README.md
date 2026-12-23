@@ -2,18 +2,85 @@
 
 AsciiDoc Editor runs in a browser and as a Tauri desktop app on Windows
 and macOS. All three use the same Rust editor and project service.
-You can open a project, edit text and images directly on the page,
-choose a publishing template and check page breaks in **PDF preview**.
-The app saves your work as AsciiDoc files. You can leave **Source** closed.
+You can open a folder of AsciiDoc files, edit text and images directly on
+the page, choose a publishing template and check page breaks in
+**PDF preview**. The app saves your work as AsciiDoc files. You can leave
+**Source** closed.
 
 We're inviting technical writers to try the app. Tell us which tasks you
 can complete on your own and where you need help. The writing guide and
 feedback checklist are in Swedish.
 
-- **Writers** · [Windows](#open-the-editor-on-windows) · [Mac](#open-the-editor-on-a-mac) · [Open a project](#open-your-first-manual) · [Skriva och redigera en manual](docs/authoring.md) · [Prova AsciiDoc Editor](docs/technical-writer-review.md)
-- **Developers** · [Run the browser editor](#run-the-editor-in-a-browser) · [Build Windows Tauri](#build-the-windows-app-with-tauri) · [Build Mac Tauri](#build-the-mac-app-with-tauri) · [Run the tests](docs/development.md#low-resource-local-checks)
+- **Writers** · [Windows](#open-the-editor-on-windows) · [Mac](#open-the-editor-on-a-mac) · [Open a project](#open-a-project) · [Skriva och redigera en manual](docs/authoring.md) · [Prova AsciiDoc Editor](docs/technical-writer-review.md)
+- **Developers** · [Quick start](#quick-start-from-a-checkout) · [Run the browser editor](#run-the-editor-in-a-browser) · [Build Windows Tauri](#build-the-windows-app-with-tauri) · [Build Mac Tauri](#build-the-mac-app-with-tauri) · [Run the tests](docs/development.md#low-resource-local-checks)
 
 ![A writer editing a bulleted list with the list controls open in Properties](docs/images/desktop-workspace.png)
+
+## Quick start from a checkout
+
+These steps run the editor from this repository so you can try the start
+screen and projects. Run every command from the repository root.
+
+### Set up once
+
+Install [Rust with rustup](https://rustup.rs/). Then add the WebAssembly
+target and the build tools:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install trunk --version 0.21.14 --locked
+cargo install wasm-bindgen-cli --version 0.2.127 --locked
+```
+
+### Run it in a browser
+
+This is the fastest way to try the editor. You need Chrome or Edge.
+
+```sh
+trunk serve --address 127.0.0.1 --port 8081 --locked
+```
+
+The first build takes a few minutes. When the terminal prints the
+server's address, open [http://127.0.0.1:8081/](http://127.0.0.1:8081/).
+You see the start screen. The browser build has no PDF preview. Press
+**Ctrl+C** in the terminal to stop the server.
+
+### Run it as the Mac app
+
+```sh
+tools/run-mac-app.sh
+```
+
+The script builds the web editor and the app, puts them together in
+`target/tauri-dev` and starts the app. The first build takes a few
+minutes. The app opens the start screen. Choose **Quit** in the app to
+stop it. After you change the code, run the script again. PDF preview
+also needs Ruby and Asciidoctor PDF. See
+[Run Tauri on macOS](docs/development.md#run-tauri-on-macos).
+
+### Try the start screen
+
+1. The start screen shows **Open folder…**, **Create project…** and
+   **Open file…**. **Recent projects** says **No recent projects.**
+2. Click **Create project…**, type a **Project title** such as `Test`,
+   click **Create** and choose an empty folder. The editor creates a
+   `test` folder there and opens `test.adoc`. In the Mac app, the
+   document opens in its own window and the start screen closes.
+3. Go back to the start screen. In the Mac app, close the document's
+   window. In a browser, reload the page. The start screen shows **Test**
+   in **Recent projects**.
+4. Click **Test**. The document opens again. A browser may ask you to
+   allow access to the folder again.
+5. Click the globe and choose **Svenska**. Quit the app, or reload the
+   page, and open it again. The start screen is still in Swedish.
+
+To try a folder of your own AsciiDoc files, click **Open folder…**. See
+[Open a project](#open-a-project).
+
+To start again with an empty list in the Mac app, quit it and delete
+`~/Library/Application Support/io.github.jamessnapon.asciidoc-editor.review/settings.json`.
+In a browser, use the browser's site settings to clear the data for
+`127.0.0.1:8081`.
 
 ## Open the editor on Windows
 
@@ -28,9 +95,9 @@ You'll need a 64-bit Windows PC with the Microsoft Edge WebView2 Runtime.
 2. Choose a folder where you can save files and click **Extract**.
 3. Open that folder and double-click **AsciiDoc Editor.exe**. Keep the
    **runtime** folder and the other files alongside the app.
-4. [Open a project](#open-your-first-manual). The Windows app includes
-   the tools to edit manuals and topics, view images, work with templates
-   and preview PDFs. You don't need a terminal or a separate server.
+4. [Open a project](#open-a-project). The Windows app includes the tools
+   to edit documents and the files they include, view images, work with
+   templates and preview PDFs. You don't need a terminal or a separate server.
 
 If the app won't start, check that you extracted the whole ZIP file.
 This version is unsigned. If Windows blocks the app or the window stays
@@ -42,42 +109,109 @@ If you have **AsciiDoc Editor.app**, double-click it in Finder. Keep it
 alongside its **runtime** folder and any supplied project. To run the
 editor from a checkout, see [Build the Mac app with Tauri](#build-the-mac-app-with-tauri).
 
-## Open your first manual
+## Open a project
 
-A **project** is a folder that contains manuals, reusable sections called
-*topics*, images and publishing templates.
+A **project** is a folder that contains your AsciiDoc documents and the
+files they use: other AsciiDoc files they include, images and, optionally,
+publishing templates. The editor doesn't expect any particular folder
+layout. Choose the top folder that holds everything your document refers
+to, so that relative paths such as `../images/photo.png` stay inside the
+project.
 
-**In a browser**, click **Open project** in the upper left. Click
-**Choose folder…**, select the whole project folder and click a manual.
-It opens in a tab inside the editor. If you opened a single file first,
-**Show included references** stays disabled and a red message in the footer
-explains how to load its topics. Open the file through **Open project**.
-The editor keeps the original draft in its tab and opens the project file
-in a new one.
+When the app starts, you see the start screen. It shows **Open folder…**,
+**Create project…** and **Open file…**, with your **Recent projects**
+below them. The first time, the list says **No recent projects.**
 
-If you already see a project name in the upper left, click it to browse
-that project. For PDF preview and publishing templates in the browser,
-[start the project service](#run-the-editor-in-a-browser).
+### Open a folder
 
-**On Windows or Mac**, the desktop app starts the service for you.
-If a manual opens automatically, you're working in the project copy that
-came with the app. To choose another folder, use **File → Open project…**.
-If the folder picker is already open, follow these steps.
+1. Click **Open folder…** and select the project folder.
+2. If the folder has a [`.asciidoc-editor.json`](#project-settings) file,
+   the editor opens the main document it names. Skip to step 4.
+3. Otherwise the start screen asks for the **Main document**. Choose the
+   document to open first. If the folder has only one AsciiDoc document,
+   it's already selected. **Save these settings in the project folder** is
+   selected, so the editor writes `.asciidoc-editor.json` into the folder.
+   The file names the main document. In the desktop app, it also lists the
+   PDF theme folders the editor found. Clear the box to remember the choice
+   on this computer only. Click **Open**.
+4. The first time you open a folder in the desktop app, a confirmation
+   window asks whether you trust the project. Check the folder and click
+   **OK**. The app remembers this for that folder and doesn't ask again.
+   If you click **Cancel**, nothing opens, and the app asks again next
+   time. When you choose **Save to project**, the app updates the files in
+   that folder.
 
-1. Select the folder that contains the whole project. For example, choose
-   **CustomerDocumentation** so the editor can find the images and topics
-   alongside **Documents**.
-2. Choose a manual inside the project, usually in **Documents**.
-3. Check the folder in the confirmation window. If you trust the project
-   and want to work in that folder, click **OK**. When you choose
-   **Save to project**, the app updates the file in that folder.
+The document opens in the editor. The project now appears at the top of
+**Recent projects**. Next time, click its name in the list to open it.
 
-Click the project name in the upper left to browse manuals, topics and images.
-For example, click **CustomerDocumentation → Documents** and select
-`ZEETD919AEA2_OM_Core-Flush_EMEA_en-GB.asc` for the Core-Flush operation manual.
-If you see filenames in the manual, turn off **Show included references**.
-The toolbar's **Open file** button imports one file. Use the project menu
-to keep the manual connected to its topics, images and templates.
+### Create a project
+
+1. Click **Create project…**.
+2. Type a **Project title**, for example `Field guide`, and click
+   **Create**.
+3. Choose the folder to create the project in.
+
+The editor creates a folder named after the title, for example
+`field-guide`. Inside it, you'll find a document such as
+`field-guide.adoc`, with the title as its heading, and a
+`.asciidoc-editor.json` file. The new document opens, and the project
+appears in **Recent projects**. If the folder you chose already contains a
+folder with that name, and it isn't empty, the editor shows a message.
+Choose another title, or open that folder with **Open folder…**.
+
+### Open a single file
+
+Click **Open file…** and choose one AsciiDoc file (`.adoc`, `.asc`,
+`.asciidoc`, `.ad` or `.txt`). The file opens without a project, and it
+isn't added to **Recent projects**. The desktop app may first ask whether
+you trust the file's folder. There, **Save to project** writes back to
+that file. In a browser, choose **Save .adoc** to download a copy.
+
+### When a project is missing
+
+**In the desktop app**, if you move, rename or delete a project's folder,
+its row in **Recent projects** shows **Unavailable**.
+
+- Click **Locate…** and choose the folder where the project is now. The
+  project opens from there, and the list remembers the new place.
+- Click **Remove from list** to take the project off the list. This never
+  deletes any files.
+
+**In a browser**, a row shows **Unavailable**, with **Locate…** and
+**Remove from list**, only when the browser no longer holds access to the
+project's folder. A moved or deleted folder still looks normal in the
+list. When you click it, the
+start screen says that the project folder is missing, and the row stays.
+
+### Switch projects
+
+**On Windows or Mac**, each project opens in its own window, and the start
+screen closes. To show the start screen again, choose
+**File → Open project…** on Windows, or **AsciiDoc Editor → Open project…**
+on a Mac. If you choose a project that's already open, its window comes to
+the front. When you close the last project window, the start screen
+appears. Closing the start screen while no project is open quits the app.
+
+If a document opens as soon as you start the app, the app came with a
+project included, and you're working in that copy. That project isn't
+listed in **Recent projects**. **Open project…** still shows the start
+screen.
+
+**In a browser**, a page holds one project. To open another, reload the
+page. You see the start screen again. The browser build is
+mainly for development and testing. It needs Chrome or Edge, which can
+open local folders. When you reopen a project, the browser may ask you
+again to allow access to its folder. For PDF preview and publishing
+templates in the browser, [start the project service](#run-the-editor-in-a-browser).
+
+### Browse the project
+
+Click the project name in the upper left to browse the project's folders,
+documents and images, and open another document. Each document opens in a
+tab inside the editor. If you see filenames in the document, turn off
+**Show included references**. The toolbar's **Open file** button imports
+one file. Use the project menu to keep the document connected to the files
+it includes, its images and its templates.
 
 To find a picture, click the project name and choose **Images**. The gallery
 shows thumbnails from the current folder and its subfolders. Click a thumbnail
@@ -89,26 +223,68 @@ Type part of a filename to narrow the results. A pattern such as `*.png`
 finds both `.png` and `.PNG` files in this folder and its subfolders.
 Switch between **Thumbnails** and **List view** without clearing the search.
 
+### Project settings
+
+A project can keep its settings in a `.asciidoc-editor.json` file in the
+project folder. The file travels with the folder, so the project opens the
+same way on another computer or from a Git repository. **Create project…**
+writes one, and **Open folder…** offers to. You can also write it
+yourself:
+
+```json
+{
+  "version": 1,
+  "document": "docs/guide.adoc",
+  "templates": ["pdf-themes"],
+  "writerTemplates": ".editor-templates"
+}
+```
+
+- `version` is the format version and is required. Use `1`. If a newer
+  version of the editor wrote the file, this version opens the project
+  read-only.
+- `document` is the main document. It opens when you open the project.
+- `templates` lists folders of PDF themes. It can be empty.
+- `writerTemplates` is optional. It names the folder where writers save
+  their own copies of themes.
+
+Write paths relative to the project folder, with `/` between folder names.
+Every path must stay inside the project folder. If a path leads outside it,
+or the file isn't valid JSON, the project doesn't open, and the message
+names `.asciidoc-editor.json`. The editor never changes an existing
+`.asciidoc-editor.json`. To change a project's settings, edit the file.
+
+Without the file, the desktop app looks for PDF themes in folders named
+`_themes` or `themes` at the project root, and `themes` beside the main
+document, if they exist. With the file, it uses only the folders listed in
+`templates`. When the editor saves the file for you, it lists the theme
+folders it finds then, and sets `writerTemplates` to `.editor-templates`
+if there are any. The desktop app and the browser build use the same rule.
+If you add a theme folder later, add it to `templates`.
+
 ### Choose the language and appearance
 
-Click the globe in the toolbar and choose **English** or **Svenska**.
-This changes the menus and controls. Your manual and its PDF keep their
-original language.
+Click the globe in the toolbar or on the start screen and choose
+**English** or **Svenska**. This changes the menus and controls. Your
+document and its PDF keep their original language.
 
 Choose **System** to follow your computer's display settings, or choose
 **Light** or **Dark**. The page stays white in all three modes. The app
-remembers your choices on this computer.
+remembers your choices and your **Recent projects** on this computer. They
+never go into a project folder. The desktop app keeps them in
+`settings.json` in its configuration folder. A browser keeps them in its
+own storage for that address.
 
-## Edit, save and check a manual
+## Edit, save and check a document
 
-In **Rich text**, click where you want to write. You can edit a topic
-directly in the manual. To work on a topic separately, choose
-**Show included references** and click the filename. Hover over the
-filename to see three actions.
+In **Rich text**, click where you want to write. Text from included files
+appears in place, and you can edit it directly in the document. To work on
+an included file separately, choose **Show included references** and
+click its filename. Hover over the filename to see three actions.
 
 - **Open included file** opens a tab or takes you to the existing tab.
 - **Edit include** lets you change the file or choose which parts to include.
-- **Remove reference** removes this occurrence from the manual. The file
+- **Remove reference** removes this occurrence from the document. The file
   stays in the project. Use **Undo** to put the reference back.
 
 When you open a second file, the tabs appear above the toolbar. Click a
@@ -123,20 +299,20 @@ reusable text and page layout.
 
 ### Save your work
 
-Save before closing the window. If you edited both the manual and a topic
-inside it, use **Save to project** and **Save included edits**.
+Save before closing the window. If you edited both the document and a
+file it includes, use **Save to project** and **Save included edits**.
 
 | What you edited | Choose | What happens when you save |
 | --- | --- | --- |
-| A manual or a topic open in its own tab | **Save to project** | The app updates the file open in that tab. |
-| A topic within a manual | **Save included edits** | The app updates the topic's file. Other manuals that use the topic will also show your changes. |
-| A new document or a copy you want to keep separately | **Save .adoc** | The app downloads a single file. Linked images and topics stay in the project. |
+| Any file open in its own tab | **Save to project** | The app updates the file open in that tab. |
+| Text from an included file, inside the document that includes it | **Save included edits** | The app updates the included file. Other documents that include it will also show your changes. |
+| A new document or a copy you want to keep separately | **Save .adoc** | The app downloads a single file. Linked images and included files stay in the project. |
 
 ### Check the PDF
 
 1. Choose **Document → Document settings** and check the publishing template.
-2. Save any changes to included topics. The preview uses the current draft
-   of the manual and the last saved version of each topic.
+2. Save any changes to included files. The preview uses the current draft
+   of the document and the last saved version of each included file.
 3. Choose **PDF preview** and check the cover, table of contents,
    illustrations and page breaks.
 4. Choose **Back to editor** to make corrections. If an image or template
@@ -150,11 +326,11 @@ to save the displayed version. Closing a document also closes its preview.
 ## Current status and roadmap
 
 On macOS, we tested the Rust project service in Chrome with the files
-extracted from the Windows ZIP. We opened 19 manuals from
-`CustomerDocumentation` and checked all 1,183 image placements. We saved
-an edit in a nested topic and verified that it appeared in PDF previews
-with both the original template and a customized copy. We still need to
-run the Windows executable on a writer's PC.
+extracted from the Windows ZIP. Using a private sample project, we opened
+19 documents and checked all 1,183 image placements. We saved an edit in
+a file included two levels deep and verified that it appeared in PDF
+previews with both the original template and a customized copy. We still
+need to run the Windows executable on a writer's PC.
 
 1. **Get feedback from a technical writer.** Watch a writer work through
    the [checklist](docs/technical-writer-review.md) with **Source** closed.
@@ -165,7 +341,8 @@ run the Windows executable on a writer's PC.
    and the [coverage list](docs/asciidoc-formatting-coverage.md) to decide
    what to fix first. Repeat each affected task after the fix.
 3. **Check publication quality.** Compare the editor's PDFs with the ones
-   we publish. Use the same manuals, templates, fonts and images for both.
+   your existing publishing process produces. Use the same documents,
+   templates, fonts and images for both.
 4. **Connect shared services.** Add version history, shared component
    management and an image library through the [project interfaces](docs/editor-architecture-decision.md).
 
@@ -177,24 +354,34 @@ The result in `target/preview` runs in a browser or inside Tauri.
 
 ### Open a project and save changes
 
-If you have a `CustomerDocumentation` checkout inside the editor repository,
-run the command below to open the Flush Frame manual. Cargo builds the
-Rust project service on first use. The service runs on port
-**8081** and serves both the editor and the project.
-[Install Asciidoctor PDF](docs/development.md#install-the-pdf-publisher)
-for PDF preview, or replace `--discover` with `--no-pdf` to skip publishing.
+The project service serves the editor and gives it access to one project
+folder. Cargo builds the service on first use. Replace the two paths with
+your own:
+
+- `--project-root` is the project folder.
+- `--document` is the document to open first, relative to that folder.
 
 ```sh
-cargo project --dist target/preview --project-root CustomerDocumentation --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc --discover
+cargo project --dist target/preview --project-root path/to/project --document guide.adoc --discover
 ```
 
-Open [the editor](http://127.0.0.1:8081/). Click **CustomerDocumentation**
-to browse the project. Turn off **Show included references** to expand topic
-references. **Save to project** updates the open file. **Save included
-edits** updates the topics you edited in the manual. Both commands write
-to the selected project folder.
+PDF preview needs [Asciidoctor PDF](docs/development.md#install-the-pdf-publisher).
+If you haven't installed it, replace `--discover` with `--no-pdf` to skip
+publishing. `--discover` publishes from the document's folder and offers
+any PDF themes it finds in `_themes` or `themes` folders. See
+[Configure the publisher](docs/development.md#configure-the-publisher)
+for where it looks. The service runs on port **8081**.
 
-For another project, change the [folder, manual and publishing options](docs/development.md#opening-a-local-project).
+Open [the editor](http://127.0.0.1:8081/). The document opens straight
+away, without the start screen. `cargo project` uses only its command-line
+options and doesn't read `.asciidoc-editor.json`. Click the project name in the
+upper left to browse the project. Turn off **Show included references** to
+expand included files. **Save to project** updates the open file. **Save
+included edits** updates the included files you edited from within the
+document. Both commands write to the project folder.
+
+For read-only mode and other options, see
+[Opening a local project](docs/development.md#opening-a-local-project).
 
 For a faster first look, developers can enable [Typst drafts](docs/typst-prototype.md)
 alongside **PDF preview**. Use **PDF preview** for final checks. Typst can
@@ -214,11 +401,14 @@ change the layout and leave some document attributes unresolved.
 
 ### Which command opens my files?
 
-- **Open file** imports a single file. **Save .adoc** downloads a copy.
-- **Open project** lets the browser read a folder you choose. In Chrome
-  or Edge, grant edit access to save changes to existing files. If the
-  browser only provides read access, use **Save .adoc** to keep a copy.
-  After a browser reload, choose the folder again.
+- **Open file…** on the start screen opens a single file. **Save .adoc**
+  downloads a copy.
+- **Open folder…** and **Create project…** on the start screen let the
+  browser read and write a folder you choose. Chrome or Edge asks you to
+  allow edit access. Without it, the project doesn't open. After a browser
+  reload, you see the start screen. Click the project in
+  **Recent projects** and allow access to its folder again if the browser
+  asks.
 - **The project service** connects a folder at startup. It can also
   provide PDF preview. **Save to project** writes to the original file
   by default. To try edits without changing project documents, start the
@@ -230,8 +420,8 @@ browser storage.
 ## Build the Mac app with Tauri
 
 Follow [Run Tauri on macOS](docs/development.md#run-tauri-on-macos) to build
-the native window and launch the app from Terminal. The app opens the
-project picker on startup. Tauri runs the Rust project service inside
+the native window and launch the app from Terminal. The app shows the
+[start screen](#open-a-project) when it starts. Tauri runs the Rust project service inside
 the app. PDF preview uses Ruby.
 
 ## Build the Windows app with Tauri
@@ -240,17 +430,19 @@ These instructions are for developers preparing the Windows app for a
 writer. Run the commands for your operating system from the root of this
 repository.
 
-[`cargo review --windows`](tools/review/src/main.rs) builds the web editor
+[`cargo review`](tools/review/src/main.rs) builds the web editor
 and the [Tauri desktop app](src-tauri/) with one Rust job at a time.
-It packages the app with Ruby and Asciidoctor PDF.
+It packages the app with Ruby and Asciidoctor PDF. It still accepts
+`--windows`, so existing scripts keep working.
 
 You'll find the finished package at
 `target/review/AsciiDoc Editor Windows x64.zip`. Send the writer the entire
 ZIP file. The executable needs the other files to run.
 
-By default, the app asks the writer to choose a project folder. To open a
-specific manual at startup, [include a project](#include-a-project-in-the-zip)
-when you build the ZIP file.
+By default, the app shows the [start screen](#open-a-project), where the
+writer opens or creates a project. To open a specific document at startup
+instead, [include a project](#include-a-project-in-the-zip) when you build
+the ZIP file.
 
 ### On Windows
 
@@ -261,7 +453,7 @@ and 7-Zip. Make sure PowerShell can find `cargo`, `trunk`, `curl.exe` and `7z`.
 
 ```powershell
 rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc
-cargo review --windows
+cargo review
 ```
 
 ### On macOS or Linux
@@ -279,61 +471,61 @@ matches `Cargo.lock` before starting the build.
 rustup target add wasm32-unknown-unknown x86_64-pc-windows-gnullvm
 cargo fetch --locked
 cargo install wasm-bindgen-cli --version 0.2.127 --locked --jobs 1
-cargo review --windows
+cargo review
 ```
 
 ### Include a project in the ZIP
 
-To give the writer a working copy of a project, replace the last command
-for your operating system with the command below. Each build replaces
-the previous ZIP file, so move it first if you want to keep it.
-
-This example assumes you have cloned `CustomerDocumentation` into the root
-of this repository. When the writer starts the app, it opens the DriveOver
-Flush Frame installation manual from the extracted copy.
+To give the writer a working copy of a project, add the project options to
+the last command for your operating system. When the writer starts the
+app, it opens the chosen document from the extracted copy instead of the
+start screen. The included project isn't added to **Recent projects**. Each build
+replaces the previous ZIP file, so move it first if you want to keep it.
 
 ```powershell
-cargo review --windows --project-root CustomerDocumentation --document Documents/TEAA0547Y56A1_IM_Flush_Frame_en-GB.asc --template-directory _themes
+cargo review --project-root path/to/project --document guide.adoc
 ```
 
-For another project, set `--project-root` to the folder containing its
-manuals and resources. Specify the paths for `--document` and
-`--template-directory` relative to that folder. Repeat
-`--template-directory` for each template folder. If you omit this option,
-the build looks for `_themes` and `themes` in the project folder.
+- `--project-root` is the project folder. The build copies it into the ZIP.
+- `--document` is the document to open at startup, relative to the
+  project folder.
+- `--template-directory` adds a folder of PDF themes, relative to the
+  project folder. Repeat it for each folder. If you leave it out, the
+  build uses `_themes` and `themes` in the project folder when they exist.
 
 **Check the contents before sharing the ZIP file.** The build copies
 supported files from the entire project, including unused images, archived
-manuals, fonts and templates. Make sure the recipient has permission to
+documents, fonts and templates. Make sure the recipient has permission to
 see everything in the ZIP file.
 
 The build skips symbolic links and any file or folder whose name begins
-with a dot. This excludes Git history and custom templates saved in
-`.editor-templates`. If the manual uses one of those templates, send it
+with a dot. This excludes Git history, `.asciidoc-editor.json` and custom
+templates saved in `.editor-templates`. The options above take the place
+of `.asciidoc-editor.json` for the included project. If the document uses one of those templates, send it
 separately. Place it in the same folder within the extracted project
 before checking the PDF.
 
 ### Test the build
 
 1. Extract the ZIP file to a new folder on Windows and start the app.
-2. Open a test copy of a project. With **Source** closed, check that the
-   manual shows an included topic and an image.
-3. Edit the manual title and choose **Save to project**. Then edit a
-   sentence in an included topic and choose **Save included edits**.
-4. Choose **Quit**, launch the app again and reopen the same manual.
-   Check both edits in the editor and in **PDF preview**.
-5. Choose **File → Open project…** and open a different project. Check
-   that the project name and available templates change.
+   You see the start screen, or the included project's document.
+2. If you see the start screen, click **Open folder…** and open a test
+   copy of a project. With **Source** closed, check that the document shows text
+   from an included file and an image.
+3. Edit the document title and choose **Save to project**. Then edit a
+   sentence from an included file and choose **Save included edits**.
+4. Choose **Quit** and start the app again. If the ZIP includes a
+   project, it opens again by itself. Otherwise you see the start screen.
+   Click the project in **Recent projects** to reopen it. Check both edits
+   in the editor and in **PDF preview**.
+5. Choose **File → Open project…**. The start screen appears. Open a
+   different project. Check that it opens in a new window with its own
+   project name and templates.
 
-The [Windows workflow](.github/workflows/windows-review.yml) checks that
-the app starts and generates a PDF from a sample project. The
-[development guide](docs/development.md) explains how to test the
-`CustomerDocumentation` project, run the editor locally and configure PDF
-preview.
-
-The build also creates `target/review/AsciiDoc Editor.html` for offline
-single-file editing. For browser access to the whole project, [start the
-project service](#open-a-project-and-save-changes).
+The [Windows workflow](.github/workflows/windows-review.yml) creates a small
+synthetic project, builds the ZIP with it and checks that the app starts
+and generates a PDF. The [development guide](docs/development.md) explains
+how to run the editor locally, configure PDF preview and run the other checks.
 
 ## Other references
 

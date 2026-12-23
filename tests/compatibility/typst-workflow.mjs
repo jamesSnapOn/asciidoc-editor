@@ -1,7 +1,9 @@
 // Use a disposable project so testing either renderer never rebuilds a manual.
-import {projectService} from "./project-service.mjs";
+import { projectService, editorDist } from "./project-service.mjs";
 import {guardProjectSource} from "./editor-workflow.mjs";
-import {extractPdfText} from "./pdf-text.mjs";
+import {canReadPdfText, extractPdfText} from "./pdf-text.mjs";
+import {skipSuite} from "./tools.mjs";
+import {existsSync} from "node:fs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -14,12 +16,17 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE
 const root = await mkdtemp(join(tmpdir(),"editor-typst-"));
 const suffix = process.platform === "win32" ? ".exe" : "";
 const adapter = resolve(process.env.TYPST_ADAPTER ?? "publishers/typst/target/release/asciidoc-typst" + suffix);
+// Optional: build the adapter with cargo build --release in publishers/typst.
+if (!existsSync(adapter) || !canReadPdfText) {
+    await rm(root, {recursive: true, force: true});
+    skipSuite(import.meta.filename, "the Typst adapter (set TYPST_ADAPTER or build publishers/typst) and Poppler's pdftotext");
+}
 let browser, server;
 try {
     await writeFile(join(root,"manual.adoc"),"= Workshop\n\nStart here.\n\ninclude::topic.adoc[]\n");
     await writeFile(join(root,"topic.adoc"),"== Setup\n\nIncluded steps.\n");
     server = spawn(projectService,["--project-root",root,"--document","manual.adoc","--port","0",
-        "--dist",resolve(process.env.EDITOR_DIST ?? "target/preview"),"--typst-adapter",adapter],
+        "--dist",editorDist,"--typst-adapter",adapter],
         {stdio:["ignore","pipe","inherit"]});
     const [chunk] = await Promise.race([once(server.stdout,"data"),
         once(server,"exit").then(()=>{throw Error("Project service exited before startup");})]);

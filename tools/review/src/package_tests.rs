@@ -36,10 +36,12 @@ fn archive_uses_only_selected_inputs_with_and_without_project() -> Result<()> {
     let native = fake_runtime(&runtime)?;
     let root = dir.path().join("Project files");
     let path = dir.path().join("review.zip");
-    let manual = Path::new("Documents/Guide.asc");
+    let manual = Path::new("book/main.adoc");
+    // `_themes` exercises the optional theme-folder convention. Other tests
+    // use projects without it.
     let inputs = [
-        "Documents/Guide.asc",
-        "topics/shared.adoc",
+        "book/main.adoc",
+        "parts/shared.asc",
         "photos/å.PNG",
         "_themes/book.yml",
     ];
@@ -89,7 +91,7 @@ fn archive_uses_only_selected_inputs_with_and_without_project() -> Result<()> {
                 serde_json::from_reader(zip.by_name("runtime/project.json")?)?;
             assert_eq!(
                 config,
-                json!({"root":"Project files","document":"Documents/Guide.asc","themes":["_themes"]})
+                json!({"root":"Project files","document":"book/main.adoc","themes":["_themes"]})
             );
             assert_eq!(
                 io::read_to_string(zip.by_name("Project files/photos/å.PNG")?)?,
@@ -111,5 +113,30 @@ fn missing_input_keeps_the_last_successful_archive() -> Result<()> {
     fs::write(&path, b"last good build")?;
     assert!(package(&path, &fake_editor(), &files, dir.path(), None).is_err());
     assert_eq!(fs::read(path)?, b"last good build");
+    Ok(())
+}
+
+#[test]
+fn theme_folders_are_optional_and_can_have_any_name() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("notes");
+    for name in ["index.adoc", "styles/print.yml"] {
+        let file = root.join(name);
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::write(&file, b"content")?;
+    }
+    let manifest = |project: Project| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&project.manifest)?)
+    };
+    let manual = Path::new("index.adoc");
+    // Without `_themes` or `themes`, the project still packages, with no themes.
+    assert_eq!(
+        manifest(snapshot(&root, manual, vec![])?)?,
+        json!({"root":"notes","document":"index.adoc","themes":[]})
+    );
+    assert_eq!(
+        manifest(snapshot(&root, manual, vec!["styles".into()])?)?,
+        json!({"root":"notes","document":"index.adoc","themes":["styles"]})
+    );
     Ok(())
 }

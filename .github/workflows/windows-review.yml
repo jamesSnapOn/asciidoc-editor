@@ -44,13 +44,17 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B -m unittest discover -s tests -p 'test_*project.py' -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest tests.test_launcher -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked --manifest-path tools/review/Cargo.toml -j 1
 
       - name: Build the portable app with a synthetic project
         shell: pwsh
         run: |
           $project = Join-Path $env:RUNNER_TEMP 'Sample project'
-          foreach ($dir in 'Documents', 'topics', '_media', '_themes') {
+          # Deliberately not the layout of any real project. Nothing may depend
+          # on folder names such as Documents, topics, _media or _themes.
+          foreach ($dir in 'guides', 'shared', 'pictures', 'pdf-themes') {
             New-Item -ItemType Directory -Path (Join-Path $project $dir) | Out-Null
           }
           @'
@@ -58,29 +62,29 @@ jobs:
           :doctype: book
           :toc:
           :product: Sample meter
-          :pdf-themesdir: ../_themes
+          :pdf-themesdir: ../pdf-themes
           :pdf-theme: field-theme.yml
 
-          include::../topics/setup.adoc[]
-          '@ | Set-Content -LiteralPath (Join-Path $project 'Documents/Guide.asc') -Encoding utf8NoBOM
+          include::../shared/setup.adoc[]
+          '@ | Set-Content -LiteralPath (Join-Path $project 'guides/field-guide.adoc') -Encoding utf8NoBOM
           @'
           == Setup
 
           Inspect the label on the {product}.
 
-          image::../_media/label.svg[Meter label]
-          '@ | Set-Content -LiteralPath (Join-Path $project 'topics/setup.adoc') -Encoding utf8NoBOM
+          image::../pictures/label.svg[Meter label]
+          '@ | Set-Content -LiteralPath (Join-Path $project 'shared/setup.adoc') -Encoding utf8NoBOM
           @'
           <svg xmlns="http://www.w3.org/2000/svg" width="72" height="48">
             <rect width="72" height="48" fill="#08786a"/>
           </svg>
-          '@ | Set-Content -LiteralPath (Join-Path $project '_media/label.svg') -Encoding utf8NoBOM
+          '@ | Set-Content -LiteralPath (Join-Path $project 'pictures/label.svg') -Encoding utf8NoBOM
           @'
           extends: default
           base:
             font-size: 11
-          '@ | Set-Content -LiteralPath (Join-Path $project '_themes/field-theme.yml') -Encoding utf8NoBOM
-          cargo review --windows --project-root $project --document Documents/Guide.asc --template-directory _themes
+          '@ | Set-Content -LiteralPath (Join-Path $project 'pdf-themes/field-theme.yml') -Encoding utf8NoBOM
+          cargo review --windows --project-root $project --document guides/field-guide.adoc --template-directory pdf-themes
 
       - name: Verify the extracted project, include, image, template and PDF service
         shell: python {0}
@@ -108,13 +112,13 @@ jobs:
                   base = start.url
               with client.open(base + "api/project") as response:
                   project = json.load(response)
-              assert project["document"] == "Documents/Guide.asc"
+              assert project["document"] == "guides/field-guide.adoc"
               assert project["projectEditing"] and project["composeOnOpen"] and project["pdfPreview"]
               theme, = project["templates"]
               assert theme["theme"] == "field-theme.yml" and not theme.get("diagnostic"), theme
-              with client.open(base + "api/project?from=Documents/Guide.asc&include=../topics/setup.adoc") as response:
-                  assert "image::../_media/label.svg" in json.load(response)["source"]
-              with client.open(base + "_ade-project/_media/label.svg") as response:
+              with client.open(base + "api/project?from=guides/field-guide.adoc&include=../shared/setup.adoc") as response:
+                  assert "image::../pictures/label.svg" in json.load(response)["source"]
+              with client.open(base + "_ade-project/pictures/label.svg") as response:
                   assert b"<svg" in response.read()
               data = json.dumps({"source": project["source"]}).encode()
               request = Request(base + "api/pdf-preview", data, {"Content-Type": "application/json"})

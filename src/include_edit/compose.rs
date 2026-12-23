@@ -1781,7 +1781,7 @@ impl Composition {
         self.store_structure(before, after, |source| {
             (source == original).then_some(edit.source)
         })
-        .ok_or_else(|| "The included topic changed. Choose the paragraph again.".into())
+        .ok_or_else(|| "The included file changed. Choose the paragraph again.".into())
     }
 
     pub(crate) fn move_body_paragraph(
@@ -1848,7 +1848,7 @@ impl Composition {
         self.store_structure(before, after, |source| {
             (source == original).then_some(edit.source)
         })
-        .ok_or("The included topic changed. Choose the paragraph again.")?;
+        .ok_or("The included file changed. Choose the paragraph again.")?;
         Ok(true)
     }
 
@@ -1940,18 +1940,18 @@ impl Composition {
         self.store_structure(before, after, |source| {
             (source == original).then_some(edit.source)
         })
-        .ok_or_else(|| "The included topic changed. Choose the section again.".into())
+        .ok_or_else(|| "The included file changed. Choose the section again.".into())
     }
 
     fn unfiltered_section_source(&self, owner: &str) -> Result<String, String> {
-        const MISSING: &str = "This topic could not be located in the project.";
+        const MISSING: &str = "This included file could not be found in the project.";
         let state = self.state.lock().expect("included file cache");
         if state
             .filtered
             .iter()
             .any(|from| state.paths.get(from).is_none_or(|path| path == owner))
         {
-            return Err("This topic is included as an excerpt. Whole sections can only be changed when the entire topic is included.".into());
+            return Err("This file is included as an excerpt. Whole sections can only be changed when the entire file is included.".into());
         }
         let file = state.files.get(owner).ok_or(MISSING)?;
         file.revision.as_ref().ok_or(MISSING)?;
@@ -1986,14 +1986,14 @@ impl Composition {
                 .expect("included file cache")
                 .unresolved_include
         {
-            return Err("The links in this manual cannot be checked until all included files are available.".into());
+            return Err("The links in this document cannot be checked until all included files are available.".into());
         }
         if section.has_generated_destinations {
             return Err("The section contains an automatically generated link target whose stability cannot be verified.".into());
         }
         if section.has_document_attributes {
             return Err(
-                "The section sets document attributes that may affect the rest of the manual."
+                "The section sets document attributes that may affect the rest of the document."
                     .into(),
             );
         }
@@ -2074,7 +2074,7 @@ impl Composition {
         self.store_structure(edit.before, edit.after, |source| {
             (source == edit.original).then_some(edit.next)
         })
-        .ok_or_else(|| "The included topic changed. Choose the section again.".into())
+        .ok_or_else(|| "The included file changed. Choose the section again.".into())
     }
 
     pub(crate) fn insert_after_paragraph(
@@ -2094,7 +2094,7 @@ impl Composition {
         self.change_structure(location, location.line, |source| {
             (source == original).then_some(updated)
         })
-        .ok_or_else(|| "The included topic changed. Reopen Insert block.".into())
+        .ok_or_else(|| "The included file changed. Reopen Insert block.".into())
     }
 
     pub(crate) fn duplicate_body_paragraph(
@@ -2111,7 +2111,7 @@ impl Composition {
                     .get(from)
                     .is_none_or(|owner| owner == &location.owner)
             }) {
-                return Err("This topic is included as an excerpt. Its duplicate paragraphs could not be edited independently.".into());
+                return Err("This file is included as an excerpt. Its duplicate paragraphs could not be edited independently.".into());
             }
         }
         let range = LineRange {
@@ -2143,7 +2143,7 @@ impl Composition {
         self.store_structure(before, after, |source| {
             (source == original).then_some(edit.source)
         })
-        .ok_or_else(|| "The included topic changed. Choose the paragraph again.".into())
+        .ok_or_else(|| "The included file changed. Choose the paragraph again.".into())
     }
 
     pub(crate) fn edit_review_comments(
@@ -2163,7 +2163,7 @@ impl Composition {
         self.change_structure(location, line, |source| {
             (source == original).then_some(updated)
         })
-        .ok_or_else(|| "The included topic changed. Reopen Review comments.".into())
+        .ok_or_else(|| "The included file changed. Reopen Review comments.".into())
     }
 
     pub(crate) fn focused_callout_owner(
@@ -2226,7 +2226,7 @@ impl Composition {
         self.change_structure(location, location.line, |source| {
             (source == original).then_some(updated)
         })
-        .ok_or_else(|| "The included topic changed. Reopen Code callouts.".into())
+        .ok_or_else(|| "The included file changed. Reopen Code callouts.".into())
     }
 
     fn alters_excerpt(&self, owner: &str, original: &str, updated: &str) -> bool {
@@ -3290,7 +3290,7 @@ fn verify_section_destinations(
     });
     if let Some(id) = incoming {
         return Err(format!(
-            "A link elsewhere in this manual points to “{id}”. Update the link before deleting this section."
+            "A link elsewhere in this document points to “{id}”. Update the link before deleting this section."
         ));
     }
     let headings = document
@@ -3308,7 +3308,7 @@ fn verify_section_destinations(
         let id = element.id();
         if ids.iter().any(|base| could_renumber_heading(&id, base)) {
             return Err(format!(
-                "Deleting this section could renumber the automatic link target “{id}” elsewhere in the manual."
+                "Deleting this section could renumber the automatic link target “{id}” elsewhere in the document."
             ));
         }
     }

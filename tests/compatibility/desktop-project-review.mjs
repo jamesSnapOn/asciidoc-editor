@@ -1,4 +1,6 @@
-// Exercise the real Flush Frame publication through the desktop host's loopback URL.
+// Maintainers-only: exercises one document from the private sample project
+// through the desktop host's loopback URL. It expects that project's exact
+// paths and text, so it fails with any other project.
 // node tests/compatibility/desktop-project-review.mjs --url=http://127.0.0.1:8081/
 // Set PDFTOTEXT to the Poppler executable for additional checks of the published text.
 import assert from "node:assert/strict";
