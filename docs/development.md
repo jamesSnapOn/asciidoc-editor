@@ -95,7 +95,8 @@ The [desktop workflow](../.github/workflows/desktop.yml) runs on every push to
 `main`.
 
 1. It tests the project service, the start screen and the packaging on
-   Windows and on macOS.
+   Windows and on macOS. On macOS it also edits a document in the Mac app's
+   web view.
 2. It builds both packages, extracts them, creates a PDF with each one's own
    Ruby and starts the apps.
 3. If both platforms succeed, it publishes a release named
@@ -215,7 +216,8 @@ else works without it.
 ### The settings file
 
 The desktop app and the start screen of `cargo project` keep your language,
-appearance, project list and trusted folders in one `settings.json` file:
+appearance, side panel sizes, project list and trusted folders in one
+`settings.json` file:
 
 - **macOS:** `~/Library/Application Support/io.github.jamessnapon.asciidoc-editor.review`
 - **Windows:** `%APPDATA%\io.github.jamessnapon.asciidoc-editor.review`
@@ -310,6 +312,7 @@ port. You don't need to start a server. It runs these checks one at a time:
 - the browser folder, hosted project, local project, preferences and
   workspace checks
 - the start screen checks
+- on a Mac, text and table editing in the web view that the Mac app uses
 
 At the end you see **PASS**, **FAIL** or **SKIP** for each group, with any
 skipped optional checks listed under it. The standalone and project
@@ -332,6 +335,7 @@ missing, the check doesn't fail. It prints a line that starts with
 | Asciidoctor PDF | PDF previews in the project workflows | `ASCIIDOCTOR_PDF`, `asciidoctor-pdf` on `PATH`, or [`target/pdf-gems`](#install-the-pdf-publisher) |
 | Poppler's `pdftotext` | Checks of the text in published PDFs | `PDFTOTEXT`, or `pdftotext` on `PATH` |
 | Python with pypdf and Pillow | Checks of page sizes, images and links in published PDFs | `PDF_GEOMETRY_PYTHON`, the full path of that Python |
+| macOS and Apple's Command Line Tools | [Editing in the Mac app's web view](../tests/compatibility/mac-webview-workflows.mjs), which handles events differently from Chrome | `xcode-select` and `xcrun`. Install them with `xcode-select --install`. |
 | ffmpeg | The project media workflow | `FFMPEG`, or `ffmpeg` on `PATH` |
 | The rouge gem | The code highlighting profile | the Ruby that runs Asciidoctor PDF |
 | The asciidoctor-diagram gem and Java | The diagram profile | the Ruby that runs Asciidoctor PDF, and `java` on `PATH` |

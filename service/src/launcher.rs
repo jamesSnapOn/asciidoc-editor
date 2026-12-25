@@ -319,7 +319,7 @@ impl State {
     }
 
     fn preferences(&self, req: &Request) -> Result {
-        let (language, appearance) = http::preferences(req)?;
+        let http::Preferences { language, appearance, side_panel } = http::preferences(req)?;
         let _work = self.work.lock().unwrap();
         let mut changed = false;
         let settings = self.change(|s| {
@@ -329,6 +329,9 @@ impl State {
             }
             if let Some(v) = appearance {
                 s.appearance = v.into();
+            }
+            if side_panel.is_some() {
+                s.side_panel = side_panel;
             }
             true
         })?;

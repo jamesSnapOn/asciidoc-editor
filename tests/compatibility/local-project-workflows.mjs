@@ -39,6 +39,7 @@ try {
     await checkStatic();
     await checkProject(false);
     await checkProject(true);
+    await checkInertHtml();
     console.log("Static startup, nested include links, read-only browsing and editable project saves passed without PDF or Source.");
 } finally {
     await browser?.close();
@@ -129,6 +130,13 @@ async function checkProject(editable) {
         const { context, page, errors } = await openEditor(new URL(address), allowed);
         await checkPage(page, "Service guide", editable);
         assert.equal(page.url(), address);
+        // One open file already has a tab, so opening another moves nothing.
+        await page.getByRole("tab", { name: main, selected: true }).waitFor();
+        assert.equal(await button(page, "Close " + main).count(), 0);
+        assert.equal(await page.locator(".file-name:visible").count(), 0);
+        const layout = () => page.locator(".asciidoc-editor:not([hidden])").evaluate(host =>
+            [".workspace-bar", ".modes", ".preview"].map(part => host.querySelector(part).getBoundingClientRect().y));
+        const single = await layout();
         await checkChooser(page);
         if (!editable) {
             const checkReferences = async (label, visible) => {
@@ -153,7 +161,7 @@ async function checkProject(editable) {
         await canvas(list).getByText("Record the reading.", { exact: true }).waitFor();
         assert.equal(context.pages().length, 1);
         assert.equal(await page.getByRole("tab").count(), 3);
-        assert.equal(await page.locator(".file-name:visible").count(), 0);
+        assert.deepEqual(await layout(), single);
         await button(page, "Close " + third).click();
         await button(page, "Close night shift.adoc").click();
         await canvas(page).locator("a[data-edit-include]").waitFor();
@@ -326,6 +334,43 @@ async function saveEdit(page) {
     await page.reload();
     await canvas(page).getByText(revised, { exact: true }).waitFor();
     assert(await save.isDisabled());
+}
+
+// Raw HTML shows on the canvas but never runs: a script there could use the
+// editor's own access to change project files.
+async function checkInertHtml() {
+    const name = "raw html.adoc";
+    await writeFile(join(root, name), `= Raw HTML
+
+Before.
+
+++++
+<p id="raw">Shown as written.</p>
+<img src="missing.png" onerror="top.injected = 'image'">
+<svg onload="top.injected = 'svg'"></svg>
+<iframe srcdoc="<script>top.injected = 'frame'</script>"></iframe>
+<iframe src="javascript:top.injected = 'frame address'"></iframe>
+<object type="text/html" data="data:text/html,<script>top.injected = 'object'</script>"></object>
+<a id="link" href="javascript:top.injected = 'link'">Link</a>
+<a id="handler" onclick="top.injected = 'click'">Handler</a>
+++++
+`);
+    const server = spawn(projectService, ["--project-root", root, "--document", name, "--no-pdf",
+        "--dist", editorDist, "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
+    try {
+        const [banner] = await once(createInterface({ input: server.stdout }), "line", { signal: AbortSignal.timeout(15000) });
+        const url = new URL(banner.match(/http:\/\/127\.0\.0\.1:\d+\/$/)[0]);
+        const context = await browser.newContext({ serviceWorkers: "block" });
+        const page = await context.newPage();
+        await page.goto(url.href);
+        await canvas(page).locator("#raw").getByText("Shown as written.", { exact: true }).waitFor();
+        for (const id of ["#link", "#handler"]) await canvas(page).locator(id).evaluate(node => node.click());
+        await page.waitForTimeout(500);
+        assert.equal(await page.evaluate(() => window.injected), undefined);
+        await context.close();
+    } finally {
+        server.kill();
+    }
 }
 
 // A draft from an old publishing profile must survive a local file import.

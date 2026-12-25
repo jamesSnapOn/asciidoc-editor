@@ -3,7 +3,7 @@ use crate::{
     publishing::{self, Proof},
     templates::Catalog,
     token,
-    user_settings::{self, UserSettings},
+    user_settings::{self, SidePanel, UserSettings},
     workspace,
 };
 use futures_util::TryStreamExt;
@@ -601,7 +601,7 @@ impl Host {
     }
     fn put_settings(&self, req: &Request) -> Result {
         let file = self.cfg.settings.as_deref().ok_or_else(|| missing(()))?;
-        let (language, appearance) = preferences(req)?;
+        let Preferences { language, appearance, side_panel } = preferences(req)?;
         let _lock = self.writes.lock().unwrap();
         let mut settings = match std::fs::read_to_string(file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => UserSettings::default(),
@@ -621,6 +621,9 @@ impl Host {
         }
         if let Some(v) = appearance {
             settings.appearance = v.into();
+        }
+        if side_panel.is_some() {
+            settings.side_panel = side_panel;
         }
         workspace::save_settings(file, &settings)
             .map_err(|e| Error(500, format!("Could not save the settings. {e}")))?;
@@ -823,17 +826,28 @@ pub(crate) fn read_settings(file: &Path) -> std::result::Result<UserSettings, St
 /// The part of the settings a project window sees. The project list stays private,
 /// so one project window never learns the paths of the user's other projects.
 fn shown_settings(settings: &UserSettings) -> Value {
-    json!({"language": settings.language, "appearance": settings.appearance})
+    let mut shown = json!({"language": settings.language, "appearance": settings.appearance});
+    if let Some(side_panel) = settings.side_panel {
+        shown["sidePanel"] = json!(side_panel);
+    }
+    shown
 }
-/// The page's `asciidoc-settings` meta: the language and appearance only.
+/// The page's `asciidoc-settings` meta: everything but the project list.
 pub(crate) fn settings_meta(settings: &UserSettings) -> String {
     format!(
         r#"<meta name="asciidoc-settings" content="{}">"#,
         attribute(&shown_settings(settings).to_string())
     )
 }
-/// Reads a JSON request that changes the language, the appearance or both.
-pub(crate) fn preferences(req: &Request) -> Result<(Option<&'static str>, Option<&'static str>)> {
+/// The settings that a page may change. Each one it leaves out stays as it is.
+#[derive(Default)]
+pub(crate) struct Preferences {
+    pub language: Option<&'static str>,
+    pub appearance: Option<&'static str>,
+    pub side_panel: Option<SidePanel>,
+}
+/// Reads a JSON request that changes one or more settings.
+pub(crate) fn preferences(req: &Request) -> Result<Preferences> {
     if get(req, "Content-Type").and_then(|s| s.split(';').next()) != Some("application/json") {
         return Err(Error(415, "Send the settings as JSON.".into()));
     }
@@ -844,21 +858,34 @@ pub(crate) fn preferences(req: &Request) -> Result<(Option<&'static str>, Option
     let fields = data
         .as_object()
         .filter(|map| !map.is_empty())
-        .ok_or_else(|| bad("Send a language or an appearance"))?;
+        .ok_or_else(|| bad("Send a language, an appearance or side panel sizes"))?;
     let pick = |value: &Value, options: &[&'static str]| {
         options.iter().copied().find(|o| value.as_str() == Some(o))
     };
-    let mut language = None;
-    let mut appearance = None;
+    let mut found = Preferences::default();
     for (key, value) in fields {
-        let (slot, choice) = match key.as_str() {
-            "language" => (&mut language, pick(value, &["en", "sv"])),
-            "appearance" => (&mut appearance, pick(value, &["auto", "light", "dark"])),
-            _ => (&mut language, None),
+        let known = match key.as_str() {
+            "language" => {
+                found.language = pick(value, &["en", "sv"]);
+                found.language.is_some()
+            }
+            "appearance" => {
+                found.appearance = pick(value, &["auto", "light", "dark"]);
+                found.appearance.is_some()
+            }
+            "sidePanel" => {
+                found.side_panel = serde_json::from_value(value.clone())
+                    .ok()
+                    .filter(SidePanel::is_valid);
+                found.side_panel.is_some()
+            }
+            _ => false,
         };
-        *slot = Some(choice.ok_or_else(|| bad(format!("Invalid setting: {key}")))?);
+        if !known {
+            return Err(bad(format!("Invalid setting: {key}")));
+        }
     }
-    Ok((language, appearance))
+    Ok(found)
 }
 /// Escapes text for a double-quoted HTML attribute.
 fn attribute(s: &str) -> String {

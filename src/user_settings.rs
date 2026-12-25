@@ -29,6 +29,27 @@ pub struct ProjectEntry {
     pub trusted: bool,
 }
 
+/// The sizes the writer gave the editor's side panel by dragging its borders.
+/// A size that was never changed, or was reset, is left out.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct SidePanel {
+    /// In CSS pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    /// How much of the panel's height **Outline** takes, in percent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<f64>,
+}
+
+impl SidePanel {
+    /// The styles set the real limits, which depend on the window. This only
+    /// keeps nonsense out of the file.
+    pub fn is_valid(&self) -> bool {
+        self.width.is_none_or(|width| (0.0..=10_000.0).contains(&width))
+            && self.outline.is_none_or(|share| (0.0..=100.0).contains(&share))
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UserSettings {
@@ -39,6 +60,8 @@ pub struct UserSettings {
     /// `"auto"`, `"light"` or `"dark"`. A file without it gets `"auto"`.
     #[serde(default = "default_appearance")]
     pub appearance: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_panel: Option<SidePanel>,
     #[serde(default)]
     pub projects: Vec<ProjectEntry>,
 }
@@ -57,6 +80,7 @@ impl Default for UserSettings {
             version: VERSION,
             language: default_language(),
             appearance: default_appearance(),
+            side_panel: None,
             projects: Vec::new(),
         }
     }

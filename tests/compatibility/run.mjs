@@ -2510,7 +2510,9 @@ async function auditClearFormatting(page) {
         document.getSelection().addRange(range);
     });
     await page.getByTitle("More text styles", { exact: true }).click();
-    await page.getByRole("button", { name: "Clear formatting", exact: true }).click();
+    // The document's title, which Outline lists, has the same name.
+    await page.getByRole("toolbar", { name: "Formatting", exact: true })
+        .getByRole("button", { name: "Clear formatting", exact: true }).click();
     assert.equal(await paragraph.locator("strong, em, code, mark").count(), 0);
     await paragraph.getByRole("link", { name: "the guide", exact: true }).waitFor();
     assertSaved("clear-mixed-formatting", documentBytes(heading, "", "Read bold emphasis and code beside highlight and link:guide.html[the guide].\n"), await save(page));
@@ -2647,7 +2649,9 @@ async function auditParagraphProperties(page) {
     const original = documentBytes(heading, "", "Intro.\n\n[.wide]\nFirst line\nSecond line\n\nKeep this paragraph.\n", "crlf");
     const target = preview(page).locator(".paragraph.wide p");
     const form = page.getByRole("form", { name: "Paragraph properties", exact: true });
-    const openProperties = () => page.getByRole("button", { name: "Paragraph properties", exact: true }).click();
+    // The document's title, which Outline lists, has the same name.
+    const openProperties = () => page.getByRole("toolbar", { name: "This block", exact: true })
+        .getByRole("button", { name: "Paragraph properties", exact: true }).click();
     await open(page, "paragraph-properties", original, heading);
     await target.click();
     await openProperties();
@@ -3352,10 +3356,9 @@ async function auditOutline(page) {
     await open(page, "outline", original, heading);
     const frame = preview(page);
     assert.equal(await frame.locator("#toc").count(), 0);
-    await page.locator(".dock-tabs").getByText("Outline", { exact: true }).click();
     const outline = page.getByRole("navigation", { name: "Document outline", exact: true });
     await outline.getByRole("button", { name: "Connect", exact: true }).click();
-    await outline.waitFor({ state: "hidden" });
+    await outline.locator("[aria-current=true]").getByText("Connect", { exact: true }).waitFor();
     const connected = frame.getByRole("heading", { name: "Connect", exact: true });
     assert(await connected.evaluate((heading) => heading === heading.ownerDocument.activeElement));
     assertSaved("navigate-outline", original, await save(page));

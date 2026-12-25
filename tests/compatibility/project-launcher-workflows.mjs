@@ -63,6 +63,27 @@ try {
     await heading();
     console.log("PASS a reload keeps the project");
 
+    // The project's port is new each time, so only the settings file can keep
+    // the side panel's sizes.
+    const width = () => page.locator(".selection-dock").evaluate(panel => panel.getBoundingClientRect().width);
+    const before = await width();
+    const border = await page.getByRole("separator", {name: "Resize side panel", exact: true}).boundingBox();
+    const [x, y] = [border.x + border.width / 2, border.y + border.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y);
+    const saved = page.waitForResponse(reply => reply.url().endsWith("/api/settings") && reply.request().method() === "PUT");
+    await page.mouse.up();
+    assert.equal((await saved).status(), 200);
+    assert(Math.abs(await width() - before - 60) < 2, "the side panel is wider");
+    const kept = JSON.parse(await readFile(settings, "utf8"));
+    assert(Math.abs(kept.sidePanel.width - before - 60) < 2, "the settings file has the width");
+    assert.deepEqual([kept.appearance, kept.projects.length], ["light", 1]);
+    await page.reload();
+    await heading();
+    assert(Math.abs(await width() - before - 60) < 2, "a new page has the same width");
+    console.log("PASS the side panel's width is kept in the settings file");
+
     await button(page, "PDF preview").click();
     await page.getByRole("alert").filter({hasText: "PDF preview needs Asciidoctor PDF. Install it"}).waitFor();
     console.log("PASS PDF preview says what to install");

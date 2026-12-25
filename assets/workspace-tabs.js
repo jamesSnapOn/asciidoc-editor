@@ -9,7 +9,6 @@
     strip.role = "tablist";
 
     function update() {
-        strip.hidden = tabs.length < 2;
         const onlyDocument = !tabs.some(tab => tab.host !== active.host);
         strip.setAttribute("aria-label", t("Open files", "Öppna filer"));
         for (const tab of tabs) {
