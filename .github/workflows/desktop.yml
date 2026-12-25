@@ -1,13 +1,12 @@
-# Tests, builds and checks the desktop apps for Windows and macOS. A push to
-# main also publishes them as a GitHub release.
+# Tests, builds and checks the desktop apps for Windows and macOS. It runs only
+# when someone starts it: Actions > Desktop apps > Run workflow. A run on main
+# also publishes the apps as a GitHub release. A run on another branch doesn't.
 #
 # Release tags start with `desktop-v`. A tag that starts with `v` publishes
 # the npm package instead. See release.yml.
 name: Desktop apps
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -166,7 +165,7 @@ jobs:
   release:
     name: Publish
     needs: [windows, mac]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

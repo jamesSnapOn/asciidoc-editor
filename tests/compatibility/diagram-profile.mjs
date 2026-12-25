@@ -75,7 +75,7 @@ try {
 
     const [download] = await Promise.all([
         page.waitForEvent("download"),
-        page.getByRole("button", { name: "Save .adoc", exact: true }).click(),
+        page.getByRole("button", { name: /^(Save \.adoc|Download a copy)$/ }).click(),
     ]);
     const saved = await readFile(await download.path(), "utf8");
     assert.ok(saved.includes(opaque));
@@ -110,7 +110,7 @@ try {
     await image.waitFor({ state: "hidden" });
     const [withoutDiagram] = await Promise.all([
         page.waitForEvent("download"),
-        page.getByRole("button", { name: "Save .adoc", exact: true }).click(),
+        page.getByRole("button", { name: /^(Save \.adoc|Download a copy)$/ }).click(),
     ]);
     assert.equal(await readFile(await withoutDiagram.path(), "utf8"), original);
     await page.getByTitle("Undo (ctrl+Z)", { exact: true }).click();
@@ -177,7 +177,7 @@ async function sequenceParticipants(page, url) {
     });
     const save = async () => {
         const [download] = await Promise.all([page.waitForEvent("download"),
-            page.getByRole("button", { name: "Save .adoc", exact: true }).click()]);
+            page.getByRole("button", { name: /^(Save \.adoc|Download a copy)$/ }).click()]);
         return readFile(await download.path(), "utf8");
     };
     const surface = canvas(page);
@@ -229,7 +229,7 @@ async function directedDiagram(page, url, disabledPage) {
     const save = async () => {
         const [download] = await Promise.all([
             page.waitForEvent("download"),
-            page.getByRole("button", { name: "Save .adoc", exact: true }).click(),
+            page.getByRole("button", { name: /^(Save \.adoc|Download a copy)$/ }).click(),
         ]);
         return readFile(await download.path(), "utf8");
     };
@@ -464,7 +464,7 @@ async function nestedGraphviz(page, url) {
     });
     const save = async () => {
         const [download] = await Promise.all([page.waitForEvent("download"),
-            page.getByRole("button", { name: "Save .adoc", exact: true }).click()]);
+            page.getByRole("button", { name: /^(Save \.adoc|Download a copy)$/ }).click()]);
         return readFile(await download.path(), "utf8");
     };
     const surface = canvas(page);
@@ -528,7 +528,7 @@ async function graphArrowFormatting(page, url) {
     });
     const save = async () => {
         const [download] = await Promise.all([page.waitForEvent("download"),
-            page.getByRole("button", { name: "Save .adoc", exact: true }).click()]);
+            page.getByRole("button", { name: /^(Save \.adoc|Download a copy)$/ }).click()]);
         return readFile(await download.path(), "utf8");
     };
     const surface = canvas(page);
@@ -602,7 +602,7 @@ async function graphRecordConnections(page, url) {
     const save = async () => {
         await sourceHidden(page);
         const [download] = await Promise.all([page.waitForEvent("download"),
-            page.getByRole("button", {name: "Save .adoc", exact: true}).click()]);
+            page.getByRole("button", {name: /^(Save \.adoc|Download a copy)$/}).click()]);
         return readFile(await download.path(), "utf8");
     };
     const surface = canvas(page);
@@ -678,7 +678,7 @@ async function graphRecordFields(page, url) {
     });
     const save = async () => {
         const [download] = await Promise.all([page.waitForEvent("download"),
-            page.getByRole("button", {name: "Save .adoc", exact: true}).click()]);
+            page.getByRole("button", {name: /^(Save \.adoc|Download a copy)$/}).click()]);
         return readFile(await download.path(), "utf8");
     };
     const surface = canvas(page);
@@ -768,7 +768,7 @@ async function graphNodeAppearance(page, url) {
     });
     const save = async () => {
         const [download] = await Promise.all([page.waitForEvent("download"),
-            page.getByRole("button", {name: "Save .adoc", exact: true}).click()]);
+            page.getByRole("button", {name: /^(Save \.adoc|Download a copy)$/}).click()]);
         return readFile(await download.path(), "utf8");
     };
     const surface = canvas(page);

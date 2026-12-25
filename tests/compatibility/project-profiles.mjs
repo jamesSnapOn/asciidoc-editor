@@ -26,6 +26,7 @@ const projects = {
     "included-section-move": ["", "repeat", "excerpt", "filtered", "nested", "collision", "generated"],
     "legacy-included-heading": ["", "implicit", "implicit lines", "repeat", "modern repeat", "modern", "modern symmetric"],
     "project-cover": ["", "page-art"],
+    "project-files": ["", "read-only"],
     "project-image": ["", "read-only", "direct-root", "scoped", "inline", "new-draft", "settings-folder"],
     "project-link": [""],
     "project-media": [""],

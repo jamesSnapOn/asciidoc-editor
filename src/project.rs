@@ -60,6 +60,18 @@ pub(crate) trait Writer {
     ) -> Reply<'a, String>;
 }
 
+pub(crate) trait Creator {
+    /// Write a new document at this project path and return its path. Never
+    /// replace a file: reject when the name is taken.
+    fn create<'a>(&'a self, document: &'a str, source: &'a str) -> Reply<'a, String>;
+}
+
+pub(crate) trait Importer {
+    /// Copy a file into a project folder, which may not exist yet, and return
+    /// the copy's project path. The name can differ from the file's own.
+    fn import<'a>(&'a self, folder: &'a str, file: &'a web_sys::File) -> Reply<'a, String>;
+}
+
 #[derive(Clone)]
 pub(crate) struct Project {
     pub name: String,
@@ -79,6 +91,8 @@ pub(crate) struct Resources {
     pub catalog: Option<Rc<dyn Catalog>>,
     pub navigation: Option<Rc<dyn Navigation>>,
     pub writer: Option<Rc<dyn Writer>>,
+    pub creator: Option<Rc<dyn Creator>>,
+    pub importer: Option<Rc<dyn Importer>>,
 }
 
 impl Resources {

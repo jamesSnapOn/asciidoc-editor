@@ -44,6 +44,7 @@ use crate::{
     pdf_preview,
     preview_variant::{self, PreviewVariantPanel},
     project, project_images,
+    project_location::{self, ProjectFolderField, ProjectLocationFields},
     project_link_panel::ProjectLinkFields,
     publishing_layout::{self, PublishingLayoutPanel},
     render, section_edit, section_styles, source,
@@ -234,10 +235,34 @@ fn matching_template(
         })
 }
 
+thread_local! {
+    /// The document this page just created, until its editor opens.
+    static CREATED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Writes a new document in the project. Returns the address to open it at.
+async fn create_document(
+    resources: crate::include_panel::ProjectContext,
+    owner: &str,
+    folder: &str,
+    name: &str,
+    text: &str,
+) -> Result<(String, String), String> {
+    let unavailable = "This project can't save new documents.";
+    let path = project_location::document_path(folder, name)?;
+    let project = resources.try_get_value().flatten().ok_or(unavailable)?;
+    let creator = project.creator.clone().ok_or(unavailable)?;
+    let path = creator.create(&path, text).await?;
+    let url = project_images::folder_target(owner, &path)
+        .and_then(|target| project.url(owner, &target))
+        .ok_or("The document was saved, but it could not be opened. Open it from the project.")?;
+    Ok((path, url))
+}
+
 fn draft_filename(title: &str) -> String {
     let stem: String = title
         .chars()
-        .filter(|ch| !ch.is_control() && !r#"/\:*?"<>|"#.contains(*ch))
+        .filter(|ch| !ch.is_control() && !r#"/\:*?"<>|[]{}"#.contains(*ch))
         .take(100)
         .collect();
     let stem = stem.trim_matches(|ch: char| ch.is_whitespace() || ch == '.');
@@ -496,6 +521,11 @@ pub fn App(
     let outline_headings_only = RwSignal::new(false);
     let templates = StoredValue::new(document_templates(pdf_preview.as_ref()));
     let active_styles = RwSignal::new(Vec::<named_styles::NamedStyle>::new());
+    // A document made with New document opens ready for its first paragraph.
+    let opens_new = new_document || CREATED.with_borrow_mut(|created| {
+        let created = created.take();
+        created.is_some() && created == project.as_ref().map(|p| p.document.clone())
+    });
     let bound_document = project
         .as_ref()
         .map(|p| p.document.clone())
@@ -512,6 +542,12 @@ pub fn App(
     let can_navigate = project
         .as_ref()
         .is_some_and(|p| p.resources.navigation.is_some());
+    let can_create = has_catalog && can_navigate && project
+        .as_ref()
+        .is_some_and(|p| p.resources.creator.is_some());
+    let can_import = has_catalog && project
+        .as_ref()
+        .is_some_and(|p| p.resources.importer.is_some());
     let browse_includes = has_catalog && project.as_ref().is_some_and(|p| p.browse_includes);
     let browse_documents = has_catalog
         && can_navigate
@@ -592,6 +628,10 @@ pub fn App(
     let needs_project = move || standalone() && has_includes();
     let project_required = tr("Open this file from its project so the editor can find the included files.");
     let reference_hint = move || (!can_toggle_references()).then(|| project_required.get());
+    // Whether the project's own save buttons are on show.
+    let saves_in_project = move || project_revision.with(Option::is_some) && local_filename.with(Option::is_none)
+        || can_create && local_filename.with(Option::is_some);
+    let save_copy_label = move || if saves_in_project() { "Download a copy" } else { "Save .adoc" };
     let project_file_open =
         move || project_revision.with(Option::is_some) && local_filename.with(Option::is_none);
     let saved_source = RwSignal::new((!new_document).then(|| source.get_untracked()));
@@ -773,6 +813,18 @@ pub fn App(
     let settings_title = RwSignal::new(String::new());
     let settings_subtitle = RwSignal::new(String::new());
     let settings_initial_title = StoredValue::new(document_settings::TitleParts::default());
+    // Where a new document goes in the project. New document and Save to
+    // project… share these fields. Only one of the two forms is open.
+    let location_name = RwSignal::new(String::new());
+    let location_folder = RwSignal::new(String::new());
+    let location_named = RwSignal::new(false);
+    let location_panel = RwSignal::new(false);
+    let location_error = RwSignal::new(None::<String>);
+    let location_input = NodeRef::<html::Form>::new();
+    let creating = RwSignal::new(false);
+    let owner_folder = move || owner_path.with_value(|owner| {
+        project_location::folder_of(owner.as_deref().unwrap_or_default()).to_owned()
+    });
     let settings_authors = RwSignal::new(Vec::<document_settings::AuthorDetails>::new());
     let settings_template = RwSignal::new(None::<usize>);
     let template_revision = RwSignal::new(0usize);
@@ -964,6 +1016,12 @@ pub fn App(
     let image_svg_initial = StoredValue::new(media_properties::SvgProperties::default());
     let image_file = RwSignal::new(None::<PendingImage>);
     let image_loading = RwSignal::new(false);
+    let image_saving = RwSignal::new(false);
+    // Where a picked image is saved in the project. `None` when it can only
+    // be embedded in the document.
+    let image_folder = RwSignal::new(None::<String>);
+    let image_folder_field = RwSignal::new(String::new());
+    let image_embed = RwSignal::new(false);
     let image_error = RwSignal::new(None::<String>);
     let image_move_error = RwSignal::new(None::<String>);
     let image_keep_caption = RwSignal::new(false);
@@ -1010,6 +1068,52 @@ pub fn App(
                 }
             }
         });
+    };
+    let save_included = move || {
+        let Some(workspace) = composition.get_value() else { return };
+        if included_saving.get_untracked() { return }
+        let Some(writer) = resources.get_value().and_then(|r| r.writer) else { return };
+        included_saving.set(true);
+        spawn_local(async move {
+            for (path, revision, text) in workspace.pending_saves() {
+                if included_saving.try_get_untracked() != Some(true) { return }
+                let result = writer.save(&path, &revision, &text).await;
+                if included_saving.try_get_untracked() != Some(true) { return }
+                match result {
+                    Ok(next) => {
+                        if let Some(tab) = tab.get_value() {
+                            tab.saved(&path, &revision, &next, &text);
+                        }
+                        workspace.saved(&path, next, text);
+                    }
+                    Err(error) => {
+                        notice.set(Some(format!("{path}. {error}")));
+                        included_saving.set(false);
+                        return;
+                    }
+                }
+            }
+            included_edits.set(!workspace.pending_saves().is_empty());
+            included_saving.set(false);
+            notice.set(Some(if included_edits.get_untracked() {
+                "Saved the submitted edits. Newer included edits are still pending."
+            } else { "Included edits saved." }.into()));
+        });
+    };
+    // A single file in a project tab isn't part of the project until the
+    // writer saves it there.
+    let loose_in_project = move || can_create && local_filename.with(Option::is_some);
+    let download_copy = move || {
+        let filename = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
+        let text = source.get_untracked();
+        if storage::download(&filename, "text/plain;charset=utf-8", &file_text(text.clone())).is_some() {
+            if !untrack(project_file_open) && !untrack(loose_in_project) {
+                saved_source.set(Some(text));
+            }
+            notice.set(None);
+        } else {
+            notice.set(Some("Could not start the download. Try Save .adoc again.".into()));
+        }
     };
     // Where a new block would go, taken when the panel opens: filling it in
     // moves focus out of the document, which would otherwise lose the answer.
@@ -1408,7 +1512,7 @@ pub fn App(
                 target.scroll_into_view();
                 initial_project_anchor.set_value(None);
             } else if first_render
-                && new_document
+                && opens_new
                 && rich
                 && let Some(document) = content.owner_document()
             {
@@ -1844,6 +1948,9 @@ pub fn App(
         settings_revision.set(revision);
         settings_revision_label.set(revision_label);
         settings_error.set(None);
+        location_panel.set(false);
+        location_named.set(false);
+        location_folder.set(owner_folder());
         document_panel.set(Some(panel));
     };
 
@@ -1955,8 +2062,106 @@ pub fn App(
         rerender(None);
     };
 
+    // The suggested file name follows the title until the writer changes it.
+    Effect::new(move |_| {
+        if can_create && document_panel.get() == Some(DocumentPanel::New) && !location_named.get() {
+            let title = if settings_manual.get() {
+                settings_manual_page.with(|manual| manual.command.clone())
+            } else {
+                settings_title.get()
+            };
+            location_name.set(draft_filename(&title));
+        }
+    });
+
+    let open_location_panel = move || {
+        close_publishing();
+        close_attributes();
+        close_find();
+        close_block_properties();
+        close_link_panel();
+        image_panel.set(false);
+        insert_block_panel.set(false);
+        close_table_properties();
+        close_inline();
+        close_document_panel();
+        location_name.set(local_filename.get_untracked().unwrap_or_default());
+        location_folder.set(owner_folder());
+        location_error.set(None);
+        location_panel.set(true);
+    };
+    let close_location_panel = move || {
+        location_panel.set(false);
+        location_error.set(None);
+    };
+    location_input.on_load(|form| {
+        if let Ok(Some(input)) = form.query_selector("input") {
+            let _ = input.unchecked_into::<HtmlElement>().focus();
+        }
+    });
+    // Saves a single file in the project, then goes on with the project's
+    // own copy of it. That one has its includes, images and Save to project.
+    let submit_location_panel = move || {
+        if creating.get_untracked() { return; }
+        let Some(owner) = owner_path.get_value() else { return };
+        let text = source.get_untracked();
+        let published = file_text(text.clone());
+        let (folder, name) = (location_folder.get_untracked(), location_name.get_untracked());
+        creating.set(true);
+        location_error.set(None);
+        spawn_local(async move {
+            let result = create_document(resources, &owner, &folder, &name, &published).await;
+            if creating.try_update(|creating| *creating = false).is_none() { return; }
+            match result {
+                Ok((_, url)) => {
+                    saved_source.set(Some(text));
+                    close_location_panel();
+                    if !saved_as(bar, &url) && !open_document(&url) {
+                        notice.set(Some("The document was saved, but it could not be opened. Open it from the project.".into()));
+                    }
+                }
+                Err(message) => location_error.set(Some(message)),
+            }
+        });
+    };
+
+    // Ctrl+S or ⌘S does what the visible save button does. Without a project
+    // it saves a copy.
+    let save_shortcut = move |event: &KeyboardEvent| {
+        if event.is_composing() || event.alt_key() || event.shift_key()
+            || !(event.ctrl_key() || event.meta_key())
+            || !event.key().eq_ignore_ascii_case("s")
+        {
+            return;
+        }
+        if untrack(project_file_open) {
+            if included_edits.get_untracked() { save_included(); }
+            if untrack(modified) { save_project(); }
+        } else if untrack(loose_in_project) {
+            if !location_panel.get_untracked() { open_location_panel(); }
+        } else if toolbar.shows(Item::SaveAdoc) {
+            download_copy();
+        } else {
+            return;
+        }
+        event.prevent_default();
+    };
+    let handles_save = desktop || project_editing;
+    let save_listener = window_event_listener(leptos::ev::keydown, move |event| {
+        // Every tab has an editor. Only the one on show saves.
+        let Some(host) = bar.get_untracked().and_then(|bar| bar.closest(".asciidoc-editor").ok()?) else { return };
+        let within = event.target().and_then(|target| target.dyn_into::<Node>().ok())
+            .is_some_and(|target| host.contains(Some(&target)));
+        if handles_save && !event.default_prevented()
+            && (within || desktop && host.closest("[hidden]").is_ok_and(|hidden| hidden.is_none()))
+        {
+            save_shortcut(&event);
+        }
+    });
+    on_cleanup(move || save_listener.remove());
+
     let submit_document_panel = move || {
-        if customizing.get_untracked() { return; }
+        if customizing.get_untracked() || creating.get_untracked() { return; }
         let Some(panel) = document_panel.get_untracked() else {
             return;
         };
@@ -2091,6 +2296,27 @@ pub fn App(
             }
         };
 
+        if panel == DocumentPanel::New && can_create {
+            let Some(owner) = owner_path.get_value() else { return };
+            let (folder, name) = (location_folder.get_untracked(), location_name.get_untracked());
+            creating.set(true);
+            settings_error.set(None);
+            spawn_local(async move {
+                let result = create_document(resources, &owner, &folder, &name, &edited).await;
+                if creating.try_update(|creating| *creating = false).is_none() { return; }
+                match result {
+                    Ok((path, url)) => {
+                        close_document_panel();
+                        CREATED.set(Some(path));
+                        if !open_document(&url) {
+                            notice.set(Some("The document was saved, but it could not be opened. Open it from the project.".into()));
+                        }
+                    }
+                    Err(message) => settings_error.set(Some(message)),
+                }
+            });
+            return;
+        }
         if panel == DocumentPanel::New && !separate_tab() && !can_replace_document() { return; }
         close_document_panel();
         match panel {
@@ -2340,6 +2566,9 @@ pub fn App(
         image_browsing.set(false);
         image_request.update_value(|request| *request += 1);
         image_loading.set(false);
+        image_saving.set(false);
+        image_folder.set(None);
+        image_embed.set(false);
         image_error.set(None);
         image_move_error.set(None);
         image_keep_caption.set(false);
@@ -2442,6 +2671,7 @@ pub fn App(
         close_image_panel();
         close_link_panel();
         close_document_panel();
+        location_panel.set(false);
         insert_block_panel.set(false);
         close_table_properties();
         close_inline();
@@ -2467,10 +2697,10 @@ pub fn App(
         project_images::target(probe, probe_name, &owner, file, workspace.as_ref(), &overrides)
     };
 
-    let select_project_image = move |file: String| {
-        close_project_image_chooser(());
+    // The document with a placeholder image where the panel's image goes. It
+    // shows which images directory applies there.
+    let image_probe = move || {
         let current = source.get_untracked();
-        let result = (|| {
             if !image_origin.with_value(|opened| opened == &current) {
                 return Err("The document changed. Reopen the image controls to choose its position again.".into());
             }
@@ -2498,8 +2728,14 @@ pub fn App(
                 let (insert_at, _) = project_images::insertion_point(&current, end);
                 source::insert_block(&current, insert_at, &markup)
             };
+            Ok::<_, String>((current, probe, probe_name))
+    };
+
+    let select_project_image = move |file: String| {
+        close_project_image_chooser(());
+        let result = image_probe().and_then(|(current, probe, probe_name)| {
             resolve_project_asset(&current, &probe, &probe_name, &file)
-        })();
+        });
         match result {
             Ok(target) => {
                 image_request.update_value(|request| *request += 1);
@@ -4637,6 +4873,75 @@ pub fn App(
         notice.set(None);
     };
 
+    // Offers a project folder for the picked image. Without one, the image is
+    // embedded: in a single file, or where an images directory is outside
+    // the project.
+    let offer_image_folder = move || {
+        let in_project = can_import && local_filename.with_untracked(Option::is_none)
+            && (image_callout.get_untracked().is_none()
+                || callout_origin.with_value(|origin| matches!(origin, Some((_, None)))));
+        let folder = project_image_owner.get_untracked().filter(|_| in_project).and_then(|owner| {
+            let (current, probe, probe_name) = image_probe().ok()?;
+            let workspace = composed.get_untracked().then(|| composition.get_value()).flatten();
+            let overrides = variant_overrides
+                .with_untracked(|overrides| preview_variant::for_document(overrides, &current));
+            let directory = project_images::images_directory(&probe, &probe_name, workspace.as_ref(), &overrides).ok()?;
+            project_images::new_image_folder(&owner, &directory)
+        });
+        if image_folder.with_untracked(|offered| offered != &folder) {
+            image_folder_field.set(folder.clone().unwrap_or_default());
+            image_folder.set(folder);
+        }
+    };
+    let image_saves = move || image_folder.with(Option::is_some)
+        && image_file.with(|file| file.as_ref().is_some_and(|file| file.file.is_some()));
+
+    // Saves a picked image in the project first, unless the writer chose to
+    // embed it. The document then refers to the project's copy.
+    let submit_image = move |placement: Option<inline_image::FigureTextPlacement>| {
+        if image_loading.get_untracked() { return; }
+        let file = image_file.get_untracked().and_then(|image| image.file)
+            .filter(|_| image_folder.with_untracked(Option::is_some) && !image_embed.get_untracked());
+        let ports = resources.get_value().and_then(|ports| ports.importer);
+        let (Some(file), Some(importer), Some(owner)) = (file, ports, project_image_owner.get_untracked()) else {
+            insert_image(placement);
+            return;
+        };
+        let folder = project_location::folder(&image_folder_field.get_untracked());
+        image_request.update_value(|request| *request += 1);
+        let request = image_request.get_value();
+        image_saving.set(true);
+        image_loading.set(true);
+        image_error.set(None);
+        spawn_local(async move {
+            let result = importer.import(&folder, &file).await;
+            if image_request.try_get_value() != Some(request)
+                || image_panel.try_get_untracked() != Some(true)
+            {
+                if let Ok(path) = result {
+                    let _ = notice.try_set(Some(format!("{path} was saved in the project, but not added to the document.")));
+                }
+                return;
+            }
+            image_saving.set(false);
+            image_loading.set(false);
+            let path = match result {
+                Ok(path) => path,
+                Err(error) => {
+                    image_error.set(Some(error));
+                    return;
+                }
+            };
+            let Some(target) = project_images::folder_target(&owner, &path) else { return };
+            select_project_image(target);
+            if image_error.with_untracked(Option::is_some) { return; }
+            insert_image(placement);
+            if !image_panel.get_untracked() {
+                notice.set(Some(format!("Saved the image as {path}")));
+            }
+        });
+    };
+
     let move_figure_at_caret = move || {
         let current = source.get_untracked();
         let Some(caret) = preview_document(frame)
@@ -4645,7 +4950,7 @@ pub fn App(
             image_move_error.set(Some("Place the cursor in an editable paragraph.".into()));
             return;
         };
-        insert_image(Some(inline_image::FigureTextPlacement::ParagraphCaret(
+        submit_image(Some(inline_image::FigureTextPlacement::ParagraphCaret(
             caret,
         )));
     };
@@ -4737,8 +5042,10 @@ pub fn App(
                 *request += 1;
             });
             let request = image_request.get_value();
+            image_saving.set(false);
             image_loading.set(true);
             image_error.set(None);
+            offer_image_folder();
             spawn_local(async move {
                 let result = storage::load_image_file(file).await;
                 if image_request.try_get_value() != Some(request)
@@ -4807,9 +5114,15 @@ pub fn App(
         if hands_off_files {
             let after = place.map(|(_, end, _)| end);
             hand_over(files, after, None, None);
-        } else if let Some(file) = files.into_iter().next() {
-            show_image_panel(false, place);
-            pick_file(file);
+        } else {
+            let several = files.len() > 1;
+            if let Some(file) = files.into_iter().next() {
+                show_image_panel(false, place);
+                pick_file(file);
+                if several {
+                    notice.set(Some("Only the first file was added. Add the other files one at a time.".into()));
+                }
+            }
         }
     };
 
@@ -4906,6 +5219,7 @@ pub fn App(
             image_file.set(Some(PendingImage {
                 name: "Embedded image".into(),
                 data: target,
+                file: None,
             }));
         } else {
             image_url.set(target);
@@ -6096,6 +6410,9 @@ pub fn App(
                     event.stop_immediate_propagation();
                 }
             });
+            if handles_save {
+                wysiwyg::listen(&document, "keydown", move |event: KeyboardEvent| save_shortcut(&event));
+            }
             if toolbar.shows(Item::FindReplace) {
                 wysiwyg::listen(&document, "keydown", move |event: KeyboardEvent| {
                     if mode.get_untracked() == Mode::Rich
@@ -6254,6 +6571,20 @@ pub fn App(
             on:showpdf=move |_: Event| pdf_background.set(false)
             on:hidepdf=move |_: Event| pdf_background.set(true)
             on:closepdf=move |_: Event| { let _ = close_pdf(); }
+            on:downloaded=move |event: web_sys::CustomEvent| {
+                // Only the desktop app reports this. A browser shows its own list.
+                let detail = event.detail();
+                let path = js_sys::Reflect::get(&detail, &"path".into()).ok().and_then(|path| path.as_string());
+                let saved = js_sys::Reflect::get(&detail, &"saved".into()).is_ok_and(|saved| saved.is_truthy());
+                if !saved && local_filename.with_untracked(Option::is_some) {
+                    saved_source.set(None);
+                }
+                notice.set(Some(match path.filter(|_| saved) {
+                    Some(path) => format!("Saved a copy to {path}"),
+                    None if saved => "Saved a copy to the download folder.".into(),
+                    None => "Could not save the copy. Try again.".into(),
+                }));
+            }
             node_ref=bar on:click=move |event| command_menu::click(bar, event)
             on:keydown=move |event| command_menu::key(bar, event)
         >
@@ -6417,35 +6748,7 @@ pub fn App(
                     </Show>
                     <Show when=move || included_edits.get() || included_saving.get()>
                         <button class="button" disabled=move || included_saving.get() on:click=move |_| {
-                            let Some(workspace) = composition.get_value() else { return };
-                            if included_saving.get_untracked() { return }
-                            let Some(writer) = resources.get_value().and_then(|r| r.writer) else { return };
-                            included_saving.set(true);
-                            spawn_local(async move {
-                                for (path, revision, text) in workspace.pending_saves() {
-                                    if included_saving.try_get_untracked() != Some(true) { return }
-                                    let result = writer.save(&path, &revision, &text).await;
-                                    if included_saving.try_get_untracked() != Some(true) { return }
-                                    match result {
-                                        Ok(next) => {
-                                            if let Some(tab) = tab.get_value() {
-                                                tab.saved(&path, &revision, &next, &text);
-                                            }
-                                            workspace.saved(&path, next, text);
-                                        }
-                                        Err(error) => {
-                                            notice.set(Some(format!("{path}. {error}")));
-                                            included_saving.set(false);
-                                            return;
-                                        }
-                                    }
-                                }
-                                included_edits.set(!workspace.pending_saves().is_empty());
-                                included_saving.set(false);
-                                notice.set(Some(if included_edits.get_untracked() {
-                                    "Saved the submitted edits. Newer included edits are still pending."
-                                } else { "Included edits saved." }.into()));
-                            });
+                            save_included();
                         }>{move || crate::i18n::text(if included_saving.get() { "Saving included edits…" } else { "Save included edits" })}</button>
                     </Show>
                     <Show when=project_file_open>
@@ -6454,28 +6757,27 @@ pub fn App(
                             {move || crate::i18n::text(if project_saving.get() { "Saving to project…" } else { "Save to project" })}
                         </button>
                     </Show>
+                    <Show when=loose_in_project>
+                        <button class="button" title=tr("Save this file in the project")
+                            on:click=move |_| open_location_panel()>
+                            {icon("save")}{tr("Save to project…")}
+                        </button>
+                    </Show>
                     {toolbar.shows(Item::SaveAdoc).then(|| view! {
+                        // The project's own save buttons come first. A copy
+                        // goes to the browser's download folder.
                         <button
-                            class="button save-copy" title=tr("Save .adoc") aria-label=tr("Save .adoc")
+                            class="button" class:save-copy=move || !saves_in_project() class:icon=saves_in_project
+                            title=move || crate::i18n::text(save_copy_label()) aria-label=move || crate::i18n::text(save_copy_label())
                             on:mousedown=|event: MouseEvent| {
                                 if event.button() == 0 {
                                     event.prevent_default();
                                 }
                             }
-                            on:click=move |_| {
-                                let filename = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
-                                let text = source.get_untracked();
-                                if storage::download(&filename, "text/plain;charset=utf-8", &file_text(text.clone())).is_some() {
-                                    if !project_file_open() {
-                                        saved_source.set(Some(text));
-                                    }
-                                    notice.set(None);
-                                } else {
-                                    notice.set(Some("Could not start the download. Try Save .adoc again.".into()));
-                                }
-                            }
+                            on:click=move |_| download_copy()
                         >
-                            {icon("save")}{tr("Save .adoc")}
+                            {move || if saves_in_project() { icon("download").into_any() }
+                                else { view! { {icon("save")}{tr("Save .adoc")} }.into_any() }}
                         </button>
                     })}
                     {(typst_available && toolbar.shows(Item::PdfPreview)).then(|| view! {
@@ -7863,6 +8165,10 @@ pub fn App(
                             on:input=move |event| settings_manual_page.update(|manual| manual.purpose = event_target_value(&event))/>
                     </label>
                 </Show>
+                {move || (can_create && document_panel.get() == Some(DocumentPanel::New)).then(|| view! {
+                    <ProjectLocationFields owner=owner_path.get_value().unwrap_or_default()
+                        name=location_name folder=location_folder named=location_named />
+                })}
                 <DocumentAuthorFields authors=settings_authors />
                 <Show when=move || !settings_manual.get()>
                     <label>{tr("Subtitle")}
@@ -7976,17 +8282,38 @@ pub fn App(
                     </div>
                 </details>
                 </Show>
-                <Show when=move || document_panel.get() == Some(DocumentPanel::New) && modified()>
+                <Show when=move || document_panel.get() == Some(DocumentPanel::New) && !can_create && modified()>
                     <span class="document-panel-note">{tr("The current draft has unsaved changes. Save a copy before creating a document if you need to keep it.")}</span>
                 </Show>
                 {move || settings_error.get().map(|error| view! { <span class="document-panel-note" role="alert">{ui(error)}</span> })}
                 <div class="sheet-footer">
                     <Show when=can_edit_settings>
-                        <button class="button" type="submit" disabled=customizing>
+                        <button class="button" type="submit" disabled=move || customizing.get() || creating.get()>
                             {move || crate::i18n::text(if document_panel.get() == Some(DocumentPanel::New) { "Create document" } else { "Apply settings" })}
                         </button>
                     </Show>
                     <button class="button" type="button" on:click=move |_| close_document_panel()>{tr("Cancel")}</button>
+                </div>
+            </form>
+        </Show>
+        <Show when=move || location_panel.get()>
+            <form class="panel location-panel" aria-label=tr("Save to project") node_ref=location_input
+                on:submit=move |event| { event.prevent_default(); submit_location_panel(); }
+                on:keydown=move |event: KeyboardEvent| {
+                    if event.key() == "Escape" && !event.is_composing() {
+                        event.prevent_default();
+                        close_location_panel();
+                    }
+                }
+            >
+                <ProjectLocationFields owner=owner_path.get_value().unwrap_or_default()
+                    name=location_name folder=location_folder named=location_named />
+                {move || location_error.get().map(|error| view! { <span class="document-panel-note" role="alert">{ui(error)}</span> })}
+                <div class="sheet-footer">
+                    <button class="button" type="submit" disabled=creating>
+                        {move || crate::i18n::text(if creating.get() { "Saving to project…" } else { "Save to project" })}
+                    </button>
+                    <button class="button" type="button" on:click=move |_| close_location_panel()>{tr("Cancel")}</button>
                 </div>
             </form>
         </Show>
@@ -8770,7 +9097,7 @@ pub fn App(
         <Show when=move || image_panel.get()>
             <form class="panel image-panel"
                 aria-label=move || crate::i18n::text(if editing_image.get().is_some() { "Edit image" } else { "Insert image" })
-                on:submit=move |event| { event.prevent_default(); insert_image(None); }
+                on:submit=move |event| { event.prevent_default(); submit_image(None); }
             >
                 <span class="image-position">
                     {move || crate::i18n::text(if editing_image.get().is_some() {
@@ -8803,9 +9130,24 @@ pub fn App(
                         <span class="image-filename" title=file.name.clone()>{file.name.clone()}</span>
                     })}
                     <Show when=move || image_loading.get()>
-                        <span role="status">{tr("Reading image…")}</span>
+                        <span role="status">{move || crate::i18n::text(if image_saving.get() { "Saving image…" } else { "Reading image…" })}</span>
                     </Show>
                 </div>
+                <Show when=image_saves>
+                    <Show when=move || !image_embed.get()>
+                        <ProjectFolderField owner=owner_path.get_value().unwrap_or_default()
+                            label="Save in project folder" folder=image_folder_field kind=project::ProjectFileKind::Image
+                            changed=Callback::new(move |()| image_error.set(None)) />
+                    </Show>
+                    <label class="document-checkbox">
+                        <input type="checkbox" prop:checked=image_embed
+                            on:change=move |event| {
+                                image_embed.set(event_target_checked(&event));
+                                image_error.set(None);
+                            } />
+                        {tr("Embed in the document instead")}
+                    </label>
+                </Show>
                 <label class="image-field">
                     {tr("Image URL or path")}
                     <input type="text" prop:value=image_url
@@ -8879,7 +9221,7 @@ pub fn App(
                 </Show>
                 {move || image_text_destinations.get().into_iter().map(|placement| view! {
                     <button class="button" type="button" disabled=move || image_loading.get()
-                        on:click=move |_| insert_image(Some(placement))
+                        on:click=move |_| submit_image(Some(placement))
                     >{ui(placement.label())}</button>
                 }).collect_view()}
                 <Show when=move || editing_image.get().is_some() && !image_picking_caret.get()>
@@ -9317,6 +9659,14 @@ fn open_document(url: &str) -> bool {
         return open.call1(&wasm_bindgen::JsValue::NULL, &url.into()).is_ok();
     }
     window().open_with_url_and_target_and_features(url, "_blank", "noopener").is_ok()
+}
+
+/// Opens the project's copy of a single file and closes the file's own tab.
+/// False without a tab strip.
+fn saved_as(bar: NodeRef<html::Div>, url: &str) -> bool {
+    crate::function_option(&window().into(), "adeSavedAs")
+        .zip(bar.get_untracked())
+        .is_some_and(|(open, bar)| open.call2(&wasm_bindgen::JsValue::NULL, &bar, &url.into()).is_ok())
 }
 
 fn open_file_tab(name: &str, text: &str, new_document: bool) {

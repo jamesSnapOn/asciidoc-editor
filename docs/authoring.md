@@ -73,16 +73,19 @@ mellan **Miniatyrer** och **Listvy** utan att sökningen försvinner.
 
 ## Skapa ett dokument
 
-1. Välj **Nytt dokument**. Ange titel och författare, välj en mall och
-   klicka på **Skapa dokument**. Nu kan du skriva i den tomma brödtexten.
+1. Välj **Nytt dokument**. Ange titel och författare. Kontrollera
+   **Filnamn** och **Mapp i projektet**, välj en mall och klicka på
+   **Skapa dokument**. Filen sparas i projektet. Nu kan du skriva i den
+   tomma brödtexten.
 2. Använd stilmenyn för att göra om ett stycke till en rubrik. Välj
    **Infoga → Lägg till avsnitt** eller **Disposition → Nytt avsnitt**
    för att lägga till ett avsnitt på översta nivån sist i dokumentet.
    Lämna adressen tom om du vill att programmet ska skapa den.
 3. Öppna **Dokument → Dokumentinställningar**. Här kan du visa och placera
    innehållsförteckningen, välja pappersstorlek och ange revisionsuppgifter.
-4. Välj **Spara .adoc** för att hämta filen. Du kan öppna den igen med
-   **Öppna fil**.
+4. Välj **Spara i projektet**, eller tryck på **⌘S** eller **Ctrl+S**.
+   Utan ett skrivbart projekt väljer du **Spara .adoc** för att hämta
+   filen. Du kan öppna den igen med **Öppna fil**.
 
 ## Redigera avsnitt, listor och länkar
 
@@ -108,7 +111,10 @@ mellan **Miniatyrer** och **Listvy** utan att sökningen försvinner.
 ## Infoga eller ändra en bild
 
 Välj **Infoga bild**. Med **Välj projektbild…** länkar du till en bild i
-projektet. Med **Välj bild…** kan du bädda in en fil från datorn.
+projektet. Med **Välj bild…** väljer du en fil från datorn. Den kopieras
+till mappen under **Spara i projektmapp**. Markera **Bädda in i dokumentet
+i stället** om bilden ska ligga i själva AsciiDoc-filen. Flera filer på en
+gång kopierar du med **Importera filer…** i projektets fillista.
 Kontrollera bilden och placeringen. Beskriv bilden för den som använder
 skärmläsare. Välj **Dekorativ bild** om texten intill redan förmedlar
 all information i bilden.
@@ -153,7 +159,9 @@ Infoga element i löptext… → Referens till dokumentattribut** och anger
 | --- | --- | --- |
 | Manualen eller en fil på en egen flik | **Spara i projektet** | Programmet uppdaterar filen på den fliken. |
 | Ett inkluderat avsnitt direkt i manualen | **Spara ändringar i inkluderade filer** | Programmet uppdaterar avsnittets fil. Ändringen syns även i andra manualer som inkluderar filen. |
-| Ett nytt dokument eller en separat kopia | **Spara .adoc** | Du hämtar en fil. Länkade bilder och inkluderade filer ligger kvar i projektet. |
+| En fil som du öppnat med **Öppna fil** när ett projekt är öppet | **Spara i projektet…** | Välj filnamn och mapp. Du fortsätter i kopian som sparas i projektet. |
+| En separat kopia | **Ladda ned en kopia** | Du hämtar en fil. Länkade bilder och inkluderade filer ligger kvar i projektet. |
+| Ett dokument utan skrivbart projekt | **Spara .adoc** | Du hämtar en fil. |
 
 Använd båda projektkommandona om du ändrat både manualen och inkluderade
 avsnitt. Spara innan du stänger fönstret.

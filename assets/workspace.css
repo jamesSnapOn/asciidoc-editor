@@ -172,6 +172,7 @@
   border-inline-start: var(--sheet-edge);
   padding-inline-start: 10px;
 }
+.asciidoc-editor .panel .document-checkbox { flex-direction: row; align-items: center; }
 .asciidoc-editor .file-actions .button.save-copy { border-color: var(--_ade-border); }
 .asciidoc-editor .file-actions .button.preview-action,
 .asciidoc-editor .file-actions .button.save-copy:last-child {
@@ -833,6 +834,25 @@ body[data-ade-workspace] > [hidden] { display: none !important; }
   background: var(--_ade-accent);
   color: var(--_ade-accent-fg);
 }
+
+.asciidoc-editor .file-chooser .file-import:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.asciidoc-editor .file-chooser .file-import .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.asciidoc-editor .file-chooser .file-import small {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .file-chooser .file-import small[role="alert"] { color: var(--_ade-warn); }
 
 /* Browse the project visually without changing what the active form accepts. */
 .asciidoc-editor .file-chooser .file-controls:not([hidden]) {

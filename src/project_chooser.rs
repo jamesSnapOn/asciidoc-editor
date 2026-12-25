@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
-use web_sys::{Element, IntersectionObserver, IntersectionObserverEntry, KeyboardEvent};
+use web_sys::{Element, HtmlInputElement, IntersectionObserver, IntersectionObserverEntry, KeyboardEvent};
 
 use crate::{
     editor_icon::icon,
@@ -26,11 +26,20 @@ pub(crate) fn dismiss_outside(anchor: NodeRef<leptos::html::Div>, visible: RwSig
     };
     let mouse = window_event_listener(leptos::ev::mousedown, move |e| dismiss(e.target()));
     let focus = window_event_listener(leptos::ev::focusin, move |e| dismiss(e.target()));
-    // Clicking the canvas moves focus into a separate document.
+    // Clicking the canvas moves focus into a separate document. The window also
+    // loses focus to a file dialog or another app, and then the list stays.
     let blur = window_event_listener(leptos::ev::blur, move |_| {
-        if visible.try_get_untracked() == Some(true) {
-            visible.set(false);
-        }
+        set_timeout(
+            move || {
+                let in_canvas = document()
+                    .active_element()
+                    .is_some_and(|active| active.tag_name() == "IFRAME");
+                if in_canvas && visible.try_get_untracked() == Some(true) {
+                    visible.set(false);
+                }
+            },
+            std::time::Duration::ZERO,
+        );
     });
     on_cleanup(move || {
         mouse.remove();
@@ -111,6 +120,18 @@ async fn listing(
     let mut rows: Vec<_> = rows.into_values().collect();
     rows.sort_by_cached_key(|row| (row.file.target.is_some(), row.file.name.to_lowercase()));
     Ok(rows)
+}
+
+/// The files a picker can show, for the system's file dialog.
+fn importable(kind: ProjectFileKind) -> &'static str {
+    match kind {
+        ProjectFileKind::Image => ".png,.jpg,.jpeg,.svg",
+        ProjectFileKind::Artwork => ".png,.jpg,.jpeg,.svg,.pdf",
+        ProjectFileKind::Audio => "audio/*,.ogg,.webm",
+        ProjectFileKind::Video => "video/*,.ogg,.webm",
+        ProjectFileKind::Document => ".adoc,.asciidoc,.asc,.ad,.txt",
+        ProjectFileKind::Open | ProjectFileKind::Source => "",
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -252,6 +273,48 @@ pub(crate) fn ProjectFileChooser(
                 .collect::<Vec<_>>()
         })
     });
+    let refresh = RwSignal::new(0_u32);
+    let import_input = NodeRef::<leptos::html::Input>::new();
+    let importing = RwSignal::new(false);
+    let imported = RwSignal::new(None::<(String, bool)>);
+    let can_import = !folders_only
+        && project.with_value(|ports| ports.as_ref().is_some_and(|ports| ports.importer.is_some()));
+    // Copies the chosen files into the folder on show, one after another.
+    let import = move |files: Vec<web_sys::File>| {
+        let Some(importer) = project.get_value().and_then(|ports| ports.importer) else {
+            return;
+        };
+        let folder = directory.get_untracked();
+        importing.set(true);
+        imported.set(None);
+        leptos::task::spawn_local(async move {
+            let mut paths = Vec::new();
+            let mut failed = None;
+            for file in files {
+                match importer.import(&folder, &file).await {
+                    Ok(path) => paths.push(path),
+                    Err(why) => {
+                        failed = Some(format!("{} was not added: {why}", file.name()));
+                        break;
+                    }
+                }
+            }
+            if importing.try_set(false).is_some() {
+                return;
+            }
+            let failure = failed.is_some();
+            let message = failed.unwrap_or_else(|| match paths.as_slice() {
+                [path] => format!("Added {path}"),
+                _ => format!("Added {} files", paths.len()),
+            });
+            imported.set(Some((message, failure)));
+            // Show the new files even when a search would hide them.
+            if !paths.is_empty() {
+                filter.set(String::new());
+                refresh.update(|count| *count += 1);
+            }
+        });
+    };
     let request = RwSignal::new(0_u64);
     let status = RwSignal::new(None::<String>);
     let search = NodeRef::<leptos::html::Input>::new();
@@ -274,6 +337,7 @@ pub(crate) fn ProjectFileChooser(
     };
     let open = move |folder: String| {
         filter.set(String::new());
+        imported.set(None);
         directory.set(folder);
         focus_search();
     };
@@ -283,6 +347,7 @@ pub(crate) fn ProjectFileChooser(
     Effect::new(move |_| {
         let folder = directory.get();
         let tree = recursive.get();
+        refresh.track();
         request.update(|current| *current += 1);
         let pending = request.get_untracked();
         status.set(Some("Loading project files…".into()));
@@ -401,6 +466,27 @@ pub(crate) fn ProjectFileChooser(
                 </div>
             })}
             </div>
+            {can_import.then(|| view! {
+                <div class="file-import" hidden=move || preview.with(Option::is_some)>
+                    <button class="button" type="button" disabled=importing
+                        title=tr("Copy files from this computer into the folder shown here")
+                        on:click=move |_| { if let Some(input) = import_input.get() { input.click(); } }
+                    >{icon("file-plus")}{move || crate::i18n::text(if importing.get() { "Importing…" } else { "Import files…" })}</button>
+                    <input type="file" multiple=true hidden=true node_ref=import_input accept=importable(kind)
+                        aria-label=tr("Import files…")
+                        on:change=move |event| {
+                            let input: HtmlInputElement = event_target(&event);
+                            let files: Vec<_> = input.files()
+                                .map(|files| (0..files.length()).filter_map(|i| files.get(i)).collect())
+                                .unwrap_or_default();
+                            input.set_value("");
+                            if !files.is_empty() { import(files); }
+                        } />
+                    {move || imported.get().map(|(message, failure)| view! {
+                        <small role=if failure { "alert" } else { "status" }>{ui(message)}</small>
+                    })}
+                </div>
+            })}
             <Show when=move || folders_only>
                 <button class="button" type="button"
                     disabled=move || status.with(Option::is_some)

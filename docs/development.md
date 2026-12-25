@@ -11,7 +11,7 @@ commands on one line without the trailing backslashes.
 | The app in its own window | [Run the desktop app from a checkout](#run-the-desktop-app-from-a-checkout) |
 | The start screen and projects in a browser | [Open projects in a browser](#open-projects-in-a-browser) |
 | The packages that writers download | [Check a package](#check-a-package) |
-| How a push to `main` becomes a release | [Desktop releases](#desktop-releases) |
+| How to publish a release | [Desktop releases](#desktop-releases) |
 | The editor while you change its code | [Run a standalone server](#low-resource-local-checks) |
 | The editor in Chrome, end to end | [Run the browser checks](#run-the-browser-checks) |
 | The PDF publisher and its templates | [Preview a publishing theme](#previewing-a-publishing-theme-locally) |
@@ -91,8 +91,10 @@ Linux it uses the host's Ruby and the packaged Ruby libraries.
 
 ## Desktop releases
 
-The [desktop workflow](../.github/workflows/desktop.yml) runs on every push to
-`main`.
+The [desktop workflow](../.github/workflows/desktop.yml) runs only when you
+start it. A push doesn't test, build or publish the apps. To publish a release,
+open **Actions → Desktop apps** on GitHub, choose **Run workflow**, keep the
+branch `main` and confirm.
 
 1. It tests the project service, the start screen and the packaging on
    Windows and on macOS. On macOS it also edits a document in the Mac app's
@@ -105,8 +107,8 @@ The [desktop workflow](../.github/workflows/desktop.yml) runs on every push to
 
 The links in the README always point to the newest release. Older builds stay
 on the [releases page](https://github.com/jamesSnapOn/asciidoc-editor/releases).
-Builds run one at a time. If you push several times while a build runs, only
-the newest push is built next.
+Builds run one at a time. If you start several while a build runs, only the
+newest one runs next.
 
 A separate job, **Windows quick start**, runs
 [`tools/run-windows-app.ps1`](../tools/run-windows-app.ps1) on a clean
@@ -116,13 +118,12 @@ GitHub is sometimes short of Macs. It then cancels **Mac (Apple silicon)**
 after about 15 minutes, before the job starts, and marks the run as failed. The
 [retry workflow](../.github/workflows/retry-desktop.yml) runs the job again,
 up to six attempts in all, and keeps the finished Windows package. It doesn't
-retry a test or build that fails, or a run that a newer push replaces. If all
+retry a test or build that fails, or a run that a newer run replaces. If all
 the attempts fail, open the run later and choose **Re-run jobs → Re-run failed
 jobs**.
 
-To build both packages without publishing them, for example from another
-branch, choose **Actions → Desktop apps → Run workflow**. The packages are
-attached to the finished run.
+To build both packages without publishing them, choose another branch under
+**Run workflow**. The packages are attached to the finished run.
 
 To change the version, edit `version` in
 [`tauri.conf.json`](../src-tauri/tauri.conf.json) and in the `Cargo.toml` files.
@@ -387,6 +388,9 @@ in a tab inside the editor. Turn off **Show included references** to expand incl
 - **Save to project** and **Save included edits** update existing project
   files by default in the browser and in Tauri. The service still accepts
   `--edit-project-files` for existing launch scripts.
+- `POST /api/project-file` writes a new document and
+  `POST /api/project-import` copies a file into a folder. Both make missing
+  folders, and neither replaces a file. `--read-only` turns them off.
 - Use `--read-only` to keep edits in browser drafts. To recover an earlier
   draft, run the service with that flag and open the same document at the
   original address. Choose **Save .adoc** to download a copy. Opening a

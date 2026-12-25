@@ -38,6 +38,10 @@ const MEDIA: &str = "/_ade-project/";
 const PDF: &str = "/api/pdf-preview";
 const TYPST: &str = "/api/typst-preview";
 const PROJECT: &str = "/api/project";
+const PROJECT_FILE: &str = "/api/project-file";
+const PROJECT_IMPORT: &str = "/api/project-import";
+/// The largest file that can be copied into a project, in bytes.
+const LARGEST_IMPORT: usize = 256 * 1024 * 1024;
 const SETTINGS: &str = "/api/settings";
 
 /// Drop the handle to stop accepting requests for this project.
@@ -260,6 +264,25 @@ pub(crate) fn bad(msg: impl ToString) -> Error {
 pub(crate) fn missing<E>(_: E) -> Error {
     Error(404, "The project file is unavailable.".into())
 }
+/// Why a new file couldn't be written: a name to change, or a disk error.
+fn unwritten(e: anyhow::Error) -> Error {
+    if e.chain().any(|e| {
+        e.is::<std::io::Error>() || {
+            #[cfg(unix)]
+            {
+                e.is::<rustix::io::Errno>()
+            }
+            #[cfg(not(unix))]
+            {
+                false
+            }
+        }
+    }) {
+        Error(500, format!("Could not save the project file. {e}"))
+    } else {
+        bad(e)
+    }
+}
 fn invalid(msg: impl ToString) -> Error {
     Error(422, msg.to_string())
 }
@@ -374,6 +397,15 @@ impl Handler for Host {
         {
             return Err(bad("Invalid template request"));
         }
+        if req.uri().path() == PROJECT_IMPORT {
+            match length(req) {
+                None => return Err(Error(411, "Missing content length".into())),
+                Some(size) if size > LARGEST_IMPORT => {
+                    return Err(Error(413, "Choose a file smaller than 256 MB.".into()));
+                }
+                _ => (),
+            }
+        }
         Ok(())
     }
     fn route(&self, req: &Request) -> Result {
@@ -382,7 +414,7 @@ impl Handler for Host {
         match *req.method() {
             Method::GET | Method::HEAD => self.read(req, path, args),
             Method::PUT if url == SETTINGS && self.cfg.settings.is_some() => self.put_settings(req),
-            Method::PUT if url == "/api/project-file" => {
+            Method::PUT if url == PROJECT_FILE => {
                 if self.cfg.read_only {
                     return Err(forbidden());
                 }
@@ -406,6 +438,8 @@ impl Handler for Host {
                     .ok_or_else(|| Error(409, "The project file changed on disk. Keep a copy of this draft and reopen the saved file.".into()))?;
                 Ok(json_response(200, json!({"revision":revision})))
             }
+            Method::POST if url == PROJECT_FILE => self.create(req),
+            Method::POST if path == PROJECT_IMPORT => self.import(req, args),
             Method::POST => self.post(req, path),
             _ => Err(missing(())),
         }
@@ -559,6 +593,7 @@ impl Host {
         if !cfg.read_only {
             data["revision"] = json!(hash(&bytes));
             data["projectEditing"] = json!(true);
+            data["projectCreating"] = json!(true);
         }
         if path == PROJECT {
             data["draftId"] = json!(hash(legacy_json(&json!([root, selected]))));
@@ -601,7 +636,11 @@ impl Host {
     }
     fn put_settings(&self, req: &Request) -> Result {
         let file = self.cfg.settings.as_deref().ok_or_else(|| missing(()))?;
-        let Preferences { language, appearance, side_panel } = preferences(req)?;
+        let Preferences {
+            language,
+            appearance,
+            side_panel,
+        } = preferences(req)?;
         let _lock = self.writes.lock().unwrap();
         let mut settings = match std::fs::read_to_string(file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => UserSettings::default(),
@@ -631,6 +670,49 @@ impl Host {
             (self.language)(settings.language == "sv");
         }
         Ok(json_response(200, shown_settings(&settings)))
+    }
+    /// Writes a new document. An existing file is never replaced.
+    fn create(&self, req: &Request) -> Result {
+        if self.cfg.read_only {
+            return Err(forbidden());
+        }
+        let data = body(req, &["document"])?;
+        let file = data["document"]
+            .as_str()
+            .ok_or_else(|| bad("Missing document"))?;
+        let source = data["source"].as_str().unwrap().as_bytes();
+        let _lock = self.writes.lock().unwrap();
+        let revision = files::create(&self.cfg.project_root, file, source)
+            .map_err(unwritten)?
+            .ok_or_else(|| {
+                Error(
+                    409,
+                    "The project already has a file with this name. Choose another name.".into(),
+                )
+            })?;
+        Ok(json_response(
+            201,
+            json!({"document": file, "revision": revision}),
+        ))
+    }
+    /// Copies the request body into the project as a file.
+    fn import(&self, req: &Request, args: &str) -> Result {
+        if self.cfg.read_only {
+            return Err(forbidden());
+        }
+        let params = query(args)?;
+        let (Some(folder), Some(name), 2) =
+            (params.get("folder"), params.get("name"), params.len())
+        else {
+            return Err(bad("Choose a folder and a file name"));
+        };
+        if length(req) != Some(req.body().len()) {
+            return Err(bad("Incomplete request"));
+        }
+        let _lock = self.writes.lock().unwrap();
+        let path =
+            files::import(&self.cfg.project_root, folder, name, req.body()).map_err(unwritten)?;
+        Ok(json_response(201, json!({"path": path})))
     }
     fn post(&self, req: &Request, path: &str) -> Result {
         let cfg = &self.cfg;

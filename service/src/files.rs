@@ -2,7 +2,10 @@
 use crate::{hash, relative};
 use anyhow::{Context, Result, ensure};
 #[cfg(unix)]
-use rustix::fs::{Mode, OFlags, openat};
+use rustix::{
+    fs::{Mode, OFlags, mkdirat, openat},
+    io::Errno,
+};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
@@ -108,6 +111,11 @@ struct Directory {
 }
 impl Directory {
     fn new(root: &Path, folder: &str) -> Result<Self> {
+        Self::reach(root, folder, false)
+    }
+    /// Opens `folder` one name at a time, so a link never leads outside the
+    /// project. With `make`, the folders that are missing are made.
+    fn reach(root: &Path, folder: &str, make: bool) -> Result<Self> {
         let mut path = root.to_owned();
         #[cfg(unix)]
         let mut fd = File::open(root)?;
@@ -117,13 +125,26 @@ impl Directory {
                 path.push(name);
                 #[cfg(unix)]
                 {
-                    fd = openat(
-                        &fd,
-                        name,
-                        OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY | OFlags::CLOEXEC,
-                        Mode::empty(),
-                    )?
-                    .into();
+                    let next = || {
+                        openat(
+                            &fd,
+                            name,
+                            OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY | OFlags::CLOEXEC,
+                            Mode::empty(),
+                        )
+                    };
+                    let found = match next() {
+                        Err(Errno::NOENT) if make => {
+                            mkdirat(&fd, name, Mode::from_raw_mode(0o777))?;
+                            next()
+                        }
+                        found => found,
+                    };
+                    fd = found?.into();
+                }
+                #[cfg(windows)]
+                if make && fs::symlink_metadata(&path).is_err() {
+                    fs::create_dir(&path)?;
                 }
                 #[cfg(windows)]
                 ensure!(!linked(&path) && path.is_dir(), "Invalid folder");
@@ -160,6 +181,42 @@ impl Directory {
         };
         ensure!(file.metadata()?.is_file(), "Not a regular file");
         Ok(file)
+    }
+    /// Writes a file that isn't there yet. False when the name is taken, by
+    /// a file, a folder or a link, which stays as it is.
+    fn write_new(&self, name: &str, data: &[u8]) -> Result<bool> {
+        ensure!(valid(name), "Invalid file");
+        #[cfg(unix)]
+        let made = openat(
+            &self.fd,
+            name,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+            Mode::from_raw_mode(0o666),
+        )
+        .map(File::from)
+        .map_err(std::io::Error::from);
+        #[cfg(windows)]
+        let made = File::options()
+            .write(true)
+            .create_new(true)
+            .open(self.path.join(name));
+        let mut file = match made {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+            // Windows refuses access when a folder has the name.
+            Err(_) if cfg!(windows) && self.path.join(name).is_dir() => return Ok(false),
+            made => made?,
+        };
+        let written = file.write_all(data).and_then(|()| file.sync_all());
+        drop(file);
+        if written.is_err() {
+            // Don't leave half a file behind. Nothing else had this name.
+            #[cfg(unix)]
+            let _ = rustix::fs::unlinkat(&self.fd, name, rustix::fs::AtFlags::empty());
+            #[cfg(windows)]
+            let _ = fs::remove_file(self.path.join(name));
+        }
+        written?;
+        Ok(true)
     }
 }
 fn split(path: &str) -> (&str, &str) {
@@ -365,6 +422,94 @@ pub fn save(root: &Path, path: &str, revision: &str, data: &[u8]) -> Result<Opti
     Ok(Some(hash(data)))
 }
 
+/// Characters that the project browser hides, or that AsciiDoc reads as markup.
+const HIDDEN_IN_DOCUMENTS: &[char] = &['[', '{', '}'];
+const HIDDEN_IN_MEDIA: &[char] = &['[', ']', '{', '}', '#', '?', '%'];
+
+fn new_folder(folder: &str, hidden: &[char]) -> Result<()> {
+    ensure!(
+        folder.is_empty()
+            || folder
+                .split('/')
+                .all(|name| valid(name) && name.trim() == name && !name.contains(hidden)),
+        "Choose a folder inside the project, such as images or chapters/images."
+    );
+    Ok(())
+}
+
+/// Writes a new document, and makes the folders it needs. Returns its
+/// revision, or `None` when the name is taken: nothing is ever replaced.
+pub fn create(root: &Path, path: &str, data: &[u8]) -> Result<Option<String>> {
+    let (folder, name) = split(path);
+    ensure!(
+        draft(name) && !name.contains(HIDDEN_IN_DOCUMENTS),
+        "Choose a file name that ends with .adoc, .asc, .asciidoc, .ad or .txt."
+    );
+    ensure!(
+        !path.starts_with('/'),
+        "Choose a folder inside the project, such as images or chapters/images."
+    );
+    new_folder(folder, HIDDEN_IN_DOCUMENTS)?;
+    let dir = Directory::reach(root, folder, true)?;
+    Ok(dir.write_new(name, data)?.then(|| hash(data)))
+}
+
+/// A file name the project browser shows and AsciiDoc can refer to.
+fn shown_name(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_control() || HIDDEN_IN_MEDIA.contains(&c) || r#"/\:*"<>|"#.contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .trim_matches(|c: char| c.is_whitespace() || c == '.')
+        .to_owned()
+}
+
+/// Copies a file into a project folder, which is made if it's missing, and
+/// returns its path. A file with the same bytes is used again. When another
+/// file has the name, the copy gets a number: nothing is ever replaced.
+pub fn import(root: &Path, folder: &str, name: &str, data: &[u8]) -> Result<String> {
+    new_folder(folder, HIDDEN_IN_MEDIA)?;
+    let name = shown_name(name);
+    ensure!(
+        valid(&name),
+        "This file name can't be used in the project. Rename the file and try again."
+    );
+    let dir = Directory::reach(root, folder, true)?;
+    let (stem, suffix) = match name.rsplit_once('.') {
+        Some((stem, suffix)) => (stem, format!(".{suffix}")),
+        None => (name.as_str(), String::new()),
+    };
+    for number in 1..1000 {
+        let name = if number == 1 {
+            name.clone()
+        } else {
+            format!("{stem}-{number}{suffix}")
+        };
+        let same = || -> Result<bool> {
+            let mut file = dir.open(&name)?;
+            if file.metadata()?.len() != data.len() as u64 {
+                return Ok(false);
+            }
+            let mut bytes = Vec::with_capacity(data.len());
+            file.read_to_end(&mut bytes)?;
+            Ok(bytes == data)
+        };
+        if dir.write_new(&name, data)? || same().unwrap_or(false) {
+            return Ok(if folder.is_empty() {
+                name
+            } else {
+                format!("{folder}/{name}")
+            });
+        }
+    }
+    anyhow::bail!("The folder has too many files with this name.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,6 +535,101 @@ mod tests {
             assert!(!valid_for(name, true), "{name}");
         }
         assert!(valid_for("Å guide.asc", true));
+    }
+
+    #[test]
+    fn new_documents_never_replace_a_file() -> Result<()> {
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        fs::write(root.join("handbook.adoc"), b"= Handbook\n")?;
+        let text = "= Åtgärder\n".as_bytes();
+        // A folder that isn't there yet is made for the document.
+        let path = "parts/new ones/Åtgärder.adoc";
+        assert_eq!(create(root, path, text)?, Some(hash(text)));
+        assert_eq!(fs::read(root.join(path))?, text);
+        assert!(document(root, path).is_ok());
+        assert_eq!(create(root, "handbook.adoc", text)?, None);
+        assert_eq!(create(root, path, b"= Other\n")?, None);
+        assert_eq!(fs::read(root.join("handbook.adoc"))?, b"= Handbook\n");
+        assert_eq!(fs::read(root.join(path))?, text);
+        for path in [
+            "../outside.adoc",
+            "/outside.adoc",
+            "parts/../../outside.adoc",
+            ".hidden/notes.adoc",
+            "parts/.notes.adoc",
+            "parts//notes.adoc",
+            "notes.png",
+            "notes",
+            "notes [draft].adoc",
+            "",
+        ] {
+            assert!(create(root, path, text).is_err(), "{path}");
+        }
+        assert!(!root.join(".hidden").exists());
+        assert!(!root.parent().unwrap().join("outside.adoc").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn imported_files_keep_their_bytes_and_get_a_free_name() -> Result<()> {
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        fs::write(root.join("book.adoc"), b"= Book\n")?;
+        assert_eq!(
+            import(root, "art/new", "Pump.png", b"one")?,
+            "art/new/Pump.png"
+        );
+        // The same picture again is the same file. Another one gets a number.
+        assert_eq!(
+            import(root, "art/new", "Pump.png", b"one")?,
+            "art/new/Pump.png"
+        );
+        assert_eq!(
+            import(root, "art/new", "Pump.png", b"two")?,
+            "art/new/Pump-2.png"
+        );
+        assert_eq!(
+            import(root, "art/new", "Pump.png", b"two")?,
+            "art/new/Pump-2.png"
+        );
+        assert_eq!(fs::read(root.join("art/new/Pump.png"))?, b"one");
+        assert_eq!(fs::read(root.join("art/new/Pump-2.png"))?, b"two");
+        // A name the project browser would hide is changed to one it shows.
+        assert_eq!(
+            import(root, "", "Screen [1] 50%?.png", b"three")?,
+            "Screen -1- 50--.png"
+        );
+        assert_eq!(import(root, "", ".secret.csv", b"a,b")?, "secret.csv");
+        let shown = list(root, "book.adoc", "", "images")?;
+        assert_eq!(shown["entries"][1]["name"], "Screen -1- 50--.png");
+        for (folder, name) in [
+            ("..", "a.png"),
+            ("/tmp", "a.png"),
+            (".git", "a.png"),
+            ("art//new", "a.png"),
+            ("art{x}", "a.png"),
+            ("", ""),
+            ("", "..."),
+        ] {
+            assert!(import(root, folder, name, b"x").is_err(), "{folder} {name}");
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_files_never_follow_a_link_out_of_the_project() -> Result<()> {
+        let outside = tempfile::tempdir()?;
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        std::os::unix::fs::symlink(outside.path(), root.join("shared"))?;
+        std::os::unix::fs::symlink(outside.path().join("a.png"), root.join("a.png"))?;
+        assert!(create(root, "shared/notes.adoc", b"= Notes\n").is_err());
+        assert!(import(root, "shared", "b.png", b"x").is_err());
+        assert_eq!(import(root, "", "a.png", b"x")?, "a-2.png");
+        assert_eq!(fs::read_dir(outside.path())?.count(), 0);
+        Ok(())
     }
 
     #[test]

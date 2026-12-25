@@ -18,6 +18,8 @@
       "project/project-image",
       "project/project-image/read-only",
       "project/project-image/settings-folder",
+      "project/project-files",
+      "project/project-files/read-only",
       "drop-a-desktop-image-between-paragraphs",
       "replace-a-linked-or-embedded-figure-without-losing-properties",
       "project/project-image/direct-root",

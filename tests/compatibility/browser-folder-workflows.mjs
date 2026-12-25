@@ -126,6 +126,34 @@ try {
     assert.equal(files[0], manual.replace("Read the manual.", "Read the manual. Saved."));
     assert.equal(files[1], topic.replace("Inspect the label.", "Inspect the label. Saved. Revised."));
 
+    // New documents and imported files are written to the folder itself.
+    const shown = page.locator(".asciidoc-editor:not([hidden])");
+    await btn(shown,"New document").click();
+    const form = page.getByRole("form",{name:"Document settings",exact:true});
+    await form.getByLabel("Title",{exact:true}).fill("Night shift");
+    await form.getByRole("textbox",{name:/^Folder in project/}).fill("manuals/night");
+    await btn(form,"Create document").click();
+    await canvas(page).getByRole("heading",{name:"Night shift",exact:true}).waitFor();
+    await btn(shown,"Open project document").click();
+    for (const folder of ["Open manuals","Open night"]) await btn(picker,folder).click();
+    await btn(picker,"Choose Night shift.adoc").waitFor();
+    const svg = color => ({name:"Lamp.svg",mimeType:"image/svg+xml",buffer:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="${color}"/></svg>`)});
+    for (const [color,name] of [["red","Lamp.svg"],["blue","Lamp-2.svg"],["blue","Lamp-2.svg"]]) {
+        await picker.locator(".file-import input").setInputFiles(svg(color));
+        await picker.getByText("Added manuals/night/"+name,{exact:true}).waitFor();
+        await btn(picker,"Preview "+name).locator('.thumbnail img[src^="blob:"]').evaluate(img => img.decode());
+    }
+    assert.deepEqual(await page.evaluate(async () => {
+        const root = await window.showDirectoryPicker();
+        const folder = await (await root.getDirectoryHandle("manuals")).getDirectoryHandle("night");
+        const names = [];
+        for await (const name of folder.keys()) names.push(name);
+        return names.sort();
+    }), ["Lamp-2.svg","Lamp.svg","Night shift.adoc"]);
+    await btn(picker,"Close file chooser").click();
+    await btn(page,"Close Night shift.adoc").click();
+    await page.getByRole("tab",{name:"manuals/Guide.asc",exact:true}).click();
+
     // A tab with an earlier revision must leave the external change intact.
     await page.evaluate(async () => {
         const root = await window.showDirectoryPicker();

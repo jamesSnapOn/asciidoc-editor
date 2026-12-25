@@ -160,7 +160,9 @@ path of the included file is `topics/start.adoc`.
 | `list(owner, folder, kind)` | Return a promise for an array of `{name, path, target?}`. Start at folder `""`. Paths are relative to the project root. Only files have a target relative to the owner. Kinds are `document`, `source`, `image`, `artwork`, `audio` and `video`. |
 | `url(owner, target)` | Return a same-origin HTTP(S) editor URL synchronously, or `undefined` for unavailable destinations. Supply both `list` and `url` to enable the project button. The editor adds the section fragment for cross-references. |
 | `save(document, revision, source)` | Check the revision and save the exact submitted text in one atomic operation. Resolve to the new nonempty revision string. Reject with a message for the writer on failure. The editor keeps the draft and previous revision. A file needs both a revision and a save callback to be writable. |
-| `project.assetsRoot` | Optional same-origin directory ending in `/` for project icons and diagnostic paths. Set `baseUrl` to the opening file's directory for media. Use `onFile` for uploads. |
+| `create(document, source)` | Optional. Write a new file at this project path, and make the folders it needs. Resolve to its path. Reject with a message for the writer when the name is taken. Never replace a file. With `list` and `url`, this makes **New document** save in the project. |
+| `importFile(folder, file)` | Optional. Copy a `File` into this project folder, which may not exist yet. Resolve to the path of the copy, which can have another name. Never replace a file. With `list`, this shows **Import files…** and saves picked images in the project. |
+| `project.assetsRoot` | Optional same-origin directory ending in `/` for project icons and diagnostic paths. Set `baseUrl` to the opening file's directory for media. Use `importFile` to save images in the project, or `onFile` to handle uploads yourself. `onFile` comes first when both are set. |
 | `project.composeOnOpen` | Set to `true` to expand included topics immediately, even in a writable file. |
 | `project.initialAnchor` | Identify the section to open in the document. |
 

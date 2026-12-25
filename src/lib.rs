@@ -81,6 +81,7 @@ mod project_search;
 mod project_adapter;
 mod project_images;
 mod project_link_panel;
+mod project_location;
 mod prose;
 mod publishing_layout;
 mod reference_targets;
@@ -144,7 +145,8 @@ export interface MountOptions {
     /**
      * Takes a file that was pasted, dropped or picked, and answers with the
      * AsciiDoc to put in the document for it, such as `image::a.png[]`.
-     * Without it, images are embedded in the document as `data:` URIs.
+     * Without it, images are saved with `project.importFile`, or embedded in
+     * the document as `data:` URIs.
      */
     onFile?: FileCallback;
     /**
@@ -194,6 +196,10 @@ export interface EditorProject {
     url?(owner: string, target: string): string | undefined;
     /** Return the revision of the persisted snapshot. Reject on conflict. */
     save?(document: string, revision: string, source: string): Promise<string>;
+    /** Write a new document and return its path. Reject when the name is taken. */
+    create?(document: string, source: string): Promise<string>;
+    /** Copy a file into a project folder, which may not exist yet, and return its path. Never replace a file. */
+    importFile?(folder: string, file: File): Promise<string>;
 }
 
 /** Light or dark defaults for the editor's own colours. */

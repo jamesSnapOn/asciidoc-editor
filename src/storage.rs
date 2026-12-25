@@ -1,6 +1,7 @@
 //! Draft storage, plus file import and export.
 
 use js_sys::{Array, Promise, Uint8Array};
+use send_wrapper::SendWrapper;
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
@@ -15,6 +16,9 @@ const DRAFTS: &str = "documents";
 pub(crate) struct PendingImage {
     pub(crate) name: String,
     pub(crate) data: String,
+    /// The file the writer picked, so that it can be saved in the project.
+    /// An image that is already embedded in the document has none.
+    pub(crate) file: Option<SendWrapper<File>>,
 }
 
 pub(crate) async fn load_image_file(file: File) -> Result<PendingImage, String> {
@@ -52,7 +56,11 @@ pub(crate) async fn load_image_file(file: File) -> Result<PendingImage, String> 
     JsFuture::from(preview.decode()).await.map_err(|_| {
         format!("{name} could not be opened as an image. Check the file or choose another.")
     })?;
-    Ok(PendingImage { name, data })
+    Ok(PendingImage {
+        name,
+        data,
+        file: Some(SendWrapper::new(file)),
+    })
 }
 
 /// Reads the autosaved document, if there is one.

@@ -73,7 +73,7 @@ class DesktopProjectTests(unittest.TestCase):
     def request(self, path, headers=None, method="GET", payload=None):
         connection = http.client.HTTPConnection(self.url.hostname, self.url.port, timeout=5)
         try:
-            body = json.dumps(payload) if payload is not None else None
+            body = payload if isinstance(payload, bytes) else json.dumps(payload) if payload is not None else None
             connection.request(method, path, body=body, headers=headers or {})
             response = connection.getresponse()
             return response.status, response.headers, response.read()
@@ -148,6 +148,46 @@ class DesktopProjectTests(unittest.TestCase):
         edit["source"] = "= Stale"
         self.assertEqual(self.request("/api/project-file", auth, "PUT", edit)[0], 409)
 
+    def test_new_documents_and_imports_stay_in_the_project(self):
+        self.launch(self.project, self.project / self.manual)
+        auth = self.authenticate()
+        self.assertTrue(json.loads(self.request("/api/project", auth)[2])["projectCreating"])
+        new = {"document": "notes/Night shift.adoc", "source": "= Nattskift å\r\n"}
+        image = "/api/project-import?" + urlencode({"folder": "figures/new", "name": "Pump #1.png"})
+        for headers in ({}, {**auth, "Origin": "https://example.invalid"}, {**auth, "Sec-Fetch-Site": "cross-site"}):
+            self.assertEqual(self.request("/api/project-file", headers, "POST", new)[0], 403)
+            self.assertEqual(self.request(image, headers, "POST", self.image)[0], 403)
+        self.assertFalse((self.project / "notes").exists())
+        self.assertFalse((self.project / "figures/new").exists())
+
+        status, _, body = self.request("/api/project-file", auth, "POST", new)
+        self.assertEqual(status, 201)
+        created = json.loads(body)
+        self.assertEqual(created["document"], new["document"])
+        self.assertEqual((self.project / new["document"]).read_bytes(), new["source"].encode())
+        # The new file is listed, and its revision is the one to save against.
+        query = urlencode({"from": self.manual, "folder": "notes", "documents": "true"})
+        entry, = json.loads(self.request("/api/project-files?" + query, auth)[2])["entries"]
+        self.assertEqual(entry["target"], "../notes/Night shift.adoc")
+        edit = {**new, "revision": created["revision"], "source": "= Changed\n"}
+        self.assertEqual(self.request("/api/project-file", auth, "PUT", edit)[0], 200)
+        # Creating never replaces a file.
+        self.assertEqual(self.request("/api/project-file", auth, "POST", new)[0], 409)
+        self.assertEqual((self.project / new["document"]).read_bytes(), b"= Changed\n")
+        for document in ("../outside.adoc", "/tmp/outside.adoc", ".git/config.adoc", "figures/photo.png", ""):
+            with self.subTest(document=document):
+                self.assertEqual(self.request("/api/project-file", auth, "POST", {**new, "document": document})[0], 400)
+
+        status, _, body = self.request(image, auth, "POST", self.image)
+        self.assertEqual((status, json.loads(body)), (201, {"path": "figures/new/Pump -1.png"}))
+        self.assertEqual((self.project / "figures/new/Pump -1.png").read_bytes(), self.image)
+        self.assertEqual(self.request("/_ade-project/figures/new/Pump%20-1.png", auth)[2], self.image)
+        body = self.request(image, auth, "POST", b"another picture")[2]
+        self.assertEqual(json.loads(body)["path"], "figures/new/Pump -1-2.png")
+        for query in ("folder=..&name=a.png", "folder=figures", "name=a.png", "folder=&name=", "folder=&name=a.png&x=1"):
+            with self.subTest(query=query):
+                self.assertEqual(self.request("/api/project-import?" + query, auth, "POST", b"x")[0], 400)
+
     def test_desktop_reader_without_publisher_still_requires_login_and_exits_on_eof(self):
         self.launch(self.project, self.project / self.manual, "--reader")
         self.assertEqual(self.request("/api/project")[0], 403)
@@ -156,7 +196,10 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(project["document"], self.manual)
         self.assertFalse(project["pdfPreview"])
         self.assertNotIn("revision", project)
+        self.assertNotIn("projectCreating", project)
         self.assertEqual(self.request("/api/project-file", auth, "PUT", {})[0], 403)
+        self.assertEqual(self.request("/api/project-file", auth, "POST", {})[0], 403)
+        self.assertEqual(self.request("/api/project-import?folder=&name=a.png", auth, "POST", b"x")[0], 403)
         self.assertEqual(self.request("/api/pdf-preview", auth)[0], 404)
 
     def test_manual_selection_discovers_project_and_document_themes_only(self):

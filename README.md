@@ -254,6 +254,31 @@ Type part of a filename to narrow the results. A pattern such as `*.png`
 finds both `.png` and `.PNG` files in this folder and its subfolders.
 Switch between **Thumbnails** and **List view** without clearing the search.
 
+### Add images and other files
+
+You don't have to copy files into the project folder yourself.
+
+- **From the project list.** Click the project name and open the folder the
+  files belong in. Click **Import files…** and choose one or more files. The
+  editor copies them into the folder. Images and documents appear in the
+  list. Other files are copied too, and a message confirms it.
+- **While you write.** Choose **Insert image**, then **Choose image…**, or
+  paste or drop an image on the page. The form shows where the image is
+  saved under **Save in project folder**. It suggests the document's image
+  folder, or an `images` folder beside the document. Type another folder or
+  click **Browse project folders…**. A folder that doesn't exist yet is
+  created. Select **Embed in the document instead** to keep the image inside
+  the AsciiDoc file.
+- **In other forms.** Buttons such as **Choose project image…** open the
+  same list, with the same **Import files…** button.
+
+The original files stay where they are, and nothing in the project is
+replaced. If a different file already has the name, the copy gets a number,
+such as `pump-2.png`.
+
+The project must be writable. A project opened with `--read-only`, or in a
+browser that only allows reading, doesn't show these choices.
+
 ### Project settings
 
 A project can keep its settings in a `.asciidoc-editor.json` file in the
@@ -333,8 +358,13 @@ draft. A dot marks unsaved changes. Click **×** to
 close a tab. **Show included references** is highlighted while filenames
 are visible. Click it again to read the assembled text.
 
-To start with a blank page, choose **New document**. Enter a title and
-author, select a template and click **Create document**. The
+To start with a blank page, choose **New document**. Enter a title. Under
+**File name** and **Folder in project**, the editor suggests a name from the
+title and the folder of the document you have open. Change them if you like.
+Select a template and click **Create document**. The editor saves the file
+in the project and opens it in a tab. It's also in the project list and in
+Finder or File Explorer. If the name is taken, the editor asks for another
+one. The
 [writing guide](docs/authoring.md) covers lists, links, images, tables,
 reusable text and page layout.
 
@@ -342,12 +372,18 @@ reusable text and page layout.
 
 Save before closing the window. If you edited both the document and a
 file it includes, use **Save to project** and **Save included edits**.
+**⌘S** on a Mac, or **Ctrl+S**, saves both.
 
 | What you edited | Choose | What happens when you save |
 | --- | --- | --- |
 | Any file open in its own tab | **Save to project** | The app updates the file open in that tab. |
 | Text from an included file, inside the document that includes it | **Save included edits** | The app updates the included file. Other documents that include it will also show your changes. |
-| A new document or a copy you want to keep separately | **Save .adoc** | The app downloads a single file. Linked images and included files stay in the project. |
+| A file you opened with **Open file** while a project is open | **Save to project…** | Choose a file name and a folder. The app saves a copy in the project, and you continue in that copy. The original file doesn't change. |
+| A copy you want to keep separately | **Download a copy** | The app saves a single file in your download folder. Linked images and included files stay in the project. The Mac and Windows apps show where the copy is. |
+| A document without a writable project | **Save .adoc** | The app saves a single file in your download folder. |
+
+The desktop app isn't sandboxed. It saves project files directly in the
+folder you opened, so other programs see them at once.
 
 ### Check the PDF
 
@@ -464,7 +500,7 @@ browser storage.
 
 ## Build the desktop apps
 
-Every push to `main` builds both apps and publishes them on the
+A maintainer starts the build that publishes both apps on the
 [releases page](https://github.com/jamesSnapOn/asciidoc-editor/releases).
 See [Desktop releases](docs/development.md#desktop-releases). To run the app
 while you work on it, use the
