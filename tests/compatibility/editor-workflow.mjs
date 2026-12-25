@@ -44,7 +44,7 @@ export async function downloadDraft(page) {
     }
     const [download] = await Promise.all([
         page.waitForEvent("download", {timeout: 6000}),
-        page.getByRole("button", {name: "Save .adoc", exact: true}).click(),
+        page.getByRole("button", {name: /^(Save \.adoc|Download a copy)$/}).click(),
     ]);
     times.push(performance.now());
     return download;

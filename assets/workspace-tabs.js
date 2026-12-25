@@ -211,6 +211,16 @@
         if (document.activeElement?.tagName === "IFRAME") active.lastFocus = document.activeElement;
     });
     window.adeOpenDocument = href => open(href);
+    // A single file was saved in the project. Go on with the project's copy
+    // and close the file's own tab, unless the writer has typed more there.
+    window.adeSavedAs = async (bar, href) => {
+        const file = tabs.find(tab => !tab.owner && tab.bar === bar);
+        await open(href);
+        if (file && active !== file && active !== file.preview && file.bar.dataset.tabModified !== "true") closeTab(file);
+    };
+    // The desktop app says where it saved a download.
+    window.adeDownloaded = (path, saved) =>
+        active?.bar.dispatchEvent(new CustomEvent("downloaded", {detail: {path, saved}}));
     window.adeOpenFile = (name, text, isNew) => open(location.href, name, text, isNew);
     document.addEventListener("click", event => {
         const link = event.target.closest("a[data-open-document]");

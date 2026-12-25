@@ -14,6 +14,7 @@ use crate::{
 
 const ENDPOINT: &str = "/api/project";
 const PROJECT_FILE_ENDPOINT: &str = "/api/project-file";
+const PROJECT_IMPORT_ENDPOINT: &str = "/api/project-import";
 const PROJECT_FILES_ENDPOINT: &str = "/api/project-files";
 const PROJECT_RESOURCE_ENDPOINT: &str = "/api/project-resource";
 /// A page or link that names no project, folder document or file.
@@ -35,6 +36,7 @@ fn session(
         .flatten()
         .filter(|value| !value.trim().is_empty());
     let browse = bool_option(data, "projectBrowsing") == Some(true);
+    let creating = writable && bool_option(data, "projectCreating") == Some(true);
     Ok(Project {
         document: required(data, "document")?,
         revision,
@@ -48,7 +50,9 @@ fn session(
             reader: adapter.clone(),
             catalog: Some(adapter.clone()),
             navigation: Some(adapter.clone()),
-            writer: writable.then(|| adapter as Rc<dyn Writer>),
+            writer: writable.then(|| adapter.clone() as Rc<dyn Writer>),
+            creator: creating.then(|| adapter.clone() as Rc<dyn Creator>),
+            importer: creating.then(|| adapter as Rc<dyn Importer>),
         },
     })
 }
@@ -304,6 +308,40 @@ impl Writer for Local {
                 .map_err(|_| "Could not read the project save result.".to_string())?;
 
             required(&payload, "revision")
+        })
+    }
+}
+
+impl Creator for Local {
+    fn create<'a>(&'a self, document: &'a str, source: &'a str) -> Reply<'a, String> {
+        Box::pin(async move {
+            let init = json_request("POST", &[("document", document), ("source", source)])?;
+            let response = fetch(PROJECT_FILE_ENDPOINT, &init).await?;
+            let payload = json(&response)
+                .await
+                .map_err(|_| "Could not read the project save result.".to_string())?;
+            required(&payload, "document")
+        })
+    }
+}
+
+impl Importer for Local {
+    fn import<'a>(&'a self, folder: &'a str, file: &'a web_sys::File) -> Reply<'a, String> {
+        Box::pin(async move {
+            let encode = |text: &str| String::from(js_sys::encode_uri_component(text));
+            let endpoint = format!(
+                "{PROJECT_IMPORT_ENDPOINT}?folder={}&name={}",
+                encode(folder),
+                encode(&file.name())
+            );
+            let init = request();
+            init.set_method("POST");
+            init.set_body(file.as_ref());
+            let response = fetch(&endpoint, &init).await?;
+            let payload = json(&response)
+                .await
+                .map_err(|_| "Could not read the project save result.".to_string())?;
+            required(&payload, "path")
         })
     }
 }

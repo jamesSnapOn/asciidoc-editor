@@ -903,7 +903,7 @@ async function convertHeadingBesideInclude(page, projectRoot) {
   const saveDraft = async () => {
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Save .adoc", exact: true }).click(),
+      page.getByRole("button", { name: "Download a copy", exact: true }).click(),
     ]);
     const chunks = [];
     for await (const chunk of await download.createReadStream())

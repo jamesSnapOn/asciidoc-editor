@@ -306,7 +306,7 @@ async function checkReferenceTools(page) {
     await button(frame, "Remove reference").click();
     await link.waitFor({state:"detached"});
     const [download] = await Promise.all([
-        page.waitForEvent("download"), button(page,"Save .adoc").click()
+        page.waitForEvent("download"), button(page,"Download a copy").click()
     ]);
     const removed = await readFile(await download.path(),"utf8");
     assert.equal(removed,original.replace("include::{topic-dir}/night shift.adoc[leveloffset=+1]\r\n\r\n",""));

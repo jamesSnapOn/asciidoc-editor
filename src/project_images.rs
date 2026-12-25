@@ -12,6 +12,33 @@ pub(crate) fn target(
     composition: Option<&Composition>,
     overrides: &preview_variant::Overrides,
 ) -> Result<String, String> {
+    let directory = images_directory(probe, probe_target, composition, overrides)?;
+    relative_target(owner, &directory, selected_file)
+}
+
+/// The project folder to offer for a new image: the images directory in
+/// effect there, or an `images` folder beside the document without one. The
+/// writer can change it. `None` when the directory is outside the project.
+pub(crate) fn new_image_folder(owner: &str, directory: &str) -> Option<String> {
+    if directory.starts_with('/') || directory.contains([':', '\\', '{', '}']) {
+        return None;
+    }
+    let directory = if directory.trim().is_empty() {
+        "images"
+    } else {
+        directory
+    };
+    let owner = owner.rsplit_once('/').map_or("", |(parent, _)| parent);
+    Some(normalize(owner.split('/').chain(directory.split('/')))?.join("/"))
+}
+
+/// The images directory in effect at the probe image.
+pub(crate) fn images_directory(
+    probe: &str,
+    probe_target: &str,
+    composition: Option<&Composition>,
+    overrides: &preview_variant::Overrides,
+) -> Result<String, String> {
     let mut options = preview_variant::configure(render::preview_options(), overrides);
     if let Some(composition) = composition {
         options = composition.options(options, probe);
@@ -26,11 +53,7 @@ pub(crate) fn target(
         .next()
         .filter(|_| images.next().is_none())
         .ok_or("Choose a position where the linked asset can appear in the current preview.")?;
-    relative_target(
-        owner,
-        image.imagesdir.as_deref().unwrap_or_default(),
-        selected_file,
-    )
+    Ok(image.imagesdir.clone().unwrap_or_default().to_string())
 }
 
 pub(crate) fn probe_name(current: &str) -> String {
@@ -125,6 +148,26 @@ mod tests {
             relative_target("manual.adoc", ".", "art/cover.svg"),
             Ok("art/cover.svg".to_owned())
         );
+    }
+
+    #[test]
+    fn offers_a_folder_for_new_images() {
+        for (owner, directory, folder) in [
+            ("handbook.adoc", "", Some("images")),
+            ("parts/one.adoc", "", Some("parts/images")),
+            ("parts/one.adoc", "../art", Some("art")),
+            ("parts/one.adoc", ".", Some("parts")),
+            ("handbook.adoc", ".", Some("")),
+            ("handbook.adoc", "../elsewhere", None),
+            ("handbook.adoc", "https://example.org/art", None),
+            ("handbook.adoc", "/art", None),
+        ] {
+            assert_eq!(
+                new_image_folder(owner, directory).as_deref(),
+                folder,
+                "{owner} {directory}"
+            );
+        }
     }
 
     #[test]

@@ -29,10 +29,11 @@ impl Callback {
     }
 
     async fn call(&self, fields: &[&str]) -> Result<JsValue, String> {
-        let args = fields
-            .iter()
-            .map(|value| JsValue::from_str(value))
-            .collect::<Array>();
+        self.call_with(fields.iter().map(|value| JsValue::from_str(value)).collect())
+            .await
+    }
+
+    async fn call_with(&self, args: Array) -> Result<JsValue, String> {
         let result = self.function.apply(&self.host, &args).map_err(message)?;
         JsFuture::from(Promise::resolve(&result))
             .await
@@ -115,6 +116,8 @@ pub(super) fn project(options: &JsValue) -> Result<Option<Project>, JsValue> {
             catalog: Callback::get(&host, "list")?.map(|cb| cb as Rc<dyn Catalog>),
             navigation: Callback::get(&host, "url")?.map(|cb| cb as Rc<dyn Navigation>),
             writer,
+            creator: Callback::get(&host, "create")?.map(|cb| cb as Rc<dyn Creator>),
+            importer: Callback::get(&host, "importFile")?.map(|cb| cb as Rc<dyn Importer>),
         },
     }))
 }
@@ -157,6 +160,28 @@ impl Writer for Callback {
                 .as_string()
                 .filter(|rev| !rev.trim().is_empty())
                 .ok_or_else(|| "The project did not confirm the save.".into())
+        })
+    }
+}
+
+fn written_path(value: JsValue) -> Result<String, String> {
+    value
+        .as_string()
+        .filter(|path| valid_path(path))
+        .ok_or_else(|| "The project did not confirm the new file.".into())
+}
+
+impl Creator for Callback {
+    fn create<'a>(&'a self, document: &'a str, source: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { written_path(self.call(&[document, source]).await?) })
+    }
+}
+
+impl Importer for Callback {
+    fn import<'a>(&'a self, folder: &'a str, file: &'a web_sys::File) -> Reply<'a, String> {
+        Box::pin(async move {
+            let args = Array::of2(&folder.into(), file.as_ref());
+            written_path(self.call_with(args).await?)
         })
     }
 }

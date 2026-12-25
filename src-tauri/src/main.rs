@@ -16,7 +16,7 @@ use std::{
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
     menu::{MenuBuilder, SubmenuBuilder},
-    webview::NewWindowResponse,
+    webview::{DownloadEvent, NewWindowResponse},
 };
 
 static WINDOW_ID: AtomicUsize = AtomicUsize::new(1);
@@ -149,14 +149,26 @@ fn label(english: &'static str, swedish: &'static str) -> &'static str {
     }
 }
 
-fn file_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let file = SubmenuBuilder::new(app, label("File", "Arkiv"))
         .text("open-project", label("Open project…", "Öppna projekt…"))
         .separator()
         .close_window_with_text(label("Close window", "Stäng fönster"))
         .quit_with_text(label("Quit", "Avsluta"))
         .build()?;
-    MenuBuilder::new(app).item(&file).build()
+    let menu = MenuBuilder::new(app).item(&file);
+    // A Mac sends the clipboard keys to the page through these menu items.
+    // Undo and Redo stay out, so that the editor's own shortcuts get them.
+    #[cfg(target_os = "macos")]
+    let menu = menu.item(
+        &SubmenuBuilder::new(app, label("Edit", "Redigera"))
+            .cut_with_text(label("Cut", "Klipp ut"))
+            .copy_with_text(label("Copy", "Kopiera"))
+            .paste_with_text(label("Paste", "Klistra in"))
+            .select_all_with_text(label("Select all", "Markera allt"))
+            .build()?,
+    );
+    menu.build()
 }
 
 /// Shows the menu in the writer's language. The settings file keeps the
@@ -165,7 +177,7 @@ fn update_language(app: &AppHandle, swedish: bool) {
     if SWEDISH.swap(swedish, Ordering::Relaxed) == swedish {
         return;
     }
-    if let Ok(menu) = file_menu(app) {
+    if let Ok(menu) = app_menu(app) {
         let _ = app.set_menu(menu);
     }
 }
@@ -231,6 +243,35 @@ fn document_tab_script(origin: &str, url: &Url) -> Option<String> {
     Some(format!("window.adeOpenDocument({href})"))
 }
 
+/// Tells the editor where a copy was saved. The web view saves it in the
+/// download folder without showing anything.
+fn report_downloads() -> impl Fn(tauri::Webview, DownloadEvent<'_>) -> bool + Send + Sync + 'static
+{
+    // macOS doesn't repeat the path when the download has finished.
+    let started = Mutex::new(HashMap::new());
+    move |webview, event| {
+        match event {
+            DownloadEvent::Requested { url, destination } => {
+                started
+                    .lock()
+                    .unwrap()
+                    .insert(url.to_string(), destination.clone());
+            }
+            DownloadEvent::Finished { url, path, success } => {
+                let requested = started.lock().unwrap().remove(url.as_str());
+                let _ = webview.eval(download_script(path.or(requested).as_deref(), success));
+            }
+            _ => {}
+        }
+        true
+    }
+}
+
+fn download_script(path: Option<&Path>, saved: bool) -> String {
+    let path = serde_json::json!(path.map(Path::to_string_lossy));
+    format!("window.adeDownloaded?.({path}, {saved})")
+}
+
 /// Opens a window for the service and returns the window's label.
 fn open_window(app: &AppHandle, service: Service, url: Url) -> tauri::Result<String> {
     let window_id = format!("editor-{}", WINDOW_ID.fetch_add(1, Ordering::Relaxed));
@@ -263,6 +304,7 @@ fn open_window(app: &AppHandle, service: Service, url: Url) -> tauri::Result<Str
             }
             NewWindowResponse::Deny
         })
+        .on_download(report_downloads())
         .on_document_title_changed(|window, title| {
             if title.ends_with(" — AsciiDoc Editor") {
                 let _ = window.set_title(&title);
@@ -444,7 +486,7 @@ fn main() {
             if let Ok(folder) = app.path().app_config_dir() {
                 SWEDISH.store(startup_language(&folder), Ordering::Relaxed);
             }
-            file_menu(app)
+            app_menu(app)
         })
         .on_menu_event(|app, event| {
             if event.id() == "open-project" && !show_launcher(app) {
@@ -523,6 +565,18 @@ mod tests {
         assert_eq!(
             document_tab_script(ORIGIN, &url),
             Some(format!(r#"window.adeOpenDocument("{url}")"#))
+        );
+    }
+
+    #[test]
+    fn a_finished_download_names_its_file() {
+        assert_eq!(
+            download_script(Some(Path::new(r#"/Users/a/Down "loads"/Guide.adoc"#)), true),
+            r#"window.adeDownloaded?.("/Users/a/Down \"loads\"/Guide.adoc", true)"#
+        );
+        assert_eq!(
+            download_script(None, false),
+            "window.adeDownloaded?.(null, false)"
         );
     }
 

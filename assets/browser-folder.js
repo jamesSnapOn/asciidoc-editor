@@ -55,7 +55,7 @@
         if (window.showDirectoryPicker) {
             const root = await window.showDirectoryPicker({mode: "readwrite"});
             const {files} = await walk(root);
-            return {name: root.name, files, writable: true};
+            return {name: root.name, files, writable: true, root};
         }
         const files = new Map();
         // Directory uploads provide read-only File objects. Keep them local.
@@ -144,7 +144,80 @@
             }
             return (await snapshot(new Blob([source]))).revision;
         };
+        if (writable && folder.root) {
+            project.create = async (path, source) => {
+                if (!valid(path) || !types.document.test(path) || /[[{}]/.test(path))
+                    throw t("Choose a file name that ends with .adoc, .asc, .asciidoc, .ad or .txt.",
+                        "Välj ett filnamn som slutar med .adoc, .asc, .asciidoc, .ad eller .txt.");
+                const directory = await makeFolder(folder.root, path.split("/").slice(0, -1));
+                if (await taken(directory, basename(path)))
+                    throw t("The project already has a file with this name. Choose another name.",
+                        "Projektet har redan en fil med det namnet. Välj ett annat namn.");
+                files.set(path, await writeNew(directory, basename(path), source));
+                return path;
+            };
+            // Copies a file into the folder under a free name, as the
+            // project service does. Nothing is ever replaced.
+            project.importFile = async (target, file) => {
+                const parts = target ? target.split("/") : [];
+                const name = file.name.replace(/[[\]{}#?%/\\:*"<>|\x00-\x1f]/g, "-").replace(/^[\s.]+|[\s.]+$/g, "");
+                if (!name || (target && (!valid(target) || /[[\]{}#?%]/.test(target))))
+                    throw t("Choose a folder inside the project, such as images or chapters/images.",
+                        "Välj en mapp i projektet, till exempel images eller chapters/images.");
+                const directory = await makeFolder(folder.root, parts);
+                const dot = name.lastIndexOf(".");
+                const [stem, suffix] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+                for (let number = 1; number < 1000; number++) {
+                    const free = number === 1 ? name : stem + "-" + number + suffix;
+                    const path = [...parts, free].join("/");
+                    let handle = await taken(directory, free);
+                    if (handle && !(handle.kind === "file" && await sameBytes(await handle.getFile(), file))) continue;
+                    handle ||= await writeNew(directory, free, file);
+                    if (supported(path)) files.set(path, handle);
+                    return path;
+                }
+                throw t("The folder has too many files with this name.", "Mappen har för många filer med det namnet.");
+            };
+        }
         return project;
+    }
+
+    // Finds or makes a folder below the project's own folder.
+    async function makeFolder(root, parts) {
+        let directory = root;
+        for (const part of parts) directory = await directory.getDirectoryHandle(part, {create: true});
+        return directory;
+    }
+
+    // The file or folder that has this name already, or null.
+    async function taken(directory, name) {
+        try {
+            return await directory.getFileHandle(name);
+        } catch (error) {
+            if (error?.name === "NotFoundError") return null;
+            if (error?.name === "TypeMismatchError") return directory.getDirectoryHandle(name);
+            throw error;
+        }
+    }
+
+    async function writeNew(directory, name, data) {
+        const handle = await directory.getFileHandle(name, {create: true});
+        const stream = await handle.createWritable();
+        try {
+            await stream.write(data);
+            await stream.close();
+        } catch (error) {
+            await stream.abort().catch(() => {});
+            throw error;
+        }
+        return handle;
+    }
+
+    async function sameBytes(a, b) {
+        if (a.size !== b.size) return false;
+        const [left, right] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
+        const other = new Uint8Array(right);
+        return new Uint8Array(left).every((byte, index) => byte === other[index]);
     }
 
     function mediaResolver(files, urls) {
@@ -447,8 +520,9 @@
             grant.folder.files.clear();
             for (const [path, file] of files) grant.folder.files.set(path, file);
             grant.folder.writable = writable;
+            grant.folder.root = handle;
         } else {
-            const folder = {name: handle.name, files, writable};
+            const folder = {name: handle.name, files, writable, root: handle};
             grant = {handle, folder, urlFor: share(folder)};
             shown.set(id, grant);
         }

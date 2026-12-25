@@ -13,6 +13,7 @@ A book part needs a chapter directly under it.	Varje bokdel behöver ett kapitel
 A comma separates the attribution and citation in this quote.	Ett kommatecken skiljer upphovspersonen från källan i citatet.
 A comment lies between these blocks. Its position has been preserved.	En kommentar ligger mellan dessa block. Dess position har bevarats.
 A depth of 0–5 applies to this branch. A depth below this heading’s level hides the branch.	Välj ett djup mellan 0 och 5 för den här grenen. Om djupet är mindre än rubriknivån döljs grenen.
+A folder that doesn’t exist yet is created.	En mapp som inte finns skapas.
 A group must sit outside its own descendants.	En grupp kan inte ligga i en av sina egna undergrupper.
 A heading inside these sections uses an automatically generated link target. Give it a bookmark before moving the section.	En rubrik i dessa avsnitt använder ett automatiskt genererat länkmål. Ge det ett bokmärke innan du flyttar sektionen.
 A heading’s source crosses the section boundary.	En rubriks källa korsar sektionsgränsen.
@@ -90,6 +91,8 @@ Add text to the line that matches this comment’s closing marker.	Lägg till te
 Add this heading separately to preserve the part and its chapters.	Lägg till denna rubrik separat för att bevara delen och dess kapitel.
 Add title	Lägg till rubrik
 Add title page	Lägg till titelsida
+Added {}	Lade till {}
+Added {} files	Lade till {} filer
 Adding this block would break a link to “{}”.	Om du lägger till blocket bryts en länk till ”{}”.
 Adding {}…	Lägger till {}…
 Addition	Addition
@@ -542,6 +545,9 @@ Choose the Book document type to use this heading style.	Välj bokdokumenttypen 
 Choose the ID of an existing named footnote.	Välj ID för en befintlig namngiven fotnot.
 Choose the destination paragraph again.	Välj målstycket igen.
 Choose a document in this project to load the files it includes and its images. Your separate draft stays here.	Välj ett dokument i projektet för att läsa in filerna det inkluderar och dess bilder. Ditt separata utkast finns kvar här.
+Choose a file name that ends with .adoc, .asc, .asciidoc, .ad or .txt.	Välj ett filnamn som slutar med .adoc, .asc, .asciidoc, .ad eller .txt.
+Choose a file smaller than 256 MB.	Välj en fil som är mindre än 256 MB.
+Choose a folder inside the project, such as images or chapters/images.	Välj en mapp i projektet, till exempel images eller chapters/images.
 Choose the file itself, not a link to it: {}	Välj själva filen, inte en länk till den: {}
 Choose the section to move again.	Välj avsnittet du vill flytta igen.
 Choose the sole opening block before the first chapter of a book part.	Välj det enda öppningsblocket innan det första kapitlet i en bokdel.
@@ -638,6 +644,7 @@ Converting this title would change a reference label or destination.	Omvandling 
 Converting this title would change its link label.	Omvandling av denna titel skulle ändra dess länk etikett.
 Cookie	Cookie
 Copies the remaining styles from their shared setting.	Kopierar övriga stilar från den gemensamma inställningen.
+Copy files from this computer into the folder shown here	Kopiera filer från datorn till mappen som visas här
 Cosine	Cosinus
 Could not autosave this draft. Use Save .adoc to keep a copy.	Kan inte autosave detta utkast. Använd Spara .adoc för att hålla en kopia.
 Could not find the browser window.	Det gick inte att hitta webbläsarfönstret.
@@ -669,6 +676,8 @@ Could not read the selected project document.	Kunde inte läsa det valda projekt
 Could not read the table's attribute list.	Kunde inte läsa tabellens attributlista.
 Could not read the tags in this file.	Det gick inte att läsa taggarna i filen.
 Could not read {}. Choose the file again.	Kunde inte läsa {}. Välj filen igen.
+Could not save the copy. Try again.	Det gick inte att spara kopian. Försök igen.
+Could not save the project file. {}	Det gick inte att spara projektfilen. {}
 Could not save the settings. {}	Det gick inte att spara inställningarna. {}
 Could not start the download. Try Save .adoc again.	Kan inte starta nedladdningen. Prova att spara .adoc igen.
 Could not start the equation renderer. {}	Kan inte starta ekvationsåtergivningen. {}
@@ -817,6 +826,7 @@ Dotted	Prickad
 Double colon (::)	Dubbla kolon (::)
 Double plus (++)	Dubbla plustecken (++)
 Double semicolon (;;)	Dubbla semikolon (;;)
+Download a copy	Ladda ned en kopia
 Download PDF	Ladda ned PDF
 Draft changed. Refresh to see the current pages.	Utkastet har ändrats. Uppdatera för att se de aktuella sidorna.
 Drag to resize. Double-click to reset.	Dra för att ändra storlek. Dubbelklicka för att återställa.
@@ -873,6 +883,7 @@ Editor PaymentFont	Editor PaymentFont
 Element type	Elementtyp
 Email or website	E-postadress eller webbplats
 Email or website {}	E-postadress eller webbplats {}
+Embed in the document instead	Bädda in i dokumentet i stället
 Embedded background PDF	Inbäddad PDF-bakgrund
 Embedded cover PDF	Inbäddad PDF för omslag
 Embedded cover image	Inbäddad omslagsbild
@@ -898,6 +909,7 @@ Enter a custom revision label on one line.	Ange en anpassad revision etikett på
 Enter a display label on one line without a closing triple bracket.	Ange en display etikett på en rad utan en stängning trippel fäste.
 Enter a document attribute name.	Ange namnet på ett dokumentattribut.
 Enter a document title to publish more than one author.	Ange en dokumenttitel för att publicera mer än en författare.
+Enter a file name, such as guide.adoc. Put the folder in Folder in project.	Ange ett filnamn, till exempel guide.adoc. Ange mappen i Mapp i projektet.
 Enter a file path or URL for the include.	Ange en sökväg eller webbadress till filen som ska inkluderas.
 Enter a heading offset between -5 and +5.	Ange en förskjutning av rubriknivån mellan −5 och +5.
 Enter a heading on a single line.	Skriv rubriken på en rad.
@@ -1031,6 +1043,7 @@ Figure caption	Figurtext
 Figure frame	Figurram
 Figures	Figurer
 Figures and tables	Figurer och tabeller
+File name	Filnamn
 File path or URL	Sökväg eller webbadress
 File settings	Filinställningar
 File:	Fil
@@ -1067,6 +1080,7 @@ Fit verbatim blocks to PDF width	Anpassa oformaterade block till PDF-sidans bred
 Fit within the page	Anpassa till sidan
 Fixed offset	Fast förskjutning
 Fixed width	Fast bredd
+Folder in project	Mapp i projektet
 Folio	Folio
 Folio placement	Placering av sidnummer
 Follow output mode	Följ utdataformatet
@@ -1183,7 +1197,9 @@ Image or PDF	Bild eller PDF
 Image path or URL	Sökväg eller webbadress till bild
 Image tooltip	Hjälptext för bild
 Images	Bilder
+Import files…	Importera filer…
 Important	Viktigt
+Importing…	Importerar…
 In the explanation for callout {}	I förklaringen till kodmarkör {}
 In the selected callout explanation	I den markerade kodförklaringen
 In the selected list item	I den markerade listposten
@@ -1595,6 +1611,7 @@ Only a single figure anchor with text or ordinary formatting can move into text.
 Only adjacent body rows can be moved.	Endast intilliggande datarader kan flyttas.
 Only numbered lists can reverse their numbering.	Endast numrerade listor kan vända sin numrering.
 Only one line.	Endast en rad.
+Only the first file was added. Add the other files one at a time.	Bara den första filen lades till. Lägg till de andra en i taget.
 Open	Öppna
 Open PDF	Öppna PDF
 Open PDF publishing layout first.	Öppna Sidlayout för PDF först.
@@ -1930,13 +1947,20 @@ Save any changes to the explanation before adding a block	Spara ändringar i fö
 Save any changes to the explanation before adding an image	Spara ändringar i förklaringen innan du lägger till en bild
 Save comment	Spara kommentar
 Save explanation	Spara förklaring
+Save in project folder	Spara i projektmapp
 Save included edits	Spara ändringar i inkluderade filer
 Save link	Spara länk
 Save or undo the included edits before changing documents.	Spara eller ångra de medföljande redigeringarna innan du ändrar dokument.
 Save template copy	Spara mallkopia
+Save this file in the project	Spara filen i projektet
 Save to project	Spara i projektet
+Save to project…	Spara i projektet…
+Saved a copy to the download folder.	Sparade en kopia i mappen för hämtade filer.
+Saved a copy to {}	Sparade en kopia till {}
+Saved the image as {}	Sparade bilden som {}
 Saved the submitted edits. Newer included edits are still pending.	Sparade de inlämnade redigeringarna. Nyare inkluderade redigeringar är fortfarande pågående.
 Saving draft…	Sparar utkast…
+Saving image…	Sparar bilden…
 Saving included edits…	Sparar inkluderade filer…
 Saving template copies is disabled.	Det går inte att spara mallkopior.
 Saving to project…	Sparar i projektet…
@@ -2268,6 +2292,7 @@ The document needs its author to retain the revision line.	Dokumentet behöver s
 The document needs its title to retain the attached header information.	Dokumentet behöver sin titel för att behålla bifogad rubrikinformation.
 The document title keeps its level.	Dokumenttiteln behåller sin nivå.
 The document title's block metadata controls this attribute.	Dokumenttitelns blockmetadata kontrollerar detta attribut.
+The document was saved, but it could not be opened. Open it from the project.	Dokumentet sparades, men det gick inte att öppna. Öppna det från projektet.
 The editor and PDF publisher interpret these rows differently.	Redigeraren och PDF-verktyget tolkar raderna på olika sätt.
 The editor and the PDF publisher interpret this table’s cell boundaries differently.	Redigeraren och PDF-verktyget tolkar cellgränserna i tabellen på olika sätt.
 The enclosing table could not be located safely after deletion.	Tabellen omslutning kunde inte vara placerad på ett säkert sätt efter radering.
@@ -2304,6 +2329,7 @@ The first list item contains source that could not be moved safely.	Det första 
 The first section crosses source that does not map directly to this document.	Det första avsnittet korsar källan som inte kartlägger direkt till detta dokument.
 The first section has no stable position.	Det första avsnittet saknar en fast position.
 The folder cannot be written as a local asset path.	Mappen kan inte skrivas som en lokal tillgångsväg.
+The folder has too many files with this name.	Mappen har för många filer med det namnet.
 The folder is unavailable: {}	Mappen är inte tillgänglig: {}
 The folder now has .asciidoc-editor.json. Open the folder again.	Mappen har nu .asciidoc-editor.json. Öppna mappen igen.
 The following list items do not have compatible writable numbers.	Följande listobjekt har inte kompatibla skrivbara nummer.
@@ -2406,8 +2432,10 @@ The placed table of contents could not be located in the original document.	Den 
 The placement could not be changed without affecting another image role.	Placeringen kunde inte ändras utan att påverka en annan bildroll.
 The preview service did not return a PDF.	Förhandsvisningen gav ingen PDF-fil.
 The preview variant changed. Reopen the paragraph's attributes.	Förhandsvisningen har ändrats. Stäng panelen och öppna den igen.
+The project already has a file with this name. Choose another name.	Projektet har redan en fil med det namnet. Välj ett annat namn.
 The project asset folder is unavailable.	Projektets resursmapp är inte tillgänglig.
 The project could not complete this request.	Projektet kunde inte slutföra denna begäran.
+The project did not confirm the new file.	Projektet bekräftade inte den nya filen.
 The project did not confirm the save.	Projektet bekräftade inte att filen sparats.
 The project did not supply a valid {}.	Projektet levererade inte ett giltigt {}.
 The project file changed on disk. Keep a copy of this draft and reopen the saved file.	Projektfilen har ändrats på datorn. Spara en kopia av utkastet och öppna projektfilen igen.
@@ -2699,6 +2727,8 @@ This title or link target cannot become a paragraph.	Det går inte att göra om 
 This included file could not be found in the project.	Den inkluderade filen hittades inte i projektet.
 This file is included as an excerpt. Its duplicate paragraphs could not be edited independently.	Filen ingår som ett utdrag. Dess dubbla stycken kunde inte redigeras var för sig.
 This file is included as an excerpt. Whole sections can only be changed when the entire file is included.	Filen ingår som ett utdrag. Hela avsnitt kan bara ändras när hela filen inkluderas.
+This file name can't be used in the project. Rename the file and try again.	Filnamnet kan inte användas i projektet. Byt namn på filen och försök igen.
+This project can't save new documents.	Projektet kan inte spara nya dokument.
 This would duplicate the definition of footnote “{}”.	Detta skulle duplicera definitionen av fotnot "{}".
 This would duplicate the link target “{}”.	Detta skulle duplicera länkmålet "{}".
 Those include settings cannot be represented together.	Dessa inkluderar inställningar kan inte representeras tillsammans.
@@ -2944,3 +2974,5 @@ Cannot read .asciidoc-editor.json as UTF-8 text: {}	Det går inte att läsa .asc
 The settings file cannot be read, so it was left unchanged.	Inställningsfilen går inte att läsa, så den lämnades oförändrad.
 The settings file cannot be read or moved aside, so it was left unchanged.	Inställningsfilen går inte att läsa eller flytta undan, så den lämnades oförändrad.
 The parts of your document appear here as you write.	Här visas dokumentets delar medan du skriver.
+{} was not added: {}	{} lades inte till: {}
+{} was saved in the project, but not added to the document.	{} sparades i projektet men lades inte till i dokumentet.

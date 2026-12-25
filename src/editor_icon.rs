@@ -26,6 +26,7 @@ pub(crate) fn icon(name: &'static str) -> impl IntoView {
         "file-plus" => "M5 21V3h10l4 4v14H5ZM14 3v5h5M9 14h6m-3-3v6",
         "folder" => "M3 19V5h6l2 2h9v3M3 19l2-9h17l-2 9H3Z",
         "save" => "M4 20V4h12l4 4v12H4ZM8 4v6h7V4M8 20v-6h8v6",
+        "download" => "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
         "open" => "M10 5H4v15h15v-6M13 4h7v7M20 4 9 15",
         "resize" => "M5 5l14 14m-10 0h10V9",
         "export" => "M12 15V3m-5 5 5-5 5 5M4 13v7h16v-7",
