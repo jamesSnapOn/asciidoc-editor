@@ -14,7 +14,11 @@
 //! ([`launcher_cookie_choice`]).
 use std::cell::Cell;
 
-use crate::{editor_icon::icon, theme::Theme, user_settings::UserSettings};
+use crate::{
+    editor_icon::icon,
+    theme::Theme,
+    user_settings::{SidePanel, UserSettings},
+};
 use leptos::prelude::*;
 use serde_json::Value;
 use wasm_bindgen::{JsCast, prelude::wasm_bindgen};
@@ -96,14 +100,26 @@ fn stored(text: Option<&str>, old_language: Option<&str>, old_appearance: Option
     }
 }
 
-/// `text` with a new language and appearance and every other field as it
-/// was, or nothing when `text` is not settings this editor reads.
 fn with_choice(text: &str, choice: &Choice) -> Option<String> {
+    with_fields(text, [
+        ("language", choice.language.clone().into()),
+        ("appearance", choice.appearance.clone().into()),
+    ])
+}
+
+fn with_side_panel(text: &str, sizes: SidePanel) -> Option<String> {
+    with_fields(text, [("sidePanel", serde_json::to_value(sizes).ok()?)])
+}
+
+/// `text` with new values for some fields and every other field as it was,
+/// or nothing when `text` is not settings this editor reads.
+fn with_fields<const N: usize>(text: &str, changed: [(&str, Value); N]) -> Option<String> {
     crate::user_settings::parse(text).ok()?;
     let mut value: Value = serde_json::from_str(text).ok()?;
     let fields = value.as_object_mut()?;
-    fields.insert("language".into(), choice.language.clone().into());
-    fields.insert("appearance".into(), choice.appearance.clone().into());
+    for (name, value) in changed {
+        fields.insert(name.into(), value);
+    }
     let mut out = serde_json::to_string_pretty(&value).ok()?;
     out.push('\n');
     Some(out)
@@ -322,6 +338,35 @@ fn read_service() {
             }
         }
     });
+}
+
+/// The side panel's saved sizes. Each window reads them once, when it opens.
+pub(crate) fn saved_side_panel() -> SidePanel {
+    let sizes = match meta(SETTINGS_META).and_then(|meta| meta.get_attribute("content")) {
+        Some(content) => serde_json::from_str::<Value>(&content)
+            .ok()
+            .and_then(|mut value| serde_json::from_value(value.get_mut("sidePanel")?.take()).ok()),
+        None => stored_settings().side_panel,
+    };
+    sizes.filter(SidePanel::is_valid).unwrap_or_default()
+}
+
+pub(crate) fn save_side_panel(sizes: SidePanel) {
+    if project_window() {
+        wasm_bindgen_futures::spawn_local(async move {
+            let body = serde_json::json!({ "sidePanel": sizes }).to_string();
+            if let Ok(init) = crate::http::json_text_request("PUT", &body)
+                && let Err(error) = crate::http::fetch(SETTINGS_ENDPOINT, &init).await
+            {
+                web_sys::console::warn_1(&error.into());
+            }
+        });
+    } else if let Some(store) = local_storage() {
+        let text = store.get_item(STORE).ok().flatten();
+        if let Some(next) = text.and_then(|text| with_side_panel(&text, sizes)) {
+            let _ = store.set_item(STORE, &next);
+        }
+    }
 }
 
 fn theme() -> Theme {
@@ -602,6 +647,19 @@ mod tests {
         assert_eq!(value["projects"][0]["id"], "p1");
         assert_eq!(value["later"]["kept"], true);
         assert!(next.ends_with('\n'));
+    }
+
+    #[test]
+    fn side_panel_sizes_keep_every_other_setting() {
+        let sizes = SidePanel { width: Some(420.0), outline: None };
+        let next = with_side_panel(LISTED, sizes).unwrap();
+        let settings = crate::user_settings::parse(&next).unwrap();
+        assert_eq!(settings.side_panel, Some(sizes));
+        assert_eq!(settings.projects[0].id, "p1");
+        let value: Value = serde_json::from_str(&next).unwrap();
+        assert_eq!(value["later"]["kept"], true);
+        assert_eq!(value["sidePanel"], serde_json::json!({"width": 420.0}));
+        assert_eq!(with_side_panel("{not json", sizes), None);
     }
 
     #[test]

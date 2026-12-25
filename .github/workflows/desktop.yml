@@ -143,6 +143,9 @@ jobs:
           trunk build --release --locked --dist target/preview-release
           cargo review --mac --jobs "$(sysctl -n hw.ncpu)" --from-dist target/preview-release
 
+      - name: Edit a document in the web view that the app uses
+        run: EDITOR_DIST=target/preview-release node tests/compatibility/mac-webview-workflows.mjs
+
       - name: Create a PDF with the app's own tools, then start it
         run: |
           folder="$RUNNER_TEMP/Extracted app"

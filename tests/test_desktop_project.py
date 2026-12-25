@@ -191,7 +191,8 @@ class DesktopProjectTests(unittest.TestCase):
         change = {"language": "sv", "appearance": "dark"}
         foreign = {**auth, "Origin": "https://example.invalid"}
         self.assertEqual(self.request("/api/settings", foreign, "PUT", change)[0], 403)
-        for bad in ({"language": "xx"}, {"appearance": "blue"}, {"language": "sv", "projects": []}, {}):
+        for bad in ({"language": "xx"}, {"appearance": "blue"}, {"language": "sv", "projects": []}, {},
+                    {"sidePanel": {"width": "wide"}}, {"sidePanel": {"outline": 101}}, {"sidePanel": 3}):
             with self.subTest(bad=bad):
                 self.assertEqual(self.request("/api/settings", auth, "PUT", bad)[0], 400)
         self.assertFalse(settings.exists())
@@ -226,6 +227,12 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertNotIn("projects", json.loads(body))
         saved = json.loads(settings.read_text(encoding="utf-8"))
         self.assertEqual((saved["appearance"], saved["projects"]), ("dark", [listed]))
+        sizes = {"width": 512.5, "outline": 60.0}
+        status, _, body = self.request("/api/settings", auth, "PUT", {"sidePanel": sizes})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(self.settings_meta(auth)), {"language": "en", "appearance": "dark", "sidePanel": sizes})
+        saved = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual((saved["sidePanel"], saved["projects"]), (sizes, [listed]))
         self.assertNotIn(b"elsewhere", self.request("/", auth)[2])
 
     def test_unreadable_settings_are_left_untouched(self):

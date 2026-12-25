@@ -8,7 +8,10 @@ Programmet kommer ihåg dina val. Språket i själva manualen ändras inte.
 Arbeta i **Formaterad text**. Klicka där du vill skriva eller markera text
 som du vill formatera. När du klickar i en lista, en tabell eller på en
 bild visas verktygen för den under **Egenskaper**. Under **Disposition**
-kan du klicka på en rubrik för att hoppa till avsnittet. Välj **Visa eller
+finns rubrikerna och, under varje rubrik, dess stycken, listor, tabeller,
+bilder och andra block. Klicka på en del för att hoppa till den. Då visas
+verktygen för den under **Egenskaper**. Välj **Bara rubriker** om dokumentet
+är långt. Dra i panelens kanter för att ändra storleken. Välj **Visa eller
 dölj sidopanelen** om du behöver mer plats.
 
 Med tangentbordet når du verktygsfältet med **Alt+F10**. Gå till en meny

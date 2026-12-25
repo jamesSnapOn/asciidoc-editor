@@ -29,6 +29,12 @@ pub(crate) fn json_request_with_variant(
         Reflect::set(&body, &"variant".into(), &variant).map_err(failure)?;
     }
     let body = JSON::stringify(&body).map_err(failure)?;
+    json_text_request(method, &String::from(body))
+}
+
+/// A request whose JSON is already written out.
+pub(crate) fn json_text_request(method: &str, body: &str) -> Result<RequestInit, String> {
+    let failure = |_| "Could not prepare the project service request.".to_string();
     let headers = Headers::new().map_err(failure)?;
     headers
         .set("Content-Type", "application/json")
@@ -36,7 +42,7 @@ pub(crate) fn json_request_with_variant(
     let init = request();
     init.set_method(method);
     init.set_headers(headers.as_ref());
-    init.set_body(body.as_ref());
+    init.set_body(&body.into());
     Ok(init)
 }
 

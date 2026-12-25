@@ -215,14 +215,15 @@ Hide `mode` to keep the initial view chosen by `richText`.
 
 The standalone editor follows the system by default. Its globe menu saves
 the interface language and appearance in `localStorage["ade_settings"]`,
-with the start screen's project list. In the desktop app, they're saved in
-the app's `settings.json` instead. Earlier versions kept the choices in
-the `ade_language` and `ade_theme` cookies. In the browser, the first start
-copies them into `ade_settings`. In the desktop app, the start screen
-copies them into `settings.json` the first time it opens and then deletes
-the cookies. The editor no longer writes those cookies.
-An embedded editor defaults to dark mode. Set `theme: "auto"` to follow
-`prefers-color-scheme`.
+with the side panel's sizes and the start screen's project list. In the
+desktop app, they're saved in the app's `settings.json` instead. Earlier
+versions kept the choices in the `ade_language` and `ade_theme` cookies. In
+the browser, the first start copies them into `ade_settings`. In the
+desktop app, the start screen copies them into `settings.json` the first
+time it opens and then deletes the cookies. The editor no longer writes
+those cookies.
+An embedded editor doesn't read or save these settings. It defaults to dark
+mode. Set `theme: "auto"` to follow `prefers-color-scheme`.
 The document page stays white unless you override its preview colours.
 Set CSS custom properties on the editor element or an ancestor.
 

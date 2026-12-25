@@ -5,7 +5,6 @@
   --active-tint: color-mix(in srgb, var(--_ade-accent) 11%, var(--_ade-bg));
   --hover-tint: color-mix(in srgb, var(--_ade-fg) 6%, var(--_ade-bg));
   --sheet-edge: 1px solid var(--_ade-border);
-  --dock-width: clamp(314px, 26cqw, 380px);
 }
 .asciidoc-editor[data-ade-theme="light"] {
   --_ade-bg-context: var(--ade-bg-context, #edf0f3);
@@ -17,6 +16,11 @@
   --_ade-selection: var(--ade-selection, #c0e8e2);
 }
 .asciidoc-editor .workspace-body {
+  /* Dragging the panel's borders sets --dock-chosen and --outline-chosen.
+     The document always keeps two fifths of the window. */
+  --dock-min: 310px;
+  --dock-default: clamp(314px, 26cqw, 380px);
+  --dock-width: clamp(var(--dock-min), var(--dock-chosen, var(--dock-default)), max(var(--dock-min), 60cqw));
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -38,7 +42,7 @@
   border-bottom: 0;
   box-shadow: 0 2px 6px color-mix(in srgb, var(--_ade-shadow) 40%, transparent);
 }
-.asciidoc-editor :is(.pdf-hidden, .dock-closed, .context.inactive),
+.asciidoc-editor :is(.pdf-hidden, .dock-closed),
 .asciidoc-editor .workspace-body:has(.pdf-pane:not(.pdf-hidden)) .panel { display: none !important; }
 .asciidoc-editor .pdf-pane { grid-area: 1 / 1 / -1 / -1; }
 .asciidoc-editor .pdf-pane .pdf-profile { white-space: normal; flex: 1; }
@@ -228,32 +232,100 @@
 .asciidoc-editor .text-style-menu .command-list { width: 190px; }
 .asciidoc-editor .text-style-menu .command-list .button:last-child { border-top: var(--sheet-edge); }
 
-/* The selection changes the contents of the dock, never its width. */
+/* The selection changes the contents of the dock, never its size. Outline is
+   above Properties, and each scrolls by itself under its heading. */
 .asciidoc-editor .selection-dock {
   grid-area: 1 / 2;
+  position: relative;
+  min-height: 0;
   width: var(--dock-width);
   display: flex;
   flex-direction: column;
   background: var(--_ade-bg);
   border-inline-start: var(--sheet-edge);
 }
-.asciidoc-editor .dock-tabs {
+.asciidoc-editor .dock-section {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.asciidoc-editor .dock-outline {
+  flex: none;
+  height: clamp(110px, var(--outline-chosen, 45%), max(110px, 100% - 150px));
+}
+.asciidoc-editor .dock-properties { flex: 1; }
+.asciidoc-editor .dock-heading {
   flex: none;
   display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 4px 12px 4px 22px;
   border-bottom: var(--sheet-edge);
-  padding: 0 12px;
 }
-.asciidoc-editor .dock-tabs .button {
+.asciidoc-editor .dock-heading h2 {
   flex: 1;
-  border-radius: 0;
-  padding: 13px 4px;
-  color: var(--_ade-fg-dim);
-}
-.asciidoc-editor .dock-tabs .button[aria-pressed="true"] {
-  color: var(--_ade-accent);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--_ade-fg);
+  font: inherit;
   font-weight: 650;
-  box-shadow: inset 0 -2px var(--_ade-accent);
 }
+.asciidoc-editor .dock-heading h2 .editor-icon { color: var(--_ade-fg-dim); }
+.asciidoc-editor .selection-dock .dock-heading .button.icon {
+  width: 30px;
+  padding: 6px;
+  justify-content: center;
+  color: var(--_ade-accent);
+}
+/* The line is thin and the area that takes the pointer is not. */
+.asciidoc-editor .dock-resizer {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.asciidoc-editor .dock-split-resizer {
+  flex: none;
+  height: 9px;
+  display: grid;
+  place-items: center;
+  cursor: row-resize;
+  background: var(--_ade-bg-raised);
+  border-block: var(--sheet-edge);
+}
+.asciidoc-editor .dock-split-resizer::before {
+  content: "";
+  width: 32px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--_ade-fg-dim);
+  opacity: .55;
+}
+/* Above an open property sheet, which has the same width as the panel. */
+.asciidoc-editor .dock-width-resizer {
+  position: absolute;
+  z-index: 21;
+  inset-block: 0;
+  left: -5px;
+  width: 9px;
+  cursor: col-resize;
+}
+.asciidoc-editor .dock-width-resizer::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 3px;
+  width: 3px;
+  background: transparent;
+}
+.asciidoc-editor .dock-resizer:is(:hover, .dragging, :focus-visible)::before {
+  background: var(--_ade-accent);
+  opacity: 1;
+}
+.asciidoc-editor .dock-resizer:focus-visible { outline: 2px solid var(--_ade-accent); outline-offset: -2px; }
 .asciidoc-editor .selection-dock :is(.toolbar.context, .section-tree) {
   flex: 1;
   min-height: 0;
@@ -285,12 +357,6 @@
   background: var(--_ade-fg-dim);
   border-radius: 50%;
   opacity: .65;
-}
-.asciidoc-editor .selection-dock .button.outline-add {
-  flex: none;
-  border: var(--sheet-edge);
-  margin: 12px 16px 16px;
-  color: var(--_ade-accent);
 }
 .asciidoc-editor .selection-dock .context .chip {
   color: var(--_ade-fg);
@@ -374,7 +440,7 @@
 @container editor (width < 860px) {
   .asciidoc-editor .workspace-bar .file-row { flex-wrap: wrap; }
   .asciidoc-editor .workspace-bar .menu-tools { order: 2; }
-  .asciidoc-editor .workspace-body { --dock-width: clamp(220px, 40cqw, 310px); }
+  .asciidoc-editor .workspace-body { --dock-min: 220px; --dock-default: clamp(220px, 40cqw, 310px); }
   .asciidoc-editor .workspace-bar .command-row .tools { flex-wrap: wrap; }
 }
 
@@ -394,6 +460,34 @@
   background: transparent;
   border: 1px solid var(--_ade-fg-dim);
 }
+.asciidoc-editor .selection-dock .section-tree .button.outline-block {
+  padding-block: 4px;
+  gap: 8px;
+  color: var(--_ade-fg-dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+.asciidoc-editor .selection-dock .section-tree .button.outline-block::before { display: none; }
+.asciidoc-editor .section-tree .outline-block .editor-icon { width: 14px; height: 14px; }
+.asciidoc-editor .section-tree .outline-block span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .section-tree .outline-block b { color: var(--_ade-fg); font-weight: 550; }
+.asciidoc-editor .selection-dock .section-tree .button[aria-current="true"] { background: var(--active-tint); }
+.asciidoc-editor .selection-dock .button.outline-filter {
+  padding: 3px 8px;
+  border: var(--sheet-edge);
+  border-radius: 6px;
+  color: var(--_ade-fg-dim);
+  font-size: 12px;
+}
+.asciidoc-editor .selection-dock .button.outline-filter[aria-pressed="true"] {
+  color: var(--_ade-accent);
+  background: var(--active-tint);
+}
 .asciidoc-editor .workspace-bar .command-menu[data-align="start"] .command-list { left: 0; right: auto; }
 .asciidoc-editor .workspace-bar .command-menu[data-align="end"] .command-list { left: auto; right: 0; }
 .asciidoc-editor .workspace-body .dock-switch {
@@ -405,7 +499,7 @@
   padding: 6px;
   z-index: 1;
 }
-.asciidoc-editor .workspace-body:has(.dock-switch) .dock-tabs { padding-right: 40px; }
+.asciidoc-editor .workspace-body:has(.dock-switch) .dock-section:nth-child(2) > .dock-heading { padding-right: 40px; }
 
 .asciidoc-editor .workspace-bar .project-browser {
   font-weight: 650;
@@ -570,8 +664,7 @@
 }
 
 /* Each file keeps its mounted canvas. Only the active editor occupies space. */
-body[data-ade-workspace] > [hidden],
-.asciidoc-editor > .document-tabs[hidden] { display: none !important; }
+body[data-ade-workspace] > [hidden] { display: none !important; }
 .asciidoc-editor > .document-tabs {
   flex: none;
   display: flex;
@@ -611,11 +704,11 @@ body[data-ade-workspace] > [hidden],
 .document-tabs .close-tab { font-size: 18px; padding: 0 6px; border-radius: 4px; }
 .document-tabs .close-tab:hover { background: var(--hover-tint); color: var(--_ade-fg); }
 
-/* With a single file the tab strip is hidden and the filename stays in the bar. */
-.asciidoc-editor > .document-tabs:not([hidden]) ~ .workspace-bar .file-row .file-name {
+/* The tab already names the file, even when only one is open. */
+.asciidoc-editor > .document-tabs ~ .workspace-bar .file-row .file-name {
   display: none;
 }
-.asciidoc-editor > .document-tabs:not([hidden]) ~ .workspace-bar .file-row .spacer {
+.asciidoc-editor > .document-tabs ~ .workspace-bar .file-row .spacer {
   display: block;
 }
 .asciidoc-editor .project-anchor { position: relative; }

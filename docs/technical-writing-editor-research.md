@@ -26,7 +26,7 @@ and [Hashnode](https://mobbin.com/screens/a8be3897-d626-4394-b735-e5fded119dbf) 
 | Write and format | Second row with **Undo**, **Redo**, the current paragraph style, text styles, lists, links, tables and images. |
 | Add structure or special content | **Insert** includes **Add section**, **Insert block…**, **Insert inline element…** and **Page break**. |
 | Set publication options or review a draft | **Document** holds **Document settings** and **PDF publishing layout…**. **Review** holds comments and conditions. |
-| Navigate or edit an object | The right panel has **Outline** for headings and **Properties** for the selection. **Toggle side panel** hides or shows both. |
+| Navigate or edit an object | The right panel has **Outline** for the headings and blocks of the document and **Properties** for the selection below it. Drag the borders to resize them. **Toggle side panel** hides or shows both. |
 
 ## Technical writer review
 

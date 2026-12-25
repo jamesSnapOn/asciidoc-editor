@@ -2072,7 +2072,12 @@ pub fn focus_table(document: &Document, line: usize) -> Option<()> {
     let table = content_of(document)?
         .query_selector(&format!("table[data-source-line=\"{line}\"]"))
         .ok()??;
-    let cell = table.query_selector(&format!("[{LINE}]")).ok()??;
+    focus_first_cell(document, &table)
+}
+
+/// Puts the caret in a table's first cell, not in its title.
+pub(crate) fn focus_first_cell(document: &Document, table: &Element) -> Option<()> {
+    let cell = table.query_selector(&format!(":is(td, th) [{LINE}], :is(td, th)[{LINE}]")).ok()??;
     focus_table_cell(document, &cell);
     Some(())
 }

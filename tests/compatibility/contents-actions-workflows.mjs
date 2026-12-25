@@ -59,7 +59,6 @@ export function contentsActionsWorkflows({open, save, assertSaved, documentBytes
         const header = controls.getByRole("checkbox", {name: "Hide printed header", exact: true});
         const footer = controls.getByRole("checkbox", {name: "Hide printed footer", exact: true});
         const openProperties = async () => {
-            await page.locator(".dock-tabs").getByText("Outline", {exact: true}).click();
             await page.getByRole("button", {name: "Placed contents properties…", exact: true}).click();
         };
         await open(page, "placed-contents-settings", original, title);

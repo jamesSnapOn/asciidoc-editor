@@ -46,6 +46,8 @@ try {
     await formatSelection(page);
     await exerciseRollover(page);
     if (projectUrl) await exercisePublication(page);
+    await exerciseOutline(page);
+    await exerciseBorders(browser);
     await exerciseEmbedded(page);
     assert.deepEqual(violations, [], "Source was used during a visual workflow");
     assert.deepEqual(errors, [], "uncaught errors in the workspace");
@@ -57,8 +59,6 @@ try {
 async function exerciseDock(page) {
     const dock = page.locator(".selection-dock");
     const toggle = button(page, "Toggle side panel");
-    const outline = button(dock, "Outline");
-    const properties = button(dock, "Properties");
     const nav = dock.getByRole("navigation", { name: "Document outline" });
     const context = dock.locator(".toolbar.context");
     await dock.waitFor();
@@ -69,19 +69,142 @@ async function exerciseDock(page) {
     await toggle.click();
     await dock.waitFor();
     assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-    await properties.click();
-    await context.waitFor();
-    assert.equal(await properties.getAttribute("aria-pressed"), "true");
-    assert.equal(await nav.isVisible(), false);
-    await outline.click();
     await nav.waitFor();
-    assert.equal(await outline.getAttribute("aria-pressed"), "true");
-    assert.equal(await context.isVisible(), false);
+    await context.getByText("Select text or an object on the page to see its editing tools.").waitFor();
     await button(nav, "Getting started").click();
     const heading = canvas(page).getByRole("heading", { name: "Getting started", exact: true });
-    await context.waitFor();
+    await button(context, "Section properties").waitFor();
     assert(await heading.evaluate(el => el === el.ownerDocument.activeElement), "outline focuses its heading");
-    assert.equal(await properties.getAttribute("aria-pressed"), "true");
+    assert(await nav.isVisible(), "Outline and Properties are shown together");
+}
+
+// Outline lists every part of the document. Choosing one makes it the active
+// part on the page and shows what can be changed about it.
+async function exerciseOutline(page) {
+    const text = `= Pump check
+
+Read this first.
+
+== Setup
+
+* Open the valve
+* Wait
++
+Attached advice.
+
+.Readings
+|===
+|Point |Value
+
+|Inlet |4 bar
+|===
+
+image::missing.png[Floor plan]
+
+[WARNING]
+====
+Hot surface.
+====
+
+=== Start
+
+[source,sh]
+----
+start --now
+----
+
+[%collapsible]
+.More
+====
+Folded text.
+====
+
+'''
+
+Last words.
+`;
+    await page.locator('.asciidoc-editor:not([hidden]) input[accept=".adoc,.asciidoc,.asc,.txt"]').setInputFiles({
+        name: "pump check.adoc", mimeType: "text/plain", buffer: Buffer.from(text),
+    });
+    const frame = canvas(page);
+    await frame.getByRole("heading", { name: "Pump check", exact: true }).waitFor();
+    const dock = page.locator(".asciidoc-editor:not([hidden]) .selection-dock");
+    const nav = dock.getByRole("navigation", { name: "Document outline" });
+    const context = dock.locator(".toolbar.context");
+    const entries = () => nav.locator("[data-depth]").evaluateAll(items => items.map(item =>
+        "  ".repeat(item.dataset.depth - 1) + (item.getAttribute("aria-label") ?? item.textContent)));
+    await nav.getByRole("button", {name: "Pump check", exact: true}).waitFor();
+    assert.deepEqual(await entries(), [
+        "Pump check",
+        "  Paragraph: Read this first.",
+        "  Setup",
+        "    Bulleted list: Open the valve",
+        "      Paragraph: Attached advice.",
+        "    Table: Readings",
+        "    Image: Floor plan",
+        "    Warning: Hot surface.",
+        "      Paragraph: Hot surface.",
+        "    Start",
+        "      Code block: start --now",
+        "      Collapsible block: More",
+        "        Paragraph: Folded text.",
+        "      Thematic break",
+        "      Paragraph: Last words.",
+    ]);
+    const marked = () => nav.locator("[aria-current=true]").evaluateAll(items =>
+        items.map(item => item.getAttribute("aria-label") ?? item.textContent));
+    const expectMarked = async name => {
+        for (const end = Date.now() + 5000; Date.now() < end; await page.waitForTimeout(50)) {
+            if ((await marked()).join() === name) return;
+        }
+        assert.deepEqual(await marked(), [name]);
+    };
+    // The caret goes into the text of a container, so that text is current.
+    for (const [entry, target, command, current = entry] of [
+        ["Paragraph: Read this first.", ".paragraph p", "Paragraph properties"],
+        ["Bulleted list: Open the valve", ".ulist p", "Insert item after"],
+        ["Table: Readings", "table.tableblock th", "Insert row after"],
+        ["Image: Floor plan", ".imageblock", "Edit image"],
+        ["Warning: Hot surface.", ".admonitionblock .paragraph p", "Container style", "Paragraph: Hot surface."],
+        ["Code block: start --now", ".listingblock pre", "Callouts"],
+        ["Collapsible block: More", "details .paragraph p", "Container style", "Paragraph: Folded text."],
+        ["Thematic break", "[data-edit-break]", "Organize block"],
+        ["Start", "h3", "Section properties"],
+    ]) {
+        await button(nav, entry).click();
+        await context.waitFor();
+        const active = frame.locator(target).first();
+        assert(await active.evaluate(node => node === node.ownerDocument.activeElement
+            || node.ownerDocument.activeElement.matches("ul, ol") && node.ownerDocument.activeElement.contains(node)),
+        `${entry} is active on the page`);
+        assert(await active.evaluate(node => node.checkVisibility()), `${entry} is visible`);
+        await context.getByText(command, { exact: true }).first().waitFor();
+        await expectMarked(current);
+        assert.deepEqual(await marked(), [current]);
+    }
+    // It works the other way too: the outline follows the caret and the text.
+    const last = frame.getByText("Last words.", {exact: true});
+    await nav.evaluate(tree => { tree.scrollTop = 0; });
+    await last.click();
+    await expectMarked("Paragraph: Last words.");
+    // The outline scrolls to the current part in the next frame.
+    await page.waitForFunction(() => {
+        const tree = document.querySelector(".asciidoc-editor:not([hidden]) .section-tree");
+        const [shown, entry] = [tree, tree.querySelector("[aria-current=true]")].map(node => node.getBoundingClientRect());
+        return entry.top >= shown.top - 1 && entry.bottom <= shown.bottom + 1;
+    });
+    await last.press("End");
+    await page.keyboard.type(" Done");
+    await expectMarked("Paragraph: Last words. Done");
+    const only = button(dock, "Headings only");
+    await only.click();
+    assert.equal(await only.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await entries(), ["Pump check", "  Setup", "    Start"]);
+    await expectMarked("Start");
+    await only.click();
+    await expectMarked("Paragraph: Last words. Done");
+    assert.equal((await entries()).length, 15);
+    await button(nav, "Start").click();
 }
 
 // Vertical scrolling is intentional in the dock. Toolbar controls, including
@@ -326,7 +449,7 @@ async function exercisePublication(page) {
     const outline = page.getByRole("navigation", { name: "Document outline" });
     await outline.locator("[data-depth]").nth(1).waitFor();
     const names = await headings.evaluateAll(items => items.map(h => h.textContent.trim()).filter(Boolean));
-    const links = outline.locator("button[data-depth]");
+    const links = outline.locator("button[data-heading]");
     assert.deepEqual(await links.allTextContents(), names);
     const index = await headings.evaluateAll(items => items.findLastIndex(h =>
         h.textContent.trim() && !h.hasAttribute("data-edit-line") && h.getBoundingClientRect().top > innerHeight));
@@ -353,6 +476,84 @@ async function exercisePublication(page) {
 
 // Mount the public API in a narrow host, independent of the desktop shell.
 // The page is fulfilled locally so the application never navigates a real site.
+// Both borders of the side panel can be dragged, or moved with the keyboard.
+// Their places are kept with the user's other settings.
+async function exerciseBorders(browser) {
+    const page = await browser.newPage({viewport: {width: 2200, height: 1300}});
+    page.setDefaultTimeout(7500);
+    const load = async () => {
+        await page.goto(url.href);
+        await openFromStart(page, {name: "borders.adoc", text: "= Borders\n\nKeep the caret here.\n"});
+        await paragraphOf(page).waitFor();
+    };
+    const shown = page.locator(".asciidoc-editor:not([hidden])");
+    const paragraphOf = page => page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe").getByText("Keep the caret here.");
+    const dock = shown.locator(".selection-dock"), outline = dock.locator(".dock-outline");
+    const side = page.getByRole("separator", {name: "Resize side panel", exact: true});
+    const split = page.getByRole("separator", {name: "Resize Outline and Properties", exact: true});
+    const sizes = async () => ({width: (await dock.boundingBox()).width, outline: (await outline.boundingBox()).height});
+    const near = (actual, expected, message) => assert(Math.abs(actual - expected) <= 2, `${message}: ${actual}, expected ${expected}`);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("ade_settings")).sidePanel);
+    const drag = async (handle, x, y) => {
+        const box = await handle.boundingBox();
+        const from = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.mouse.move(...from);
+        await page.mouse.down();
+        await page.mouse.move(from[0] + x / 2, from[1] + y / 2);
+        await page.mouse.move(from[0] + x, from[1] + y);
+        await page.mouse.up();
+        // The size is saved in the frame after the one that applies it.
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    };
+    await load();
+    await paragraphOf(page).click();
+    const before = await sizes();
+    assert.equal(await stored(), undefined);
+    // Over the document, whose frame would otherwise take the pointer.
+    await drag(side, -260, 0);
+    await drag(split, 0, 170);
+    const wide = await sizes();
+    near(wide.width, before.width + 260, "the panel is wider");
+    near(wide.outline, before.outline + 170, "Outline is taller");
+    assert(await paragraphOf(page).evaluate(node => node.ownerDocument.activeElement.contains(node)), "dragging keeps the caret");
+    await button(dock.locator(".toolbar.context"), "Paragraph properties").waitFor();
+    near((await stored()).width, wide.width, "the width is saved");
+
+    // A document in another tab has the same panel.
+    const chooser = shown.locator('input[accept=".adoc,.asciidoc,.asc,.txt"]');
+    await chooser.setInputFiles({name: "second.adoc", mimeType: "text/plain", buffer: Buffer.from("= Second\n\nKeep the caret here.\n")});
+    await page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe").getByRole("heading", {name: "Second"}).waitFor();
+    assert.deepEqual(await sizes(), wide, "opening another document leaves the borders in place");
+    await load();
+    near((await sizes()).width, wide.width, "the width is remembered");
+    near((await sizes()).outline, wide.outline, "the division is remembered");
+
+    // Neither section, nor the document, can be dragged away.
+    await drag(split, 0, 2000);
+    const properties = await dock.locator(".dock-properties").boundingBox();
+    assert(properties.height >= 130, `Properties keeps ${properties.height}px`);
+    await drag(split, 0, -2000);
+    assert((await sizes()).outline >= 100);
+    await drag(side, -3000, 0);
+    near((await sizes()).width, 2200 * .6, "the document keeps two fifths of the window");
+    near((await stored()).width, 2200 * .6, "the saved width is the one on screen");
+    await drag(side, 3000, 0);
+    near((await sizes()).width, 310, "the narrowest panel");
+
+    await split.focus();
+    const low = (await sizes()).outline;
+    await page.keyboard.press("ArrowDown");
+    await page.waitForFunction(low => document.querySelector(".asciidoc-editor:not([hidden]) .dock-outline").getBoundingClientRect().height > low + 20, low);
+    await side.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(() => document.querySelector(".asciidoc-editor:not([hidden]) .selection-dock").getBoundingClientRect().width > 330);
+    await side.dblclick();
+    await split.dblclick();
+    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem("ade_settings")).sidePanel).length === 0);
+    assert.deepEqual(await sizes(), before, "double-click restores both borders");
+    await page.close();
+}
+
 async function exerciseEmbedded(page) {
     const moduleUrl = await page.locator('link[rel=modulepreload][href*="asciidoc-editor"]').getAttribute("href");
     const wasmUrl = await page.locator('link[rel=preload][href$=".wasm"]').getAttribute("href");

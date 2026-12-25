@@ -84,6 +84,7 @@ const checks = [
     ["Workspace", "workspace-workflows.mjs", [`--url=${url}`]],
     ["Start screen", "start-screen-workflows.mjs", [`--url=${url}`]],
     ["Start screen of the project service", "project-launcher-workflows.mjs", []],
+    ["Mac web view", "mac-webview-workflows.mjs", []],
 ];
 const only = process.argv.slice(2);
 const results = [];

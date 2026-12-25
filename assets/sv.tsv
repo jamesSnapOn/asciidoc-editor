@@ -819,6 +819,7 @@ Double plus (++)	Dubbla plustecken (++)
 Double semicolon (;;)	Dubbla semikolon (;;)
 Download PDF	Ladda ned PDF
 Draft changed. Refresh to see the current pages.	Utkastet har ändrats. Uppdatera för att se de aktuella sidorna.
+Drag to resize. Double-click to reset.	Dra för att ändra storlek. Dubbelklicka för att återställa.
 Drag to resize. Press Enter for image dimensions.	Dra för att ändra storlek. Tryck på Retur för att ange mått.
 Droid Sans Mono	Droid Sans Mono
 Drop the image on an editable paragraph, heading or list in this document.	Släpp bilden på en redigerbar punkt, rubrik eller lista i detta dokument.
@@ -1132,7 +1133,7 @@ Heading nesting	Rubriknivåer
 Heading offset	Förskjutning av rubriknivå
 Heading {}	Rubrik {}
 Headings	Rubriker
-Headings will appear here as you write.	Här visas rubrikerna medan du skriver.
+Headings only	Bara rubriker
 Height (px)	Höjd (px)
 Hide	Dölj
 Hide book part label	Dölj benämning för bokdel
@@ -1887,7 +1888,9 @@ Reset {}	Återställ {}
 Reset {} caption	Återställ {} bildtext
 Reset {} caption label	Återställ {} caption etikett
 Reset {} reference prefix	Återställ {} referensprefix
+Resize Outline and Properties	Ändra storlek på Disposition och Egenskaper
 Resize image	Ändra bildstorlek
+Resize side panel	Ändra sidopanelens storlek
 Return filename, content and matching project catalog record.	Returnera filnamn, innehåll och matchning av projektkatalogrekord.
 Reuse tag…	Tagg för återanvändning…
 Review	Granska
@@ -2940,3 +2943,4 @@ Cannot read .asciidoc-editor.json: {}	Det går inte att läsa .asciidoc-editor.j
 Cannot read .asciidoc-editor.json as UTF-8 text: {}	Det går inte att läsa .asciidoc-editor.json som UTF-8-text: {}
 The settings file cannot be read, so it was left unchanged.	Inställningsfilen går inte att läsa, så den lämnades oförändrad.
 The settings file cannot be read or moved aside, so it was left unchanged.	Inställningsfilen går inte att läsa eller flytta undan, så den lämnades oförändrad.
+The parts of your document appear here as you write.	Här visas dokumentets delar medan du skriver.

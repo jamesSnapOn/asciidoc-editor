@@ -12,6 +12,8 @@ use web_sys::{
 };
 
 use crate::{
+    outline,
+    side_panel,
     command_menu, editor_icon::icon,
     authoring_panel::{
         AttributeAction, BlockPropertiesPanel, CalloutsPanel, CellPropertiesPanel,
@@ -270,8 +272,20 @@ const ADMONITION_ICONS: [(&str, &str); 5] = [
 
 /// Re-rendering on every keystroke is wasteful; this is short enough to feel live.
 const RENDER_DEBOUNCE: Duration = Duration::from_millis(150);
+const OUTLINE_DEBOUNCE: Duration = Duration::from_millis(200);
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 const PREVIEW_URL: &str = "about:srcdoc";
+
+/// What a project's canvas may do. `allow-scripts` is there for the editor, not
+/// for the document: WebKit, which the Mac app runs on, calls no event listener
+/// in a frame without it, not even the ones the editor adds from outside.
+/// Never leave it without [`PROJECT_POLICY`].
+const PROJECT_SANDBOX: &str = "allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads";
+
+/// Keeps raw HTML in a project document inert. A script there would run with
+/// the editor's own access to the project files. A nested frame would inherit
+/// `allow-scripts`, so frames and embedded objects are refused as well.
+const PROJECT_POLICY: &str = "script-src 'none'; frame-src 'none'; object-src 'none'";
 
 /// The preview iframe is built once and then mutated in place. Re-assigning
 /// `srcdoc` would reload it and throw away the scroll position on every render.
@@ -281,13 +295,20 @@ const PREVIEW_URL: &str = "about:srcdoc";
 /// Content-Security-Policy does not allow inline styles — and the iframe
 /// inherits the page's policy. Given a base, relative targets in the document
 /// resolve against it rather than against the page.
-fn preview_shell(base: Option<&str>) -> String {
+///
+/// A `project` canvas also carries [`PROJECT_POLICY`].
+fn preview_shell(base: Option<&str>, project: bool) -> String {
+    let policy = if project {
+        format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{PROJECT_POLICY}\">")
+    } else {
+        String::new()
+    };
     let base = base.map_or_else(String::new, |base| {
         format!("<base href=\"{}\">", escape_attribute(base))
     });
 
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\">{base}</head><body class=\"article\"><div id=\"content\"></div></body></html>"
+        "<!doctype html><html><head><meta charset=\"utf-8\">{policy}{base}</head><body class=\"article\"><div id=\"content\"></div></body></html>"
     )
 }
 
@@ -470,7 +491,9 @@ pub fn App(
     let link_actions = RwSignal::new(Vec::<link_controls::Control>::new());
     let preview_source = StoredValue::new(String::new());
     let preview_mode = StoredValue::new(None::<Mode>);
-    let outline = RwSignal::new(Vec::<(u32, usize, String)>::new());
+    let outline = RwSignal::new(Vec::<outline::Entry>::new());
+    let outline_part = RwSignal::new(None::<u32>);
+    let outline_headings_only = RwSignal::new(false);
     let templates = StoredValue::new(document_templates(pdf_preview.as_ref()));
     let active_styles = RwSignal::new(Vec::<named_styles::NamedStyle>::new());
     let bound_document = project
@@ -660,7 +683,52 @@ pub fn App(
     let bar = NodeRef::<html::Div>::new();
     command_menu::attach(bar);
     let dock_closed = RwSignal::new(!toolbar.shows(Item::Headings));
-    let outline_active = RwSignal::new(toolbar.shows(Item::Headings));
+    let panel_sizes = side_panel::sizes();
+    let shows_outline = toolbar.shows(Item::Headings);
+    // Marks the part that holds the caret. With only headings listed, that's
+    // the heading it is under.
+    let shown_part = StoredValue::new_local(Selector::new(move || {
+        let part = outline_part.get()?;
+        if !outline_headings_only.get() {
+            return Some(part);
+        }
+        outline.with(|entries| {
+            entries.iter().rfind(|entry| entry.index <= part && entry.block.is_none()).map(|entry| entry.index)
+        })
+    }));
+    let find_outline_part = move || {
+        let part = preview_content(frame).and_then(|content| outline::current(&content));
+        if part != outline_part.get_untracked() {
+            outline_part.set(part);
+            if part.is_some() {
+                request_animation_frame(move || reveal_current_entry(frame));
+            }
+        }
+    };
+    let read_outline = move |content: &Element| {
+        let entries = outline::read(content);
+        if outline.with_untracked(|shown| *shown != entries) {
+            outline.set(entries);
+        }
+        find_outline_part();
+    };
+    // Follow typing and the caret between renders of the page.
+    let outline_timer = StoredValue::new(None::<TimeoutHandle>);
+    let follow_outline = move || {
+        if let Some(handle) = outline_timer.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+        outline_timer.set_value(set_timeout_with_handle(move || {
+            if let Some(content) = preview_content(frame) {
+                read_outline(&content);
+            }
+        }, OUTLINE_DEBOUNCE).ok());
+    };
+    on_cleanup(move || {
+        if let Some(handle) = outline_timer.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+    });
     let filename = move || local_filename.get().unwrap_or_else(|| original_filename.get_value());
     let choose_folder = move |target: &str| {
         let name = local_filename.get_untracked().unwrap_or_else(|| original_filename.get_value());
@@ -1316,8 +1384,8 @@ pub fn App(
             };
             toc_title.set_value(preview.toc_title);
             has_placed_contents.set(preview.has_placed_contents);
-            if rich && outline_active.get_untracked() {
-                outline.set(navigation_headings(&content));
+            if rich && shows_outline {
+                read_outline(&content);
             }
             link_actions.set(actions);
             rendered_link_targets.set_value(preview.reference_targets);
@@ -6013,8 +6081,16 @@ pub fn App(
             });
             wysiwyg::listen(&document, "focusin", move |_: Event| {
                 command_menu::leave(bar);
-                outline_active.set(false);
+                if shows_outline {
+                    find_outline_part();
+                    follow_outline();
+                }
             });
+            if shows_outline {
+                for change in ["input", "focusout"] {
+                    wysiwyg::listen(&document, change, move |_: Event| follow_outline());
+                }
+            }
             wysiwyg::listen(&document, "keydown", move |event: KeyboardEvent| {
                 if command_menu::from_canvas(bar, &event) || dismiss_image_on_escape(&event) {
                     event.stop_immediate_propagation();
@@ -6941,7 +7017,8 @@ pub fn App(
         </div>
         </Show>
 
-        <div class="workspace-body">
+        <div class="workspace-body" style=("--dock-chosen", move || panel_sizes.width())
+            style=("--outline-chosen", move || panel_sizes.outline())>
         <Show when=is_rich>
             {toolbar.is_empty(true).then(|| view! {
                 <button class="button dock-switch" class:pdf-hidden=pdf_open
@@ -6953,46 +7030,78 @@ pub fn App(
             })}
             <aside class="selection-dock" class:pdf-hidden=pdf_open class:dock-closed=move || dock_closed.get()
                 aria-label=tr("Side panel")>
-                <div class="dock-tabs">
-                    {toolbar.shows(Item::Headings).then(|| view! {
-                        <button class="button" aria-pressed=move || outline_active.get().to_string()
-                            on:mousedown=|event| event.prevent_default()
-                            on:click=move |_| {
-                                outline.set(preview_content(frame).map(|content| navigation_headings(&content)).unwrap_or_default());
-                                outline_active.set(true);
-                            }
-                        >{icon("outline")}{tr("Outline")}</button>
-                    })}
-                    <button class="button" aria-pressed=move || (!outline_active.get()).to_string()
-                        on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| outline_active.set(false)
-                    >{icon("sliders")}{tr("Properties")}</button>
-                </div>
-                <Show when=move || outline_active.get()>
-                    <nav class="section-tree" aria-label=tr("Document outline")>
-                        <Show when=move || has_placed_contents.get()>
-                            <button type="button" class="button" on:click=move |_| open_placed_contents()
-                            >{tr("Placed contents properties…")}</button>
-                        </Show>
-                        {move || outline.with(|headings| if headings.is_empty() {
-                            view! { <p class="hint">{tr("Headings will appear here as you write.")}</p> }.into_any()
-                        } else {
-                            headings.iter().map(|(index, depth, label)| {
-                                let (index, depth, label) = (*index, *depth, label.clone());
-                                view! {
-                                    <button type="button" class="button" data-depth=depth
-                                        style:padding-inline-start=format!("{}px", 12 + depth.saturating_sub(2) * 14)
-                                        on:click=move |_| navigate_heading(frame, index)
-                                    >{label}</button>
-                                }
-                            }).collect_view().into_any()
-                        })}
-                    </nav>
-                    <button class="button outline-add" on:mousedown=|event| event.prevent_default()
-                        on:click=move |_| open_section_panel()
-                    >{icon("plus")}{tr("New section")}</button>
-                </Show>
-                <div class="toolbar context" class:inactive=move || outline_active.get()
+                <side_panel::Resizer sizes=panel_sizes border=side_panel::Border::Width/>
+                {toolbar.shows(Item::Headings).then(|| view! {
+                    <section class="dock-section dock-outline">
+                        <header class="dock-heading">
+                            <h2>{icon("outline")}{tr("Outline")}</h2>
+                            <Show when=move || outline.with(|entries| entries.iter().any(|entry| entry.block.is_some()))>
+                                <button type="button" class="button outline-filter"
+                                    aria-pressed=move || outline_headings_only.get().to_string()
+                                    on:mousedown=|event| event.prevent_default()
+                                    on:click=move |_| outline_headings_only.update(|only| *only = !*only)
+                                >{tr("Headings only")}</button>
+                            </Show>
+                            <button type="button" class="button icon" title=tr("New section") aria-label=tr("New section")
+                                on:mousedown=|event| event.prevent_default()
+                                on:click=move |_| open_section_panel()
+                            >{icon("plus")}</button>
+                        </header>
+                        <nav class="section-tree" aria-label=tr("Document outline")>
+                            <Show when=move || has_placed_contents.get()>
+                                <button type="button" class="button" on:click=move |_| open_placed_contents()
+                                >{tr("Placed contents properties…")}</button>
+                            </Show>
+                            {move || outline.with(|entries| if entries.is_empty() {
+                                view! { <p class="hint">{tr("The parts of your document appear here as you write.")}</p> }.into_any()
+                            } else {
+                                let headings_only = outline_headings_only.get();
+                                entries.iter().filter(|entry| !headings_only || entry.block.is_none()).cloned().map(|entry| {
+                                    let index = Some(entry.index);
+                                    let shown_part = shown_part.get_value();
+                                    let current = move || shown_part.selected(&index).then_some("true");
+                                    let inset = format!("{}px", 12 + entry.depth.saturating_sub(2) * 14);
+                                    let depth = entry.depth;
+                                    let text = entry.text.clone();
+                                    let block = entry.block;
+                                    let open = move |_| if let Some(content) = preview_content(frame) {
+                                        outline::activate(&content, &entry);
+                                    };
+                                    // Keep the page's selection until the part is active, and
+                                    // never let WebKit settle the page between press and click.
+                                    let press = |event: MouseEvent| event.prevent_default();
+                                    match block {
+                                        None => view! {
+                                            <button type="button" class="button" data-heading data-depth=depth aria-current=current
+                                                style:padding-inline-start=inset on:mousedown=press on:click=open>{text}</button>
+                                        }.into_any(),
+                                        Some((kind, glyph)) => {
+                                            let shown = text.clone();
+                                            let name = move || {
+                                                let kind = crate::i18n::text(kind);
+                                                if text.is_empty() { kind } else { format!("{kind}: {text}") }
+                                            };
+                                            // A paragraph is recognizable by its text alone.
+                                            let labelled = kind != "Paragraph" || shown.is_empty();
+                                            view! {
+                                                <button type="button" class="button outline-block" data-depth=depth aria-current=current
+                                                    style:padding-inline-start=inset title=name.clone() aria-label=name
+                                                    on:mousedown=press on:click=open>
+                                                    {icon(glyph)}
+                                                    <span>{labelled.then(|| view! { <b>{tr(kind)}</b>" " })}{shown}</span>
+                                                </button>
+                                            }.into_any()
+                                        }
+                                    }
+                                }).collect_view().into_any()
+                            })}
+                        </nav>
+                    </section>
+                    <side_panel::Resizer sizes=panel_sizes border=side_panel::Border::Split/>
+                })}
+                <section class="dock-section dock-properties">
+                <header class="dock-heading"><h2>{icon("sliders")}{tr("Properties")}</h2></header>
+                <div class="toolbar context"
                     role="toolbar" aria-label=tr("This block")>
                     <Show when=move || active_included_code.get()>
                         <button class="button" on:mousedown=|event| event.prevent_default()
@@ -7680,6 +7789,7 @@ pub fn App(
                     }}
                     </Show>
                 </div>
+                </section>
             </aside>
         </Show>
 
@@ -8112,8 +8222,8 @@ pub fn App(
             <div class="preview" data-document-filename=move || local_filename.get()>
                 <iframe
                     node_ref=frame title=tr("Document canvas")
-                    sandbox=project_composition.then_some("allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads")
-                    srcdoc=preview_shell(base.as_deref())
+                    sandbox=project_composition.then_some(PROJECT_SANDBOX)
+                    srcdoc=preview_shell(base.as_deref(), project_composition)
                     on:load=move |_| on_preview_load()
                 />
             </div>
@@ -8923,43 +9033,21 @@ fn focus_block(frame: NodeRef<html::Iframe>, content: &Element, line: usize) {
     wysiwyg::focus(&document, &block);
 }
 
-// Navigation follows the rendered document, including headings from included
-// files. A line number alone can refer to several different files. The index
-// belongs only to this render, and is never used for a source change.
-const CANVAS_HEADINGS: &str = "h1,h2,h3,h4,h5,h6";
-
-fn navigation_headings(content: &Element) -> Vec<(u32, usize, String)> {
-    let Ok(items) = content.query_selector_all(CANVAS_HEADINGS) else {
-        return Vec::new();
-    };
-    (0..items.length())
-        .filter_map(|index| {
-            let heading: Element = items.item(index)?.unchecked_into();
-            let depth = heading.tag_name().get(1..)?.parse().ok()?;
-            let title = heading.text_content()?.trim().to_owned();
-            (!title.is_empty()).then_some((index, depth, title))
-        })
-        .collect()
-}
-
-fn navigate_heading(frame: NodeRef<html::Iframe>, index: u32) {
-    let Some(heading) = preview_content(frame)
-        .and_then(|content| content.query_selector_all(CANVAS_HEADINGS).ok())
-        .and_then(|items| items.item(index))
-        .map(|node| node.unchecked_into::<Element>())
-    else { return };
-    let mut parent = heading.parent_element();
-    while let Some(element) = parent {
-        if element.tag_name() == "DETAILS" {
-            let _ = element.set_attribute("open", "");
-        }
-        parent = element.parent_element();
-    }
-    heading.scroll_into_view();
-    if heading.has_attribute("contenteditable")
-        && let Some(document) = heading.owner_document()
+/// Scrolls the outline to the part that holds the caret. Only the outline
+/// moves: `scrollIntoView` would also scroll a page that embeds the editor.
+fn reveal_current_entry(frame: NodeRef<html::Iframe>) {
+    if let Some(tree) = frame.get_untracked()
+        .and_then(|frame| frame.closest(".asciidoc-editor").ok().flatten())
+        .and_then(|editor| editor.query_selector(".section-tree").ok().flatten())
+        && let Ok(Some(entry)) = tree.query_selector("[aria-current=true]")
     {
-        wysiwyg::focus(&document, &heading);
+        let (tree_box, entry_box) = (tree.get_bounding_client_rect(), entry.get_bounding_client_rect());
+        let above = entry_box.top() - tree_box.top();
+        let below = entry_box.bottom() - tree_box.bottom();
+        if above < 0.0 || below > 0.0 {
+            let distance = if above < 0.0 { above } else { below };
+            tree.set_scroll_top(tree.scroll_top() + distance.round() as i32);
+        }
     }
 }
 
@@ -9322,8 +9410,8 @@ mod tests {
     fn the_preview_carries_no_inline_style() {
         // A policy without 'unsafe-inline' would refuse it, and the preview
         // inherits the page's policy.
-        assert!(!preview_shell(None).contains("<style"));
-        assert!(!preview_shell(Some("https://example.com/")).contains("<style"));
+        assert!(!preview_shell(None, false).contains("<style"));
+        assert!(!preview_shell(Some("https://example.com/"), false).contains("<style"));
     }
 
     #[test]
@@ -9337,12 +9425,12 @@ mod tests {
 
     #[test]
     fn without_a_base_the_preview_has_none() {
-        assert!(!preview_shell(None).contains("<base"));
+        assert!(!preview_shell(None, false).contains("<base"));
     }
 
     #[test]
     fn a_base_is_put_in_the_preview_head() {
-        let shell = preview_shell(Some("https://notes.example/web/f/"));
+        let shell = preview_shell(Some("https://notes.example/web/f/"), false);
 
         assert!(
             shell.contains(
@@ -9353,8 +9441,17 @@ mod tests {
     }
 
     #[test]
+    fn a_project_canvas_blocks_scripts_before_anything_else_loads() {
+        let shell = preview_shell(Some("https://notes.example/web/f/"), true);
+        let policy = shell.find("script-src 'none'").expect("a policy");
+
+        assert!(policy < shell.find("<base").unwrap(), "{shell}");
+        assert!(!preview_shell(None, false).contains("Content-Security-Policy"));
+    }
+
+    #[test]
     fn a_base_cannot_break_out_of_its_attribute() {
-        let shell = preview_shell(Some("https://x.example/\"><script>alert(1)</script>?a&b"));
+        let shell = preview_shell(Some("https://x.example/\"><script>alert(1)</script>?a&b"), false);
 
         assert!(!shell.contains("<script"), "{shell}");
         assert!(

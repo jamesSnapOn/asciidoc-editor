@@ -317,8 +317,19 @@ click its filename. Hover over the filename to see three actions.
 - **Remove reference** removes this occurrence from the document. The file
   stays in the project. Use **Undo** to put the reference back.
 
-When you open a second file, the tabs appear above the toolbar. Click a
-tab to return to a draft. A dot marks unsaved changes. Click **×** to
+The side panel has two sections. **Outline** lists the headings and, under
+each one, its paragraphs, lists, tables, images and other blocks. Click an
+entry to go to that part of the page. **Properties**, below it, shows what
+you can change about that part. When you click on the page instead,
+**Outline** highlights the part you clicked. In a long document, choose
+**Headings only**.
+
+Drag the panel's left border to change its width. Drag the border between
+the two sections to give one of them more room. Double-click a border to
+reset it. The editor remembers both sizes.
+
+Each open file has a tab above the toolbar. Click a tab to return to a
+draft. A dot marks unsaved changes. Click **×** to
 close a tab. **Show included references** is highlighted while filenames
 are visible. Click it again to read the assembled text.
 
