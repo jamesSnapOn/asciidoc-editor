@@ -52,7 +52,7 @@ fn session(
             navigation: Some(adapter.clone()),
             writer: writable.then(|| adapter.clone() as Rc<dyn Writer>),
             creator: creating.then(|| adapter.clone() as Rc<dyn Creator>),
-            importer: creating.then(|| adapter as Rc<dyn Importer>),
+            importer: creating.then_some(adapter as Rc<dyn Importer>),
         },
     })
 }

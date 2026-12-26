@@ -98,6 +98,8 @@ pub struct InlineMarkup {
     pub display: String,
 }
 
+// Bare `Before` and `After` would not say what the markup is placed against.
+#[allow(clippy::enum_variant_names)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InlinePlacement {
     ReplaceSelection,

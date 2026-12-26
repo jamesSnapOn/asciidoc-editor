@@ -69,6 +69,7 @@ mod media_properties;
 mod named_styles;
 mod outline;
 mod page_break_style;
+mod page_view;
 mod paragraph_style;
 mod paragraph_style_panel;
 mod passthrough_block;

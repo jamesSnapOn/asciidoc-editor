@@ -841,8 +841,7 @@ pub(crate) fn load_with_options(
     let book = document
         .header()
         .attributes()
-        .filter(|entry| entry.name().data().eq_ignore_ascii_case("doctype"))
-        .last()
+        .rfind(|entry| entry.name().data().eq_ignore_ascii_case("doctype"))
         .is_some_and(
             |entry| matches!(entry.value(), InterpretedValue::Value(value) if value == "book"),
         );
@@ -954,8 +953,7 @@ fn validate_level(
             let article = !document
                 .header()
                 .attributes()
-                .filter(|entry| entry.name().data().eq_ignore_ascii_case("doctype"))
-                .last()
+                .rfind(|entry| entry.name().data().eq_ignore_ascii_case("doctype"))
                 .is_some_and(|entry| matches!(entry.value(), InterpretedValue::Value(value) if value == "manpage"));
             (book || article) && (level == 1 || book && level == 0 && has_parts(document))
         }

@@ -33,9 +33,7 @@ fn apply(document: &Document, host: &Element, range: &Range, change: Change<'_>)
     {
         result = project(document, host, range, Change::Add(tag))?;
     }
-    let Some((output, projection)) = result else {
-        return None;
-    };
+    let (output, projection) = result?;
     let selection = document.get_selection().ok()??;
     let backward = selection
         .anchor_node()

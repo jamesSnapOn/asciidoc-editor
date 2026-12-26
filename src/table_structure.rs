@@ -80,10 +80,14 @@ pub(crate) fn table_range_cells(src: &str, range: TableRange) -> Option<Vec<(usi
     Some(data.rectangle(range)?.cells)
 }
 
+/// The row and cell index at each position of a range, row by row. `None`
+/// marks a position that a spanning cell covers.
+type RangeSlots = Vec<Vec<Option<(usize, usize)>>>;
+
 pub(crate) fn table_range_slots(
     src: &str,
     range: TableRange,
-) -> Option<Vec<Vec<Option<(usize, usize)>>>> {
+) -> Option<RangeSlots> {
     let document = asciidoc_html5::load_with(src, &preview_options());
     let Some(table) = LocatedTable::new(&document, src, range.line) else {
         let data = LocatedDataTable::with_editable_cells(&document, src, range.line)?;
@@ -105,9 +109,7 @@ pub(crate) fn table_range_slots(
     let mut slots = vec![vec![None; rectangle.columns.len()]; rectangle.rows.len()];
     for (row, index) in rectangle.cells {
         let cell = &table.rows[row][index];
-        if cell.html.is_none() {
-            return None;
-        }
+        cell.html?;
         slots[row - rectangle.rows.start][cell.column - rectangle.columns.start] =
             Some((row, index));
     }
@@ -1068,12 +1070,11 @@ pub(crate) fn append_cell_block(
     let before = if raw.trim().is_empty() { "\n" } else { "\n\n" };
     // A following cell can have shared the last line of the edited cell.
     // Keep its bytes, but give its indicator a line of its own.
-    let after = src[end..]
+    let shared_line = src[end..]
         .split('\n')
         .next()
-        .is_some_and(|tail| !tail.trim().is_empty())
-        .then_some("\n")
-        .unwrap_or_default();
+        .is_some_and(|tail| !tail.trim().is_empty());
+    let after = if shared_line { "\n" } else { "" };
     let addition = crate::line_ends::restore(
         format!("{before}{block}{after}"),
         crate::line_ends::is_crlf(src),

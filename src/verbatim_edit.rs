@@ -295,20 +295,18 @@ pub(crate) fn from_document(
     let highlighter = document
         .header()
         .attributes()
-        .filter(|entry| {
+        .rfind(|entry| {
             entry
                 .name()
                 .data()
                 .eq_ignore_ascii_case("source-highlighter")
         })
-        .last()
         .map(|entry| entry.value());
     let rouge = matches!(highlighter, Some(InterpretedValue::Value(name)) if name == "rouge");
     let mut inherited_tabs = document
         .header()
         .attributes()
-        .filter(|entry| entry.name().data().eq_ignore_ascii_case("tabsize"))
-        .last()
+        .rfind(|entry| entry.name().data().eq_ignore_ascii_case("tabsize"))
         .map_or(Some(0), |entry| tab_size(entry.value()));
     for block in document.descendant_blocks() {
         if let Block::DocumentAttribute(entry) = block

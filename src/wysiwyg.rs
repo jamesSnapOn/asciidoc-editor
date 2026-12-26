@@ -1706,10 +1706,10 @@ fn table_separator_projection(
     expected: &str,
 ) -> Option<Element> {
     fn unescape(node: &Node, token: &str, separator: &str) {
-        if node.node_type() == Node::TEXT_NODE {
-            if let Some(text) = node.node_value().filter(|text| text.contains(token)) {
-                node.set_node_value(Some(&text.replace(token, separator)));
-            }
+        if node.node_type() == Node::TEXT_NODE
+            && let Some(text) = node.node_value().filter(|text| text.contains(token))
+        {
+            node.set_node_value(Some(&text.replace(token, separator)));
         }
         let children = node.child_nodes();
         for index in 0..children.length() {

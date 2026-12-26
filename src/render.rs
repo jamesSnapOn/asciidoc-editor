@@ -242,6 +242,8 @@ impl<'source> SourceLocations<'source> {
         std::ptr::eq(in_root, span.data()).then_some(span.line())
     }
 
+    // Each argument is a separate lookup, and the only caller passes them all.
+    #[allow(clippy::too_many_arguments)]
     fn annotate_html(
         &self,
         html: &str,
@@ -489,8 +491,7 @@ fn local_icon_mode(document: &Document<'_>) -> Option<String> {
     let authored = document
         .header()
         .attributes()
-        .filter(|entry| entry.name().data().eq_ignore_ascii_case("icons"))
-        .last()?;
+        .rfind(|entry| entry.name().data().eq_ignore_ascii_case("icons"))?;
     let mode = match authored.value() {
         InterpretedValue::Unset => return None,
         InterpretedValue::Value(value) => value.as_str(),

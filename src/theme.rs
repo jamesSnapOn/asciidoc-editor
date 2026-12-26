@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn every_preview_property_is_used_by_the_preview_style() {
-        let css = crate::app::preview_style();
+        let css = crate::page_view::preview_style();
         for name in PREVIEW_PROPERTIES {
             assert!(
                 css.contains(&format!("var(--ade-{name},")),

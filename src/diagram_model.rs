@@ -428,7 +428,7 @@ impl Diagram {
         let mut groups: BTreeMap<usize, Group> = BTreeMap::new();
         let mut active_groups = Vec::new();
         let mut connections = Vec::new();
-        while let Some(line) = lines.next() {
+        for line in lines {
             let statement = line.trim_start_matches(' ');
             if let Some(cluster) = statement
                 .strip_prefix("subgraph cluster_")

@@ -328,7 +328,7 @@ fn ArrowShapes(settings: RwSignal<Diagram>, index: usize, destination: bool) -> 
                         <option value="" selected=move || parts().get(piece).is_none()>
                             {if piece == 0 { "Default" } else { "No additional shape" }}
                         </option>
-                        {choices().into_iter().map(|(code, label)| view! {
+                        {choices().map(|(code, label)| view! {
                             <option value=code selected=move || parts().get(piece).map(String::as_str) == Some(code)>{ui(label)}</option>
                         }).collect_view()}
                     </select>

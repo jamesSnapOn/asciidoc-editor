@@ -651,8 +651,7 @@ pub fn from_document(document: &Document<'_>, source: &str) -> Option<Title> {
     let attribute = |name| {
         header
             .attributes()
-            .filter(|attr| attr.name().data().eq_ignore_ascii_case(name))
-            .last()
+            .rfind(|attr| attr.name().data().eq_ignore_ascii_case(name))
     };
 
     let (range, edit) = if let Some(title) = attribute("toc-title") {

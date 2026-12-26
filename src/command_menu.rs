@@ -134,7 +134,7 @@ pub(crate) fn key(bar: Bar, event: KeyboardEvent) {
         return;
     }
     if !details.has_attribute("open") {
-        let _ = target.unchecked_ref::<HtmlElement>().click();
+        target.unchecked_ref::<HtmlElement>().click();
     }
     if let Ok(buttons) = details.query_selector_all("button:enabled") {
         let count = buttons.length();
