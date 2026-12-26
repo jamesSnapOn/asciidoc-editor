@@ -166,10 +166,10 @@ pub fn parse(text: &str) -> Result<ProjectConfig, ConfigError> {
     }
     let writer_templates = string_field(&map, "writerTemplates")?;
     map.remove("writerTemplates");
-    if let Some(w) = &writer_templates {
-        if !safe_relative(w) {
-            return Err(ConfigError::Outside("writerTemplates".into()));
-        }
+    if let Some(w) = &writer_templates
+        && !safe_relative(w)
+    {
+        return Err(ConfigError::Outside("writerTemplates".into()));
     }
     Ok(ProjectConfig {
         version,

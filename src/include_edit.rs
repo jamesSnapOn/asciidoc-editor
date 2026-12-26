@@ -124,10 +124,10 @@ pub(crate) fn paired_tags(source: &str) -> Vec<String> {
     let mut seen = HashSet::new();
     pairs
         .into_iter()
-        .filter_map(|(name, _)| {
-            (selectable_tag_name(name) && !malformed.contains(name) && seen.insert(name))
-                .then(|| name.to_owned())
+        .filter(|&(name, _)| {
+            selectable_tag_name(name) && !malformed.contains(name) && seen.insert(name)
         })
+        .map(|(name, _)| name.to_owned())
         .collect()
 }
 

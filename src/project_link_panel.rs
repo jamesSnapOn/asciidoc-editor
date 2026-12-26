@@ -245,7 +245,7 @@ pub(crate) fn ProjectLinkFields(
                             let selected = event_target_value(&event);
                             loaded.with_untracked(|loaded| {
                                 let Some(file) = loaded else { return };
-                                let destination = file.targets.iter().find(|destination| &destination.address[1..] == selected);
+                                let destination = file.targets.iter().find(|destination| destination.address[1..] == selected);
                                 target.set(destination.map_or_else(|| file.path.clone(), |destination| format!("{}{}", file.path, destination.address)));
                                 document_link.set(true);
                                 suggest_label(destination.map_or(file.title.as_str(), |destination| destination.label.as_str()));

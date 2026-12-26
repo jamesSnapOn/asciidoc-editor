@@ -1259,6 +1259,9 @@ pub fn DescriptionLayoutPanel(
     }
 }
 
+/// The chosen style, keep with next, outline depth and hide in PDF.
+type StyleChoice = (String, Option<bool>, Option<String>, Option<bool>);
+
 #[component]
 pub fn StylePanel(
     form_label: &'static str,
@@ -1269,7 +1272,7 @@ pub fn StylePanel(
     #[prop(optional_no_strip)] keep_with_next: Option<bool>,
     #[prop(optional_no_strip)] outline_depth: Option<String>,
     #[prop(optional_no_strip)] hide_in_pdf: Option<bool>,
-    apply: Callback<(String, Option<bool>, Option<String>, Option<bool>), Result<(), String>>,
+    apply: Callback<StyleChoice, Result<(), String>>,
     cancel: Callback<()>,
 ) -> impl IntoView {
     let current = RwSignal::new(initial.to_owned());

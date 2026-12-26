@@ -462,7 +462,7 @@ impl Host {
             );
             if !mime.starts_with("image/") {
                 headers.insert("accept-ranges", HeaderValue::from_static("bytes"));
-                if req.method() == &Method::GET
+                if req.method() == Method::GET
                     && get(req, "If-Range").is_none()
                     && let Some((a, b)) = get(req, "Range").and_then(|v| range(v, len))
                 {

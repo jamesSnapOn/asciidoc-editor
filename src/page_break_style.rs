@@ -270,7 +270,7 @@ impl<'a> Target<'a> {
             .attributes()
             .filter(|attribute| attribute.name() == Some(LAYOUT))
             .map(|attribute| attribute.value())
-            .last()
+            .next_back()
     }
 
     fn orientation(&self) -> PageOrientation {

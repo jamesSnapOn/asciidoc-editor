@@ -852,8 +852,8 @@ fn figure_removal(source: &str, mut removed: Range<usize>) -> Range<usize> {
     removed
 }
 
-fn figure_text_outline<'a>(
-    document: &'a Document<'_>,
+fn figure_text_outline(
+    document: &Document<'_>,
     figure: Option<&Block<'_>>,
     destination: &Block<'_>,
 ) -> Vec<(usize, String, String, String)> {

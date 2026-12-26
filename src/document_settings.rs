@@ -1055,8 +1055,7 @@ pub(crate) fn read_revision_label(source: &str) -> RevisionLabel {
     document
         .header()
         .attributes()
-        .filter(|entry| entry.name().data().eq_ignore_ascii_case("version-label"))
-        .last()
+        .rfind(|entry| entry.name().data().eq_ignore_ascii_case("version-label"))
         .map_or(RevisionLabel::Default, |entry| match entry.value() {
             InterpretedValue::Value(value) => RevisionLabel::Custom(plain_text(value)),
             InterpretedValue::Set | InterpretedValue::Unset => RevisionLabel::Hidden,
@@ -1826,8 +1825,7 @@ fn properties(document: &Document<'_>) -> DocumentSettings {
     let heading_label_hidden = |name| {
         header
             .attributes()
-            .filter(|entry| entry.name().data().eq_ignore_ascii_case(name))
-            .last()
+            .rfind(|entry| entry.name().data().eq_ignore_ascii_case(name))
             .is_some_and(|entry| match entry.value() {
                 InterpretedValue::Set | InterpretedValue::Unset => true,
                 InterpretedValue::Value(value) => value.is_empty(),
@@ -1851,8 +1849,7 @@ fn owned_attribute(document: &Document<'_>, name: &str) -> Option<String> {
     let attribute = document
         .header()
         .attributes()
-        .filter(|entry| entry.name().data().eq_ignore_ascii_case(name))
-        .last()?;
+        .rfind(|entry| entry.name().data().eq_ignore_ascii_case(name))?;
     match attribute.value() {
         InterpretedValue::Unset => None,
         InterpretedValue::Set => Some(String::new()),
@@ -2067,7 +2064,7 @@ fn edit_attribute(
     edits: &mut Vec<Edit>,
     entries: &mut Vec<String>,
 ) -> Result<(), String> {
-    let matching = document
+    let mut matching = document
         .header()
         .attributes()
         .filter(|entry| entry.name().data().eq_ignore_ascii_case(name));
@@ -2079,7 +2076,7 @@ fn edit_attribute(
         return Ok(());
     };
 
-    let Some(entry) = matching.last() else {
+    let Some(entry) = matching.next_back() else {
         entries.push(attribute_entry(name, value));
         return Ok(());
     };

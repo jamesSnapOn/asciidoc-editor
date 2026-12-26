@@ -59,16 +59,15 @@ pub(crate) fn citation_targets(source: &str) -> Vec<CitationTarget> {
     document
         .catalog()
         .entries()
-        .filter_map(|(id, entry)| {
-            (entry.ref_type == RefType::Bibliography && valid_id(id)).then(|| CitationTarget {
-                id: id.into(),
-                label: authored_labels
-                    .get(id)
-                    .copied()
-                    .filter(|label| !label.is_empty())
-                    .unwrap_or(id)
-                    .into(),
-            })
+        .filter(|(id, entry)| entry.ref_type == RefType::Bibliography && valid_id(id))
+        .map(|(id, _)| CitationTarget {
+            id: id.into(),
+            label: authored_labels
+                .get(id)
+                .copied()
+                .filter(|label| !label.is_empty())
+                .unwrap_or(id)
+                .into(),
         })
         .collect()
 }

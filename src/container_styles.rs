@@ -776,7 +776,7 @@ fn quote_credit(block: &Block<'_>, metadata: &str) -> Result<QuoteCredit, String
     let paragraph = |author, citation| match (author, citation) {
         (Some(author), Some(citation)) => format!("— {author}, {citation}"),
         (Some(author), None) => format!("— {author}"),
-        (None, Some(citation)) => format!("{citation}"),
+        (None, Some(citation)) => String::from(citation),
         (None, None) => String::new(),
     };
     Ok(QuoteCredit {

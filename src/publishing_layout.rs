@@ -1027,8 +1027,7 @@ pub(crate) fn read_with_running_fields(source: &str, names: &[String]) -> Publis
         document
             .header()
             .attributes()
-            .filter(|field| field.name().data().eq_ignore_ascii_case(name))
-            .last()
+            .rfind(|field| field.name().data().eq_ignore_ascii_case(name))
     };
     let interpreted = |name| {
         header_entry(name).and_then(|field| match field.value() {
