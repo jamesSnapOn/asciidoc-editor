@@ -4,8 +4,9 @@ AsciiDoc Editor runs in a browser and as a Tauri desktop app on Windows
 and macOS. All three use the same Rust editor and project service.
 You can open a folder of AsciiDoc files, edit text and images directly on
 the page, choose a publishing template and check page breaks in
-**PDF preview**. The app saves your work as AsciiDoc files. You can leave
-**Source** closed.
+**PDF preview**. You can also save versions of a project, compare them page
+by page and bring an earlier one back. The app saves your work as AsciiDoc
+files. You can leave **Source** closed.
 
 We're inviting technical writers to try the app. Tell us which tasks you
 can complete on your own and where you need help. The writing guide and
@@ -80,14 +81,17 @@ stop it. After you change the code, run the script again.
 You can edit and save without any other tools. If you click **PDF preview**
 and it says that Asciidoctor PDF is missing, see
 [Install the PDF publisher](docs/development.md#install-the-pdf-publisher).
+[Versions](#keep-versions-of-your-project) need Git 2.31 or later on your
+`PATH`. On a Mac, the compiler tools include it. On Windows, install
+[Git for Windows](https://gitforwindows.org/).
 
 ### Try the start screen
 
 1. The start screen shows **Open folder…**, **Create project…** and
    **Open file…**. **Recent projects** says **No recent projects.**
-2. Click **Create project…**, type a **Project title** such as `Test`,
-   click **Create** and choose an empty folder. The editor creates a
-   `test` folder there and opens `test.adoc`. In the desktop app, the
+2. Click **Create project…**, type a **Project title** such as `Test` and
+   **Your name**, click **Create** and choose an empty folder. The editor
+   creates a `test` folder there and opens `test.adoc`. In the desktop app, the
    document opens in its own window and the start screen closes.
 3. Go back to the start screen. In the desktop app, close the document's
    window. In a browser, open
@@ -121,15 +125,16 @@ Windows 11 includes it.
    Click **More info** and then **Run anyway**.
 6. [Open a project](#open-a-project).
 
-The ZIP file contains the editor and the tools it uses to create PDFs. You
-don't need a terminal or a separate server. If the app won't start, check
-that you extracted the whole ZIP file. If the window stays blank, tell us
-what happened and include any message you saw.
+The ZIP file contains the editor and the tools it uses to create PDFs and to
+keep versions. You don't need a terminal or a separate server. If the app
+won't start, check that you extracted the whole ZIP file. If the window stays
+blank, tell us what happened and include any message you saw.
 
 ## Open the editor on a Mac
 
-You'll need a Mac with Apple silicon and macOS 11 or later. For a Mac with
-an Intel processor, [run the app from a checkout](#quick-start-from-a-checkout).
+You'll need a Mac with Apple silicon and macOS 11 or later, or macOS 13 or
+later if your project keeps files with Git LFS. For a Mac with an Intel
+processor, [run the app from a checkout](#quick-start-from-a-checkout).
 
 1. Download
    [AsciiDoc-Editor-Mac-arm64.zip](https://github.com/jamesSnapOn/asciidoc-editor/releases/latest/download/AsciiDoc-Editor-Mac-arm64.zip)
@@ -143,7 +148,7 @@ an Intel processor, [run the app from a checkout](#quick-start-from-a-checkout).
    version you download.
 5. [Open a project](#open-a-project).
 
-The app contains the tools it uses to create PDFs.
+The app contains the tools it uses to create PDFs and to keep versions.
 
 ## Open a project
 
@@ -183,15 +188,20 @@ The document opens in the editor. The project now appears at the top of
 ### Create a project
 
 1. Click **Create project…**.
-2. Type a **Project title**, for example `Field guide`, and click
-   **Create**.
-3. Choose the folder to create the project in.
+2. Type a **Project title**, for example `Field guide`.
+3. Type **Your name**. You can leave **Your email (optional)** empty. Both
+   are kept with each version you save, and the app fills them in the next
+   time.
+4. Click **Create** and choose the folder to create the project in.
 
 The editor creates a folder named after the title, for example
 `field-guide`. Inside it, you'll find a document such as
 `field-guide.adoc`, with the title as its heading, and a
 `.asciidoc-editor.json` file. The new document opens, and the project
-appears in **Recent projects**. If the folder you chose already contains a
+appears in **Recent projects**. The project has its
+[first version](#keep-versions-of-your-project) from the start. If the form
+asks only for a title, versions aren't available, and the project is created
+without them. If the folder you chose already contains a
 folder with that name, and it isn't empty, the editor shows a message.
 Choose another title, or open that folder with **Open folder…**.
 
@@ -292,7 +302,9 @@ yourself:
   "version": 1,
   "document": "docs/guide.adoc",
   "templates": ["pdf-themes"],
-  "writerTemplates": ".editor-templates"
+  "writerTemplates": ".editor-templates",
+  "name": "Field guide",
+  "versions": { "branch": "main" }
 }
 ```
 
@@ -303,12 +315,24 @@ yourself:
 - `templates` lists folders of PDF themes. It can be empty.
 - `writerTemplates` is optional. It names the folder where writers save
   their own copies of themes.
+- `name` is optional. It's the name of the project. The toolbar and **Show the
+  whole project** show it. **Recent projects** shows it once you have opened
+  the project with that name. The editor writes the name you give when you
+  [turn on versions](#turn-on-versions).
+- `versions.branch` is there when the project has versions. It says which
+  line of the project's history they are on. The editor writes it, so leave
+  it as it is.
 
 Write paths relative to the project folder, with `/` between folder names.
 Every path must stay inside the project folder. If a path leads outside it,
 or the file isn't valid JSON, the project doesn't open, and the message
-names `.asciidoc-editor.json`. The editor never changes an existing
-`.asciidoc-editor.json`. To change a project's settings, edit the file.
+names `.asciidoc-editor.json`.
+
+Opening a project never changes an existing `.asciidoc-editor.json`. The
+editor changes it only when you turn on versions. It then adds
+`versions.branch`, and `name` if the project had no history before. It keeps
+your other settings, though their order can change. If there is no file, it
+writes one. To change anything else, edit the file yourself.
 
 Without the file, the desktop app looks for PDF themes in folders named
 `_themes` or `themes` at the project root, and `themes` beside the main
@@ -342,12 +366,14 @@ click its filename. Hover over the filename to see three actions.
 - **Remove reference** removes this occurrence from the document. The file
   stays in the project. Use **Undo** to put the reference back.
 
-The side panel has two sections. **Outline** lists the headings and, under
-each one, its paragraphs, lists, tables, images and other blocks. Click an
-entry to go to that part of the page. **Properties**, below it, shows what
-you can change about that part. When you click on the page instead,
-**Outline** highlights the part you clicked. In a long document, choose
-**Headings only**.
+The side panel has the tabs **Edit** and **Versions** in a project that can
+keep [versions](#keep-versions-of-your-project). Otherwise it shows what is
+on **Edit**, without tabs. **Edit** has two sections. **Outline** lists the
+headings and, under each one, its paragraphs, lists, tables, images and
+other blocks. Click an entry to go to that part of the page. **Properties**,
+below it, shows what you can change about that part. When you click on the
+page instead, **Outline** highlights the part you clicked. In a long
+document, choose **Headings only**.
 
 Drag the panel's left border to change its width. Drag the border between
 the two sections to give one of them more room. Double-click a border to
@@ -385,6 +411,127 @@ file it includes, use **Save to project** and **Save included edits**.
 The desktop app isn't sandboxed. It saves project files directly in the
 folder you opened, so other programs see them at once.
 
+### Keep versions of your project
+
+A version keeps the project as it was when you saved the version, with a note
+about what changed. You can compare a version with today's document and
+restore it. **Save to project** keeps only the latest text, so save a version
+when you have finished a piece of work.
+
+Versions stay on this computer, inside the project folder.
+
+- **They aren't a backup.** If the disk breaks, the versions are gone too.
+  If you delete the project folder, you delete its versions. Keep backing up
+  the folder as you do today.
+- They work in the desktop app and in the
+  [browser editor that `cargo project` starts](#run-the-editor-in-a-browser).
+  The [static browser build](#work-on-the-editors-own-code) has no versions.
+  A file that you open with **Open file…** on the start screen has none
+  either.
+
+#### Turn on versions
+
+A project that you make with **Create project…** already has versions. In
+another project, you turn them on yourself. The editor never does it for you.
+
+1. Open the project and choose **Versions** at the top of the side panel. The
+   **Save version…** button in the toolbar leads to the same place.
+2. Check the **Project name** and type **Your name**. You can leave
+   **Your email (optional)** empty. Your name and email are kept with each
+   version you save.
+3. Click **Start keeping versions**. The panel says **Versions are turned on,
+   and the first version is saved.** The timeline shows **First version**,
+   which has the files in the project folder as they are now.
+
+#### Save a version
+
+1. Click **Save version…** in the toolbar or at the bottom of **Versions**.
+   The editor first saves every open document. Then a window shows what has
+   changed in the whole project.
+2. Under **What changed?**, keep the suggested note or write your own.
+3. Look through **Included in this version**. Clear the box beside a file to
+   leave it out. The file keeps its changes and is in the list the next time.
+4. Click **Save version**. The window closes, the status bar says **The
+   version is saved.** and the version is in the timeline.
+
+When there is nothing to save, the button is dimmed. Point to it to read
+**Nothing has changed since the last version.**
+
+If another program changes a file that you have open, the page keeps the older
+text until you click **Open the project again** in the side panel, or close the
+project and open it again.
+
+#### Read the timeline
+
+1. Choose **Versions** in the side panel. **Now** is at the top, with the
+   newest version below it. **Now** says whether anything in the document
+   has changed since the last version.
+2. Click a version. You see the date and time, who saved it and how many
+   files it changed. The page stays as it is.
+3. Select **Show the whole project** to see every version. Otherwise you see
+   only those that changed the document, its included files or its pictures.
+4. If the list is long, click **Show earlier versions** below it.
+
+A document that you rename or move starts a new timeline. You find its
+earlier versions under **Show the whole project**. The editor can't show or
+restore them for the document under its new name.
+
+#### Compare versions
+
+1. Click a version in the timeline and then **Compare with now**. The two
+   pages show side by side, with the older one to the left. **Now** includes
+   text that you haven't saved.
+2. Look for the bars in the margin. New words are underlined and removed words
+   are struck through. A picture with new content says **Picture replaced**,
+   even if its file name is the same.
+3. Click **Next** and **Previous** to go from change to change, or click one
+   under **Changes** in the side panel. Both pages follow.
+4. Click **Only changed sections** to hide the sections without changes. Click
+   it again to show them.
+5. To compare with another version, click it in the timeline. It takes the
+   place of the highlighted page. To replace the other page instead, click the
+   heading above that page first.
+6. Click **Close**, or press **Esc**, to go back to your document.
+
+The comparison shows pages as they look in the editor, not in the PDF. Some
+changes can't be seen there, such as a comment or a setting that only the PDF
+uses. A line at the bottom counts them, for example **1 change doesn't show on
+this page**. A section that you moved shows as removed in one place and added
+in another.
+
+#### Restore a version
+
+1. Click a version in the timeline and then **Restore…**. The button is also
+   there while you compare.
+2. A window lists the document, its included files and its pictures, if they
+   differ from that version. Clear the box beside a file to keep it as it is
+   now. If other documents use a file too, the list names them. They change
+   as well.
+3. Click **Restore**. The editor first saves today's text as a version called
+   **Before restoring**. Then the files go back to how they were, and the
+   status bar says **The files are restored.** If the page still shows another
+   text of some files, the status bar names those files instead. The timeline
+   has a new version, for example **Restored “First version”**.
+
+Restoring removes no file and no version. A file that you added later stays in
+the folder. You can't take back a restore with **Undo**. Restore the version
+**Before restoring** instead. If nothing had changed since the last version,
+there is no **Before restoring**, because that last version already has
+today's text.
+
+#### If you use Git
+
+The versions are ordinary Git history in the project folder. If the folder is
+already a Git repository, the editor shows its history, and saves versions to
+the current branch once you click **Use it on this computer only**. It never
+rewrites history, pushes, fetches or runs hooks, and it leaves your own Git
+settings alone. In the project's `.git/config`, it adds a setting of its own,
+and `core.autocrlf` if it made the history. If someone switches to another
+branch, saving and restoring versions stop until the project is back on its own
+branch. The downloaded apps bring their own Git. From a checkout, the editor
+uses the Git on your `PATH`. The static browser build has no Git, so it can't
+read or add to a history.
+
 ### Check the PDF
 
 1. Choose **Document → Document settings** and check the publishing template.
@@ -409,6 +556,10 @@ a file included two levels deep and verified that it appeared in PDF
 previews with both the original template and a customized copy. We still
 need to run the Windows executable on a writer's PC.
 
+We tested versions in Chrome on macOS 27, and the Git that comes with the Mac
+app on the same Mac. We haven't tried versions in the Mac app's own window, on
+Windows, on an older macOS or with a screen reader.
+
 1. **Get feedback from a technical writer.** Watch a writer work through
    the [checklist](docs/technical-writer-review.md) with **Source** closed.
    Record where they need help and whether any formatting changes when
@@ -420,8 +571,9 @@ need to run the Windows executable on a writer's PC.
 3. **Check publication quality.** Compare the editor's PDFs with the ones
    your existing publishing process produces. Use the same documents,
    templates, fonts and images for both.
-4. **Connect shared services.** Add version history, shared component
-   management and an image library through the [project interfaces](docs/editor-architecture-decision.md).
+4. **Connect shared services.** Versions stay on one computer today. Add a way
+   to back them up and share them, shared component management and an image
+   library through the [project interfaces](docs/editor-architecture-decision.md).
 
 ## Run the editor in a browser
 
@@ -463,7 +615,8 @@ cargo project --project-root path/to/project --document guide.adoc
 
 Use this form for scripts and tests, or when a project needs special
 [publisher settings](docs/development.md#configure-the-publisher). It uses
-only its command-line options and doesn't read `.asciidoc-editor.json`. Add
+only its command-line options and doesn't read the document or templates from
+`.asciidoc-editor.json`. Add
 `--discover` to offer the PDF themes in `_themes` and `themes` folders.
 
 ### Other options
@@ -471,6 +624,7 @@ only its command-line options and doesn't read `.asciidoc-editor.json`. Add
 - `--port` chooses another port if a program already uses 8081.
 - `--read-only` lets you try edits without changing any project files.
 - `--no-pdf` turns PDF preview off.
+- `--git` names another Git to use for versions.
 
 `cargo project --help` lists every option. **PDF preview** needs
 [Asciidoctor PDF](docs/development.md#install-the-pdf-publisher). Without it,

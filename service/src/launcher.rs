@@ -5,11 +5,16 @@
 //! open a project it asks a [`Desktop`] to start a project service for that one
 //! folder.
 use crate::{
-    config, files,
-    http::{self, Error, Gate, Handler, Request, Result, bad, get, json_response, length, missing},
+    Config,
+    config::{self, folder_name},
+    files,
+    http::{
+        self, Error, Gate, Handler, Request, Result, bad, fields, json_response, length, missing,
+    },
     project_config::{self, FILE_NAME},
     token,
-    user_settings::{ProjectEntry, Source, UserSettings},
+    user_settings::{ProjectEntry, Source, UserSettings, Writer},
+    versions::{Git, Problem, Versions, check_writer},
     workspace,
 };
 use anyhow::{Context, ensure};
@@ -19,14 +24,14 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 use tokio::sync::oneshot;
 
 const WORKSPACE: &str = "/api/workspace";
 const PROJECTS: &str = "/api/workspace/projects/";
-/// The largest request body the launcher reads. Its requests carry a title,
-/// a token or a document name.
+/// The largest request body the launcher reads. Its requests carry a title and
+/// a writer, a token or a document name.
 const MAX_BODY: usize = 16 * 1024;
 const NO_DOCUMENTS: &str =
     "This folder has no AsciiDoc documents (.adoc, .asc, .asciidoc, .ad or .txt).";
@@ -75,32 +80,40 @@ pub struct Launcher {
 
 impl Launcher {
     /// Serves the start screen from `dist` on a free loopback port. `settings`
-    /// is the user settings file. It's created on the first change. The URL
-    /// works once, in the desktop app's own window.
+    /// is the user settings file. It's created on the first change. `runtime`
+    /// is the folder that [`Config::for_project`] gets. The URL works once, in
+    /// the desktop app's own window.
     pub fn start(
         dist: PathBuf,
         settings: PathBuf,
+        runtime: PathBuf,
         desktop: Arc<dyn Desktop>,
     ) -> anyhow::Result<Self> {
-        Self::listen(dist, settings, desktop, 0, true)
+        let git = LazyLock::new(Box::new(move || Git::find(None, Some(&runtime))) as Search);
+        Self::listen(dist, settings, desktop, git, 0, true)
     }
 
-    /// Serves the start screen on `port` for the browser on this computer. The
-    /// URL is the bare address, so it can be opened again. Pages from other
-    /// sites are refused, as they are by a project service without a window.
+    /// Serves the start screen with the web build and on the port of `config`,
+    /// for the browser on this computer. The URL is the bare address, so it can
+    /// be opened again. Pages from other sites are refused, as they are by a
+    /// project service without a window.
     pub fn serve(
-        dist: PathBuf,
+        config: &Config,
         settings: PathBuf,
         desktop: Arc<dyn Desktop>,
-        port: u16,
     ) -> anyhow::Result<Self> {
-        Self::listen(dist, settings, desktop, port, false)
+        let (named, runtime) = (config.git.clone(), config.runtime.clone());
+        let find = move || Git::find(named.as_deref(), runtime.as_deref());
+        let git = LazyLock::new(Box::new(find) as Search);
+        let dist = config.dist.clone();
+        Self::listen(dist, settings, desktop, git, config.port, false)
     }
 
     fn listen(
         dist: PathBuf,
         settings: PathBuf,
         desktop: Arc<dyn Desktop>,
+        git: FoundGit,
         port: u16,
         window: bool,
     ) -> anyhow::Result<Self> {
@@ -117,6 +130,7 @@ impl Launcher {
             dist,
             settings,
             desktop,
+            git,
             work: Mutex::new(()),
             pending: Mutex::new(HashMap::new()),
         });
@@ -132,11 +146,17 @@ impl Launcher {
     }
 }
 
+type Search = Box<dyn FnOnce() -> std::result::Result<Git, &'static str> + Send>;
+type FoundGit = LazyLock<std::result::Result<Git, &'static str>, Search>;
+
 struct State {
     gate: Gate,
     dist: PathBuf,
     settings: PathBuf,
     desktop: Arc<dyn Desktop>,
+    /// The Git that project services use too. Looking for it starts programs,
+    /// so it happens once, when the page first asks for the list.
+    git: FoundGit,
     /// Serializes the launcher's own changes. The settings file is read again
     /// under it before every change, because project services also write it.
     work: Mutex<()>,
@@ -235,9 +255,18 @@ impl Handler for State {
             (&Method::POST, "/api/workspace/open-folder") => self.open_folder(),
             (&Method::POST, "/api/workspace/open-file") => self.open_file(),
             (&Method::POST, "/api/workspace/create") => {
-                let data = fields(req, &["title"])?;
+                let data = fields(req, &["title"])
+                    .or_else(|_| fields(req, &["title", "name", "email"]))?;
                 let title = data["title"].as_str().ok_or_else(|| bad("Send a title"))?;
-                self.create(title)
+                let writer = match (data.get("name"), data.get("email")) {
+                    (None, None) => None,
+                    (Some(Value::String(name)), Some(Value::String(email))) => Some(Writer {
+                        name: name.trim().into(),
+                        email: email.trim().into(),
+                    }),
+                    _ => return Err(bad("Send a name and an email")),
+                };
+                self.create(title, writer)
             }
             (&Method::POST, "/api/workspace/configure") => {
                 let data = fields(req, &["token", "document", "save"])?;
@@ -261,23 +290,6 @@ impl Handler for State {
     }
 }
 
-/// A JSON object body with exactly the named fields.
-fn fields(req: &Request, names: &[&str]) -> Result<Map<String, Value>> {
-    if get(req, "Content-Type").and_then(|s| s.split(';').next()) != Some("application/json") {
-        return Err(Error(415, "Send JSON.".into()));
-    }
-    if length(req) != Some(req.body().len()) {
-        return Err(bad("Incomplete request"));
-    }
-    let Ok(Value::Object(map)) = serde_json::from_slice(req.body()) else {
-        return Err(bad("Send a JSON object"));
-    };
-    if map.len() != names.len() || !names.iter().all(|n| map.contains_key(*n)) {
-        return Err(bad("Unexpected request fields"));
-    }
-    Ok(map)
-}
-
 impl State {
     fn page(&self, path: &str) -> Result {
         let name = http::dist_name(path)?;
@@ -290,7 +302,8 @@ impl State {
         http::serve_dist(&self.dist, &name, &metas)
     }
 
-    /// The settings, with whether each listed project can be reached now.
+    /// The settings, with whether each listed project can be reached now and
+    /// whether a new project can have versions.
     fn workspace(&self, settings: UserSettings) -> Value {
         let available: Map<String, Value> = settings
             .projects
@@ -303,7 +316,7 @@ impl State {
                 (p.id.clone(), Value::Bool(here))
             })
             .collect();
-        json!({"settings": settings, "available": available})
+        json!({"settings": settings, "available": available, "versions": self.git.is_ok()})
     }
 
     /// Reads the settings file again, changes it and saves it at once. An
@@ -421,11 +434,15 @@ impl State {
         self.open_root(root, listing, true)
     }
 
-    fn create(&self, title: &str) -> Outcome {
+    /// Creates a project, with a first version by `writer`.
+    fn create(&self, title: &str, writer: Option<Writer>) -> Outcome {
         let title = title.trim();
         // A reserved name is refused after the folder dialog, by `create`.
         if let Err(e @ project_config::StemError::Empty) = project_config::project_stem(title) {
             return Outcome::Refused(e.to_string());
+        }
+        if let Some(Err(Problem(_, message))) = writer.as_ref().map(check_writer) {
+            return Outcome::Refused(message);
         }
         let _work = self.work.lock().unwrap();
         let Some(parent) = self.desktop.choose_folder(FolderPurpose::CreateIn) else {
@@ -435,6 +452,9 @@ impl State {
             Ok(created) => created,
             Err(e) => return Outcome::Refused(format!("{e:#}")),
         };
+        if let Some(writer) = &writer {
+            self.keep_versions(&root, title, &config.document, writer);
+        }
         let listing = Listing {
             id: None,
             name: title.to_owned(),
@@ -443,6 +463,26 @@ impl State {
             trusted: true,
         };
         self.launch(&root, &config.document, listing, false)
+    }
+
+    /// Remembers the writer and records the first version of a new project. The
+    /// project is there already and opens in any case. Without versions, it
+    /// offers to start them itself.
+    fn keep_versions(&self, root: &Path, name: &str, document: &str, writer: &Writer) {
+        let saved = self.change(|settings| {
+            let old = settings.writer.replace(writer.clone());
+            old.as_ref() != Some(writer)
+        });
+        if let Err(Error(_, message)) = saved {
+            eprintln!("The writer's name could not be saved: {message}");
+        }
+        let Ok(git) = &*self.git else {
+            return;
+        };
+        let versions = Versions::from_parts(Ok(git.clone()), root);
+        if let Err(Problem(_, message)) = versions.start(name, document, writer) {
+            eprintln!("The new project has no versions yet: {message}");
+        }
     }
 
     fn open_file(&self) -> Outcome {
@@ -484,8 +524,11 @@ impl State {
             Some(Err(message)) => Outcome::Refused(message),
             Some(Ok(dot)) => match config::main_document(&root, &dot) {
                 Ok(document) => {
+                    // The writer can have named the project since it was listed.
+                    let named = dot.name.filter(|name| !name.trim().is_empty());
                     let listing = Listing {
                         document: None,
+                        name: named.unwrap_or(listing.name),
                         ..listing
                     };
                     self.launch(&root, &document, listing, false)
@@ -601,10 +644,4 @@ fn source(root: &Path) -> Source {
     Source::Folder {
         path: root.to_string_lossy().into_owned(),
     }
-}
-
-fn folder_name(root: &Path) -> String {
-    root.file_name()
-        .map_or_else(|| root.to_string_lossy(), |n| n.to_string_lossy())
-        .into_owned()
 }

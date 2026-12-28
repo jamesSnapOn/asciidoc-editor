@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use wasm_bindgen::JsValue;
 
-use crate::{project::Reply, user_settings::UserSettings};
+use crate::{
+    project::Reply,
+    user_settings::{UserSettings, Writer},
+};
 
 /// Shown when an answer is not one this build understands.
 pub(crate) const UNREADABLE: &str =
@@ -82,6 +85,9 @@ pub(crate) struct WorkspaceState {
     pub settings: UserSettings,
     #[serde(default)]
     pub available: BTreeMap<String, bool>,
+    /// A new project can have versions, so it needs a writer.
+    #[serde(default)]
+    pub versions: bool,
 }
 
 impl WorkspaceState {
@@ -114,7 +120,12 @@ pub(crate) trait Workspace {
     fn open_folder(&self) -> Reply<'_, Outcome>;
     fn configure<'a>(&'a self, token: &'a str, document: &'a str, save: bool)
     -> Reply<'a, Outcome>;
-    fn create_project<'a>(&'a self, title: &'a str) -> Reply<'a, Outcome>;
+    /// `writer` saves the first version, where the state says `versions`.
+    fn create_project<'a>(
+        &'a self,
+        title: &'a str,
+        writer: Option<&'a Writer>,
+    ) -> Reply<'a, Outcome>;
     fn open_file(&self) -> Reply<'_, Outcome>;
     fn locate<'a>(&'a self, id: &'a str) -> Reply<'a, Outcome>;
     fn remove<'a>(&'a self, id: &'a str) -> Reply<'a, ()>;
@@ -231,6 +242,17 @@ mod tests {
         let text = r#"{"settings":{"version":1,"language":"en","appearance":"auto"},"available":{"other":true}}"#;
         let state = WorkspaceState::from_text(text).unwrap();
         assert!(!state.is_available("p1"));
+    }
+
+    #[test]
+    fn versions_are_off_unless_the_answer_says_otherwise() {
+        let read = |rest: &str| {
+            let text = format!(r#"{{"settings":{{"version":1}}{rest}}}"#);
+            WorkspaceState::from_text(&text).unwrap().versions
+        };
+        assert!(!read(""));
+        assert!(!read(r#","versions":false"#));
+        assert!(read(r#","versions":true"#));
     }
 
     #[test]

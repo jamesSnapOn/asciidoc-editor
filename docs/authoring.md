@@ -14,6 +14,10 @@ verktygen för den under **Egenskaper**. Välj **Bara rubriker** om dokumentet
 är långt. Dra i panelens kanter för att ändra storleken. Välj **Visa eller
 dölj sidopanelen** om du behöver mer plats.
 
+I ett projekt som kan ha versioner finns flikarna **Redigera** och
+**Versioner** överst i sidopanelen. **Disposition** och **Egenskaper** ligger
+under **Redigera**.
+
 Med tangentbordet når du verktygsfältet med **Alt+F10**. Gå till en meny
 med **Tabb**. Välj ett kommando med piltangenterna och tryck på **Retur**.
 Tryck på **Esc** för att stänga menyn.
@@ -34,9 +38,11 @@ När programmet startar ser du startskärmen. Där finns **Öppna mapp…**,
   inställningarna i projektmappen** vara markerad om programmet ska spara
   valet i mappen. Avmarkera rutan om valet bara ska sparas på den här
   datorn. Klicka på **Öppna**.
-- **Skapa projekt…** skapar ett nytt projekt. Skriv en **Projekttitel**,
-  klicka på **Skapa** och välj mappen där projektet ska skapas. Programmet
-  skapar en projektmapp med ett dokument som har titeln som rubrik.
+- **Skapa projekt…** skapar ett nytt projekt. Skriv en **Projekttitel** och
+  **Ditt namn**, klicka på **Skapa** och välj mappen där projektet ska
+  skapas. Programmet skapar en projektmapp med ett dokument som har titeln
+  som rubrik. Ditt namn och din e-postadress, om du anger en, följer med
+  varje [version](#spara-och-jämför-versioner) som du sparar.
 - **Öppna fil…** öppnar en enskild fil utan projekt. Filen läggs inte till
   i **Senaste projekt**.
 
@@ -171,6 +177,125 @@ manualen. En fil som du öppnat separat har en egen historik. Kommandona
 ändrar utkastet. Om någon annan har ändrat filen på disken behåller
 programmet ditt utkast och meddelar dig om konflikten. Spara en separat
 kopia innan du öppnar den andra versionen.
+
+## Spara och jämför versioner
+
+En version bevarar projektet som det var när du sparade versionen, med en
+anteckning om vad du ändrade. Du kan jämföra en version med dagens dokument
+och återställa den. **Spara i projektet** behåller bara den senaste texten.
+Spara därför en version när du är klar med en del av arbetet.
+
+Versionerna finns bara på den här datorn, i projektmappen. De är ingen
+säkerhetskopia. Om disken går sönder försvinner även versionerna, och om du tar
+bort projektmappen tar du bort dem också. Fortsätt att säkerhetskopiera mappen
+som vanligt.
+
+### Börja spara versioner
+
+Ett projekt som du skapar med **Skapa projekt…** har versioner från början. I
+andra projekt börjar du själv. Programmet gör det aldrig åt dig.
+
+1. Öppna projektet och välj **Versioner** överst i sidopanelen. Knappen
+   **Spara version…** i verktygsfältet leder till samma plats.
+2. Kontrollera **Projektnamn** och skriv **Ditt namn**. Du kan lämna
+   **Din e-postadress (valfritt)** tom. Namnet och e-postadressen följer med
+   varje version som du sparar.
+3. Klicka på **Börja spara versioner**. I panelen står det **Versioner är
+   aktiverade och den första versionen är sparad.** På tidslinjen finns
+   **Första versionen**, som har filerna i projektmappen som de är nu.
+
+Om det står **Projektet har redan en historik** har någon sparat versioner av
+projektet med ett annat program. Du kan titta på dem direkt. Välj **Använd den
+bara på den här datorn** om du vill spara egna versioner i samma historik.
+Ingenting skickas till någon annan.
+
+### Spara en version
+
+1. Klicka på **Spara version…** i verktygsfältet eller längst ned under
+   **Versioner**. Programmet sparar först alla öppna dokument. Sedan visar ett
+   fönster vad som har ändrats i hela projektet.
+2. Behåll förslaget under **Vad har ändrats?** eller skriv en egen anteckning.
+3. Titta igenom **Ingår i den här versionen**. Avmarkera en fil om du vill
+   utelämna den. Filen behåller sina ändringar och finns med i listan nästa
+   gång.
+4. Klicka på **Spara version**. Fönstret stängs, statusraden visar **Versionen
+   är sparad.** och versionen finns på tidslinjen.
+
+Knappen är nedtonad när det inte finns något att spara. Håll pekaren över den
+för att läsa **Ingenting har ändrats sedan den senaste versionen.**
+
+Om ett annat program ändrar en fil som du har öppen visar sidan den äldre texten
+tills du klickar på **Öppna projektet igen** i sidopanelen, eller stänger
+projektet och öppnar det igen.
+
+### Läs tidslinjen
+
+1. Välj **Versioner** i sidopanelen. **Nu** står överst, följt av den senaste
+   versionen. Vid **Nu** ser du om något i dokumentet har ändrats sedan den
+   senaste versionen.
+2. Klicka på en version. Du ser datum och tid, vem som sparade den och hur
+   många filer den ändrade. Sidan du skriver på påverkas inte.
+3. Markera **Visa hela projektet** för att se alla versioner. Annars ser du
+   bara dem som ändrade dokumentet, dess inkluderade filer eller dess bilder.
+4. Klicka på **Visa tidigare versioner** under listan om den är lång.
+
+Ett dokument som du byter namn på eller flyttar får en ny tidslinje. De
+tidigare versionerna finns under **Visa hela projektet**. Programmet kan inte
+visa eller återställa dem för dokumentet med det nya namnet.
+
+### Jämför versioner
+
+1. Klicka på en version på tidslinjen och sedan på **Jämför med nu**. De två
+   sidorna visas bredvid varandra, med den äldre till vänster. **Nu** har även
+   med text som du inte har sparat.
+2. Leta efter strecken i marginalen. Nya ord är understrukna och borttagna ord
+   är genomstrukna. En bild med nytt innehåll är märkt **Utbytt bild**, även
+   om filnamnet är detsamma.
+3. Klicka på **Nästa** och **Föregående** för att gå mellan ändringarna, eller
+   klicka på en ändring under **Ändringar** i sidopanelen. Båda sidorna följer
+   med.
+4. Klicka på **Bara ändrade avsnitt** för att dölja avsnitt utan ändringar.
+   Klicka igen för att visa dem.
+5. Klicka på en annan version på tidslinjen för att jämföra med den. Den tar
+   den markerade sidans plats. Vill du byta den andra sidan klickar du först på
+   rubriken ovanför den.
+6. Klicka på **Stäng** eller tryck på **Esc** för att komma tillbaka till
+   dokumentet.
+
+Jämförelsen visar sidorna som de ser ut i redigeraren, inte i PDF-filen. Vissa
+ändringar syns inte där, till exempel en kommentar eller en inställning som
+bara gäller PDF-filen. Längst ned står det hur många de är, till exempel **1
+ändring syns inte på den här sidan**. Ett avsnitt som du har flyttat visas som
+borttaget på ett ställe och tillagt på ett annat.
+
+### Återställ en version
+
+1. Klicka på en version på tidslinjen och sedan på **Återställ…**. Knappen
+   finns även när du jämför.
+2. Ett fönster visar dokumentet, de inkluderade filerna och bilderna, om de
+   skiljer sig från den versionen. Avmarkera en fil om den ska vara kvar som
+   den är nu. Om andra dokument också använder en fil står deras namn i
+   listan. Även de dokumenten ändras.
+3. Klicka på **Återställ**. Programmet sparar först dagens text som versionen
+   **Före återställning**. Sedan återställs filerna, och statusraden visar
+   **Filerna är återställda.** Om sidan fortfarande visar en annan text för
+   några filer står deras namn i statusraden i stället. På tidslinjen finns en
+   ny version, till exempel **Återställde ”Första versionen”**.
+
+När du återställer försvinner inga filer och inga versioner. En fil som du lade
+till senare finns kvar i mappen. **Ångra** tar inte tillbaka en återställning.
+Återställ i stället versionen **Före återställning**. Om ingenting hade ändrats
+sedan den senaste versionen finns ingen **Före återställning**. Då finns dagens
+text redan i den senaste versionen.
+
+### Om projektet har ändrats av ett annat program
+
+Ibland står det att projektet har ändrats av ett annat program. Du kan
+fortfarande redigera och spara dokument, men inte spara eller återställa
+versioner. Om knappen **Gå tillbaka till projektets egna versioner** finns kan
+du klicka på den. Filerna i projektmappen ändras då, men ingenting som det andra
+programmet har sparat går förlorat. Klicka sedan på **Öppna projektet igen**.
+Om knappen saknas frågar du den som skapade projektet.
 
 ## Arbeta med block och tabeller
 

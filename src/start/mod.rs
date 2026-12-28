@@ -16,7 +16,7 @@ use crate::{
     editor_icon::icon,
     i18n::{text, tr},
     preferences::{self, Preferences, PreferencesMenu},
-    user_settings::{ProjectEntry, Source},
+    user_settings::{ProjectEntry, Source, Writer},
 };
 use browser::BrowserWorkspace;
 use desktop::DesktopWorkspace;
@@ -64,7 +64,7 @@ enum Action {
         document: String,
         save: bool,
     },
-    Create(String),
+    Create(String, Option<Writer>),
     File,
     Locate(String),
 }
@@ -79,7 +79,9 @@ impl Action {
                 document,
                 save,
             } => workspace.configure(&token, &document, save).await,
-            Action::Create(title) => workspace.create_project(&title).await,
+            Action::Create(title, writer) => {
+                workspace.create_project(&title, writer.as_ref()).await
+            }
             Action::File => workspace.open_file().await,
             Action::Locate(id) => workspace.locate(&id).await,
         }
@@ -163,6 +165,10 @@ struct Screen {
     message: RwSignal<Option<String>>,
     creating: RwSignal<bool>,
     title: RwSignal<String>,
+    /// What the writer typed as their name and email. `None` until then: the
+    /// form shows the saved ones.
+    name: RwSignal<Option<String>>,
+    email: RwSignal<Option<String>>,
     choice: RwSignal<Option<Choice>>,
     document: RwSignal<String>,
     save: RwSignal<bool>,
@@ -171,6 +177,27 @@ struct Screen {
 impl Screen {
     fn workspace(&self) -> Rc<dyn Workspace> {
         self.workspace.get_value()
+    }
+
+    /// Who saves the first version of a new project, as the create form shows
+    /// it. `None` where a new project has no versions.
+    fn writer(self) -> Option<Writer> {
+        let saved = self.state.with(|state| {
+            let state = state.as_ref().filter(|state| state.versions)?;
+            Some(state.settings.writer.clone())
+        })?;
+        let (name, email) = saved.map(|w| (w.name, w.email)).unwrap_or_default();
+        Some(Writer {
+            name: self.name.get().unwrap_or(name),
+            email: self.email.get().unwrap_or(email),
+        })
+    }
+
+    /// Empties the create form for the next project.
+    fn clear_create(self) {
+        self.title.set(String::new());
+        self.name.set(None);
+        self.email.set(None);
     }
 
     /// Reads the list again. With `preferences` it also takes on the saved
@@ -236,7 +263,7 @@ impl Screen {
                     _ => self.message.set(Some(port::UNREADABLE.into())),
                 }
             }
-            Ok(Outcome::Opened { navigate: None }) => self.title.set(String::new()),
+            Ok(Outcome::Opened { navigate: None }) => self.clear_create(),
             Ok(Outcome::Configure {
                 token,
                 candidates,
@@ -312,6 +339,8 @@ fn start_screen(workspace: Rc<dyn Workspace>) -> impl IntoView {
         message: RwSignal::new(None),
         creating: RwSignal::new(false),
         title: RwSignal::new(String::new()),
+        name: RwSignal::new(None),
+        email: RwSignal::new(None),
         choice: RwSignal::new(None),
         document: RwSignal::new(String::new()),
         save: RwSignal::new(true),
@@ -400,15 +429,19 @@ fn create_form(screen: Screen) -> impl IntoView {
     });
     let cancel = move || {
         screen.creating.set(false);
-        screen.title.set(String::new());
+        screen.clear_create();
+    };
+    let ready = move || {
+        let named = screen.writer().is_none_or(|w| !w.name.trim().is_empty());
+        named && !screen.title.get().trim().is_empty()
     };
     view! {
         <Show when=move || screen.creating.get()>
             <form class="start-form" on:submit=move |event: ev::SubmitEvent| {
                     event.prevent_default();
-                    let title = screen.title.get_untracked();
-                    if !title.trim().is_empty() {
-                        screen.start(Action::Create(title));
+                    if untrack(ready) {
+                        let writer = untrack(|| screen.writer());
+                        screen.start(Action::Create(screen.title.get_untracked(), writer));
                     }
                 }
                 on:keydown=move |event: ev::KeyboardEvent| {
@@ -420,15 +453,36 @@ fn create_form(screen: Screen) -> impl IntoView {
                 <input id="start-project-title" type="text" autocomplete="off" node_ref=input
                     prop:value=move || screen.title.get()
                     on:input=move |event| screen.title.set(event_target_value(&event)) />
+                <Show when=move || screen.writer().is_some()>
+                    {writer_fields(screen)}
+                </Show>
                 <div class="start-form-actions">
                     <button class="button primary" type="submit"
-                        disabled=move || screen.busy.get() || screen.title.get().trim().is_empty()>
+                        disabled=move || screen.busy.get() || !ready()>
                         {tr("Create")}
                     </button>
                     <button class="button" type="button" on:click=move |_| cancel()>{tr("Cancel")}</button>
                 </div>
             </form>
         </Show>
+    }
+}
+
+fn writer_fields(screen: Screen) -> impl IntoView {
+    let name = move || screen.writer().map(|w| w.name).unwrap_or_default();
+    let email = move || screen.writer().map(|w| w.email).unwrap_or_default();
+    view! {
+        <label for="start-writer-name">{tr("Your name")}</label>
+        <input id="start-writer-name" type="text" autocomplete="name" required
+            aria-describedby="start-writer-hint" prop:value=name
+            on:input=move |event| screen.name.set(Some(event_target_value(&event))) />
+        <p id="start-writer-hint" class="start-hint">
+            {tr("Your name and email are kept with each version you save.")}
+        </p>
+        <label for="start-writer-email">{tr("Your email (optional)")}</label>
+        <input id="start-writer-email" type="text" inputmode="email" autocomplete="email"
+            autocapitalize="off" spellcheck="false" prop:value=email
+            on:input=move |event| screen.email.set(Some(event_target_value(&event))) />
     }
 }
 

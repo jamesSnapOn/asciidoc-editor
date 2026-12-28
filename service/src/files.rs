@@ -27,6 +27,18 @@ pub fn linked(path: &Path) -> bool {
     })
 }
 
+/// What the names of files and folders start with that are only there for a
+/// moment. When the service is stopped, one can stay. No list shows it, and no
+/// version gets it.
+pub(crate) const TEMPORARY: &str = ".asciidoc-editor-";
+
+/// A new file that is gone again unless it gets another name.
+pub(crate) fn temporary(folder: &Path) -> std::io::Result<tempfile::NamedTempFile> {
+    tempfile::Builder::new()
+        .prefix(TEMPORARY)
+        .tempfile_in(folder)
+}
+
 pub fn valid(name: &str) -> bool {
     valid_for(name, cfg!(windows))
 }
@@ -218,6 +230,88 @@ impl Directory {
         written?;
         Ok(true)
     }
+    /// Puts `data` in the place of a file in one step, with the same
+    /// permissions. False when the file no longer is as it was when `meta` and
+    /// `old` were read from it.
+    fn replace(&self, name: &str, meta: &fs::Metadata, old: &[u8], data: &[u8]) -> Result<bool> {
+        let recheck = || -> Result<bool> {
+            let mut current = self.open(name)?;
+            let now = current.metadata()?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if (meta.ino(), meta.dev(), meta.ctime(), meta.ctime_nsec())
+                    != (now.ino(), now.dev(), now.ctime(), now.ctime_nsec())
+                {
+                    return Ok(false);
+                }
+            }
+            if meta.modified()? != now.modified()? {
+                return Ok(false);
+            }
+            let mut latest = Vec::new();
+            current.read_to_end(&mut latest)?;
+            Ok(latest == old)
+        };
+        #[cfg(unix)]
+        {
+            use rustix::fs::{AtFlags, renameat, unlinkat};
+            let tmp = format!("{TEMPORARY}{}", crate::token());
+            let mut out: File = openat(
+                &self.fd,
+                &tmp,
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+                Mode::from_raw_mode(0o600),
+            )?
+            .into();
+            let result = (|| -> Result<bool> {
+                out.write_all(data)?;
+                out.set_permissions(meta.permissions())?;
+                out.sync_all()?;
+                if !recheck()? {
+                    return Ok(false);
+                }
+                renameat(&self.fd, &tmp, &self.fd, name)?;
+                Ok(true)
+            })();
+            if !matches!(result, Ok(true)) {
+                let _ = unlinkat(&self.fd, &tmp, AtFlags::empty());
+            }
+            result
+        }
+        #[cfg(windows)]
+        {
+            let mut out = temporary(&self.path)?;
+            out.write_all(data)?;
+            out.as_file().sync_all()?;
+            if !recheck()? {
+                return Ok(false);
+            }
+            out.persist(self.path.join(name))?;
+            Ok(true)
+        }
+    }
+    /// Removes a file, or a folder that has nothing in it.
+    fn remove(&self, name: &str, folder: bool) -> Result<()> {
+        ensure!(valid(name), "Invalid file");
+        #[cfg(unix)]
+        {
+            use rustix::fs::{AtFlags, unlinkat};
+            let flags = if folder {
+                AtFlags::REMOVEDIR
+            } else {
+                AtFlags::empty()
+            };
+            unlinkat(&self.fd, name, flags)?;
+        }
+        #[cfg(windows)]
+        if folder {
+            fs::remove_dir(self.path.join(name))?;
+        } else {
+            fs::remove_file(self.path.join(name))?;
+        }
+        Ok(())
+    }
 }
 fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
@@ -237,6 +331,10 @@ pub fn document(root: &Path, path: &str) -> Result<File> {
 }
 pub fn resolve(root: &Path, owner: &str, target: &str) -> Result<String> {
     document(root, owner)?;
+    resolve_from(root, owner, target)
+}
+/// The same without a look at the disk, also for an owner that isn't there.
+pub(crate) fn resolve_from(root: &Path, owner: &str, target: &str) -> Result<String> {
     ensure!(
         !target.is_empty() && !target.starts_with("//") && !target.contains(['\\', ':']),
         "Invalid reference"
@@ -362,64 +460,63 @@ pub fn save(root: &Path, path: &str, revision: &str, data: &[u8]) -> Result<Opti
     if hash(&bytes) != revision {
         return Ok(None);
     }
-    let recheck = || -> Result<bool> {
-        let mut current = dir.open(name)?;
-        let now = current.metadata()?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if (meta.ino(), meta.dev(), meta.ctime(), meta.ctime_nsec())
-                != (now.ino(), now.dev(), now.ctime(), now.ctime_nsec())
-            {
-                return Ok(false);
-            }
-        }
-        if meta.modified()? != now.modified()? {
-            return Ok(false);
-        }
-        let mut latest = Vec::new();
-        current.read_to_end(&mut latest)?;
-        Ok(latest == bytes)
+    Ok(dir.replace(name, &meta, &bytes, data)?.then(|| hash(data)))
+}
+
+/// A project file, or `None` when nothing has its name. A link and a folder
+/// are errors.
+pub(crate) fn find(root: &Path, path: &str) -> Result<Option<File>> {
+    ensure!(path.split('/').all(valid), "Invalid file");
+    open(root, path).map(Some).or_else(|error| {
+        let found = fs::symlink_metadata(root.join(path));
+        let missing = found.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        if missing { Ok(None) } else { Err(error) }
+    })
+}
+
+/// Writes any project file in one step, and makes the folders it needs. `old`
+/// is what the file must still hold, or `None` when nothing may have its name.
+/// False when that isn't so, and then nothing changes. A file keeps its
+/// permissions, and nothing is ever written through a link.
+///
+/// Some disks take `Guide.adoc` and `guide.adoc` for the same file. There,
+/// `old` is compared with the file that has the name in either spelling, and
+/// that file is replaced. On a Mac it also keeps its own spelling.
+pub(crate) fn put(root: &Path, path: &str, old: Option<&[u8]>, data: &[u8]) -> Result<bool> {
+    ensure!(path.split('/').all(valid), "Invalid file");
+    let (folder, name) = split(path);
+    let Some(old) = old else {
+        return Directory::reach(root, folder, true)?.write_new(name, data);
     };
-    #[cfg(unix)]
-    {
-        use rustix::fs::{AtFlags, renameat, unlinkat};
-        let tmp = format!(".asciidoc-editor-{}", crate::token());
-        let mut out: File = openat(
-            &dir.fd,
-            &tmp,
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
-            Mode::from_raw_mode(0o600),
-        )?
-        .into();
-        let result = (|| -> Result<bool> {
-            out.write_all(data)?;
-            out.set_permissions(meta.permissions())?;
-            out.sync_all()?;
-            if !recheck()? {
-                return Ok(false);
-            }
-            renameat(&dir.fd, &tmp, &dir.fd, name)?;
-            Ok(true)
-        })();
-        if !matches!(result, Ok(true)) {
-            let _ = unlinkat(&dir.fd, &tmp, AtFlags::empty());
-        }
-        if !result? {
-            return Ok(None);
-        }
+    let Some(file) = find(root, path)? else {
+        return Ok(false);
+    };
+    let meta = file.metadata()?;
+    if meta.len() != old.len() as u64 {
+        return Ok(false);
     }
-    #[cfg(windows)]
-    {
-        let mut out = tempfile::NamedTempFile::new_in(&dir.path)?;
-        out.write_all(data)?;
-        out.as_file().sync_all()?;
-        if !recheck()? {
-            return Ok(None);
-        }
-        out.persist(dir.path.join(name))?;
+    Directory::new(root, folder)?.replace(name, &meta, old, data)
+}
+
+/// Removes a file that `put` made. False when it no longer holds `data`.
+pub(crate) fn take_back(root: &Path, path: &str, data: &[u8]) -> Result<bool> {
+    let Some(file) = find(root, path)? else {
+        return Ok(false);
+    };
+    let mut now = Vec::new();
+    file.take(data.len() as u64 + 1).read_to_end(&mut now)?;
+    if now != data {
+        return Ok(false);
     }
-    Ok(Some(hash(data)))
+    let (dir, name) = parent(root, path)?;
+    dir.remove(name, false)?;
+    Ok(true)
+}
+
+/// Removes a folder that `put` made, unless something is in it.
+pub(crate) fn remove_folder(root: &Path, path: &str) -> Result<()> {
+    let (dir, name) = parent(root, path)?;
+    dir.remove(name, true)
 }
 
 /// Characters that the project browser hides, or that AsciiDoc reads as markup.
@@ -629,6 +726,101 @@ mod tests {
         assert!(import(root, "shared", "b.png", b"x").is_err());
         assert_eq!(import(root, "", "a.png", b"x")?, "a-2.png");
         assert_eq!(fs::read_dir(outside.path())?.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn any_file_is_replaced_only_as_it_was() -> Result<()> {
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        let (plan, picture) = ("parts/plan.csv", "art/new/Å 1.png");
+        fs::create_dir(root.join("parts"))?;
+        fs::write(root.join(plan), b"a,b\r\n")?;
+        // Nothing changes when the file isn't as it should be.
+        assert!(!put(root, plan, None, b"new")?);
+        for old in [&b"a,c\r\n"[..], b"", b"a,b\r\n\n"] {
+            assert!(!put(root, plan, Some(old), b"new")?);
+        }
+        assert!(!put(root, picture, Some(b"x"), b"new")?);
+        assert_eq!(fs::read(root.join(plan))?, b"a,b\r\n");
+        assert!(!root.join("art").exists());
+
+        assert!(put(root, plan, Some(b"a,b\r\n"), b"\0new")?);
+        assert_eq!(fs::read(root.join(plan))?, b"\0new");
+        assert!(put(root, picture, None, b"")?);
+        assert_eq!(fs::read(root.join(picture))?, b"");
+        assert_eq!(fs::read_dir(root.join("parts"))?.count(), 1);
+        for path in [
+            "",
+            "/x.txt",
+            "../x.txt",
+            "parts/../x.txt",
+            ".git/x",
+            "a//b",
+            "parts",
+        ] {
+            assert!(put(root, path, Some(b""), b"new").is_err(), "{path}");
+        }
+        assert!(put(root, ".git/x", None, b"new").is_err());
+        assert!(!put(root, "parts", None, b"new")?);
+
+        // Only what was made is removed again.
+        assert!(!take_back(root, plan, b"\0ne")?);
+        assert!(!take_back(root, "gone.txt", b"")?);
+        assert!(remove_folder(root, "art").is_err());
+        assert!(take_back(root, picture, b"")?);
+        remove_folder(root, "art/new")?;
+        remove_folder(root, "art")?;
+        assert_eq!(fs::read_dir(root)?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn another_spelling_of_a_name_can_be_the_same_file() -> Result<()> {
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        fs::write(root.join("guide.txt"), b"one")?;
+        if !root.join("Guide.txt").exists() {
+            eprintln!("Skipped: needs a disk that ignores the case of letters");
+            return Ok(());
+        }
+        assert!(!put(root, "Guide.txt", None, b"two")?);
+        assert!(put(root, "Guide.txt", Some(b"one"), b"two")?);
+        assert_eq!(fs::read(root.join("guide.txt"))?, b"two");
+        let names: Vec<_> = fs::read_dir(root)?
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1);
+        #[cfg(target_os = "macos")]
+        assert_eq!(names[0], "guide.txt");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_replaced_file_keeps_its_permissions_and_links_stay() -> Result<()> {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let outside = tempfile::tempdir()?;
+        fs::write(outside.path().join("x.txt"), b"theirs")?;
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        fs::write(root.join("run.txt"), b"one")?;
+        fs::set_permissions(root.join("run.txt"), fs::Permissions::from_mode(0o750))?;
+        assert!(put(root, "run.txt", Some(b"one"), b"two")?);
+        let mode = fs::metadata(root.join("run.txt"))?.permissions().mode();
+        assert_eq!(mode & 0o777, 0o750);
+
+        symlink(outside.path(), root.join("shared"))?;
+        symlink(outside.path().join("x.txt"), root.join("x.txt"))?;
+        symlink(outside.path().join("new.txt"), root.join("new.txt"))?;
+        for path in ["shared/x.txt", "x.txt"] {
+            assert!(put(root, path, Some(b"theirs"), b"mine").is_err(), "{path}");
+            assert!(take_back(root, path, b"theirs").is_err(), "{path}");
+        }
+        assert!(put(root, "shared/new.txt", None, b"mine").is_err());
+        assert!(!put(root, "new.txt", None, b"mine")?);
+        assert_eq!(fs::read(outside.path().join("x.txt"))?, b"theirs");
+        assert_eq!(fs::read_dir(outside.path())?.count(), 1);
         Ok(())
     }
 

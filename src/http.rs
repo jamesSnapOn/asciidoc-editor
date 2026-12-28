@@ -52,13 +52,16 @@ pub(crate) fn request() -> RequestInit {
     init
 }
 
+/// Nobody can tell whether the service did what it was asked to.
+pub(crate) const NOT_REACHED: &str = "Could not reach the local service.";
+
 pub(crate) async fn fetch(endpoint: &str, init: &RequestInit) -> Result<Response, String> {
     let window =
         web_sys::window().ok_or_else(|| "Could not find the browser window.".to_string())?;
     let response = JsFuture::from(window.fetch_with_str_and_init(endpoint, init))
         .await
         .and_then(JsCast::dyn_into::<Response>)
-        .map_err(|_| "Could not reach the local service.".to_string())?;
+        .map_err(|_| NOT_REACHED.to_string())?;
     if response.ok() {
         return Ok(response);
     }
@@ -74,6 +77,12 @@ pub(crate) async fn fetch(endpoint: &str, init: &RequestInit) -> Result<Response
 
 pub(crate) async fn json(response: &Response) -> Result<JsValue, JsValue> {
     JsFuture::from(response.json()?).await
+}
+
+/// Reads an answer into the type that the service wrote it from.
+pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(response: &Response) -> Option<T> {
+    let text = JsFuture::from(response.text().ok()?).await.ok()?;
+    serde_json::from_str(&text.as_string()?).ok()
 }
 
 pub(crate) fn property(value: &JsValue, key: &str) -> Option<String> {

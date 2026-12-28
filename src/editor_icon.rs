@@ -66,6 +66,7 @@ pub(crate) fn icon(name: &'static str) -> impl IntoView {
             "v-3.2l2.7-.6.6-1.4-1.5-2.3 2.3-2.3 2.3 1.5 1.4-.6Z",
             "M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z",
         ),
+        "history" => "M4 5v5h5M4 10a8.5 8.5 0 1 1-.5 4M12 7.5V12l3.5 2",
         "review" => "M3 4h18v14H10l-5 4v-4H3Zm5 7 3 3 5-6",
         "sliders" => "M3 7h3m5 0h10M6 4.5h5v5H6ZM3 17h10m5 0h3m-8-2.5h5v5h-5Z",
         "panels" => "M3 4h18v16H3ZM14 4v16",

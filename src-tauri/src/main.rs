@@ -454,7 +454,8 @@ fn start(app: &AppHandle) -> Result<(), String> {
         runtime: runtime.clone(),
         settings: settings.clone(),
     };
-    let launched = Launcher::start(runtime.join("web"), settings, Arc::new(desktop))
+    let dist = runtime.join("web");
+    let launched = Launcher::start(dist, settings, runtime.clone(), Arc::new(desktop))
         .map_err(|e| format!("{e:#}"))
         .and_then(|launcher| {
             let url = Url::parse(launcher.url()).map_err(|e| e.to_string())?;

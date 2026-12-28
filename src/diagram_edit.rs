@@ -65,6 +65,12 @@ fn authored(source: &str) -> Vec<AuthoredBlock> {
     authored_blocks(&document, &locations)
 }
 
+/// The kind of diagram that is drawn from a block.
+pub(crate) fn diagram_style(block: &Block<'_>) -> Option<&'static str> {
+    let style = block.declared_style()?;
+    DIAGRAM_STYLES.iter().copied().find(|known| *known == style)
+}
+
 fn authored_blocks(document: &Document<'_>, locations: &SourceLocations<'_>) -> Vec<AuthoredBlock> {
     document
         .descendant_blocks()

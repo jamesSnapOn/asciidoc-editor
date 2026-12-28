@@ -8,6 +8,7 @@ use super::port::{Outcome, Workspace, WorkspaceState};
 use crate::{
     http::{fetch, json, json_request, request},
     project::Reply,
+    user_settings::Writer,
 };
 
 pub(crate) struct DesktopWorkspace {
@@ -56,6 +57,15 @@ fn configure_request(token: &str, document: &str, save: bool) -> Result<RequestI
 
 fn configure_body(token: &str, document: &str, save: bool) -> String {
     serde_json::json!({ "token": token, "document": document, "save": save }).to_string()
+}
+
+/// The launcher takes a title, or a title with both fields of a writer.
+fn create_fields<'a>(title: &'a str, writer: Option<&'a Writer>) -> Vec<(&'a str, &'a str)> {
+    let mut fields = vec![("title", title)];
+    if let Some(writer) = writer {
+        fields.extend([("name", writer.name.as_str()), ("email", &writer.email)]);
+    }
+    fields
 }
 
 /// The path of one listed project's route, with its id percent-encoded.
@@ -113,9 +123,13 @@ impl Workspace for DesktopWorkspace {
         })
     }
 
-    fn create_project<'a>(&'a self, title: &'a str) -> Reply<'a, Outcome> {
+    fn create_project<'a>(
+        &'a self,
+        title: &'a str,
+        writer: Option<&'a Writer>,
+    ) -> Reply<'a, Outcome> {
         Box::pin(async move {
-            let init = json_request("POST", &[("title", title)])?;
+            let init = json_request("POST", &create_fields(title, writer))?;
             self.outcome("/create", &init).await
         })
     }
@@ -165,6 +179,19 @@ mod tests {
         assert_eq!(
             body,
             serde_json::json!({"token": "t\"1", "document": "dir/a.adoc", "save": false})
+        );
+    }
+
+    #[test]
+    fn create_sends_a_writer_only_when_there_is_one() {
+        assert_eq!(create_fields("Guide", None), [("title", "Guide")]);
+        let writer = Writer {
+            name: "Kim Berg".into(),
+            email: String::new(),
+        };
+        assert_eq!(
+            create_fields("Guide", Some(&writer)),
+            [("title", "Guide"), ("name", "Kim Berg"), ("email", "")]
         );
     }
 

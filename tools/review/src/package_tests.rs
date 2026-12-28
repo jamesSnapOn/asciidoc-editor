@@ -15,6 +15,11 @@ fn fake_runtime(root: &Path) -> Result<Files> {
         "ruby/bin/ruby.exe",
         "ruby/LICENSE.txt",
         "gems/bin/asciidoctor-pdf",
+        "git/cmd/git.exe",
+        "git/ucrt64/bin/git.exe",
+        "git/ucrt64/libexec/git-core/git-lfs.exe",
+        "git/usr/bin/sh.exe",
+        "git/licenses/GIT-NOTICE.txt",
         "tools/scratch.txt",
         "web/private.adoc",
         "python/python.exe",
@@ -113,6 +118,32 @@ fn missing_input_keeps_the_last_successful_archive() -> Result<()> {
     fs::write(&path, b"last good build")?;
     assert!(package(&path, &fake_editor(), &files, dir.path(), None).is_err());
     assert_eq!(fs::read(path)?, b"last good build");
+    Ok(())
+}
+
+#[test]
+fn a_package_needs_git_and_its_notice() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let runtime = dir.path().join("runtime");
+    let native = fake_runtime(&runtime)?;
+    let path = dir.path().join("review.zip");
+    package(&path, &fake_editor(), &native, &runtime, None)?;
+    let zip = ZipArchive::new(File::open(&path)?)?;
+    for name in crate::git::needed(Platform::Windows) {
+        assert!(zip.file_names().any(|f| f == format!("runtime/{name}")));
+        let aside = dir.path().join("aside");
+        fs::rename(runtime.join(name), &aside)?;
+        let refused = package(&path, &fake_editor(), &native, &runtime, None);
+        let error = refused.expect_err(name).to_string();
+        assert!(error.contains(name), "{error}");
+        fs::rename(&aside, runtime.join(name))?;
+    }
+    // A ZIP can't keep a link that Windows follows.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("git.exe", runtime.join("git/cmd/link.exe"))?;
+        assert!(package(&path, &fake_editor(), &native, &runtime, None).is_err());
+    }
     Ok(())
 }
 

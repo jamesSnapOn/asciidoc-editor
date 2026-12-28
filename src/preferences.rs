@@ -380,7 +380,7 @@ pub(crate) fn saved_swedish() -> bool {
 #[derive(Clone, Copy)]
 pub(crate) struct Preferences {
     pub swedish: RwSignal<bool>,
-    theme: RwSignal<Theme>,
+    pub theme: RwSignal<Theme>,
 }
 
 impl Preferences {

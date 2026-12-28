@@ -33,17 +33,29 @@ pub fn inspect(root: &Path) -> FolderInfo {
     let config = config::read_dot_file(root)
         .map_err(|e| format!("{e:#}"))
         .transpose();
-    let mut candidates = Vec::new();
+    let (mut candidates, _) = walk(root);
+    candidates.retain(|path| files::draft(path.rsplit('/').next().unwrap_or_default()));
+    candidates.sort();
+    FolderInfo { config, candidates }
+}
+
+/// The relative paths of the files under `root`, without names that start with
+/// `.` and links. False when there can be more: it only looks at so many, and
+/// not every folder can be opened.
+pub(crate) fn walk(root: &Path) -> (Vec<String>, bool) {
+    let mut found = Vec::new();
     let mut pending = vec![String::new()];
     let mut seen = 0;
-    'walk: while let Some(folder) = pending.pop() {
+    let mut complete = true;
+    while let Some(folder) = pending.pop() {
         let Ok(entries) = fs::read_dir(root.join(&folder)) else {
+            complete = false;
             continue;
         };
         for child in entries.flatten() {
             seen += 1;
             if seen > MAX_ENTRIES {
-                break 'walk;
+                return (found, false);
             }
             let Ok(name) = child.file_name().into_string() else {
                 continue;
@@ -58,13 +70,12 @@ pub fn inspect(root: &Path) -> FolderInfo {
             };
             match child.file_type() {
                 Ok(t) if t.is_dir() => pending.push(path),
-                Ok(t) if t.is_file() && files::draft(&name) => candidates.push(path),
+                Ok(t) if t.is_file() => found.push(path),
                 _ => {}
             }
         }
     }
-    candidates.sort();
-    FolderInfo { config, candidates }
+    (found, complete)
 }
 
 /// Makes `parent/<stem>/<stem>.adoc`, whose level-0 heading is the title, and
@@ -158,11 +169,11 @@ pub fn save_settings(path: &Path, settings: &UserSettings) -> anyhow::Result<()>
     replace(path, settings.to_json().as_bytes())
 }
 
-fn replace(file: &Path, data: &[u8]) -> anyhow::Result<()> {
+pub(crate) fn replace(file: &Path, data: &[u8]) -> anyhow::Result<()> {
     let file = std::path::absolute(file)?;
     let dir = file.parent().context("Invalid file path")?;
     fs::create_dir_all(dir)?;
-    let mut out = tempfile::NamedTempFile::new_in(dir)?;
+    let mut out = files::temporary(dir)?;
     out.write_all(data)?;
     out.as_file().sync_all()?;
     out.persist(&file)?;

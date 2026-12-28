@@ -1,6 +1,6 @@
 # Design: versions, backup and shared text (MVP)
 
-Status: draft, waiting for approval · 2026-12-25
+Status: approved · 2026-12-26
 
 ## Intent
 
@@ -202,7 +202,7 @@ Change 1 of 3   [ Previous ] [ Next ]       ☐ Only changed sections
 - A moved section is shown as removed and added. Recognizing moves is not
   in the MVP.
 - Changes that don't show on the page, such as a comment, are counted in one
-  line: **2 changes don't affect the page**.
+  line: **2 changes don't show on this page**.
 - Both sides use the preview settings from **Preview variant…**.
 
 ### Restoring

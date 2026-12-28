@@ -247,7 +247,7 @@ impl Catalog {
             "That name is already in use. Choose another template name."
         );
         fs::create_dir_all(dir)?;
-        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+        let mut temp = files::temporary(dir)?;
         temp.write_all(content.as_bytes())?;
         temp.as_file().sync_all()?;
         temp.persist_noclobber(path)?;

@@ -1,10 +1,10 @@
 use crate::{
-    Config, files, hash, legacy_json,
+    Config, config, files, hash, legacy_json,
     publishing::{self, Proof},
     templates::Catalog,
     token,
     user_settings::{self, SidePanel, UserSettings},
-    workspace,
+    versions, workspace,
 };
 use futures_util::TryStreamExt;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::UnsyncBoxBody};
@@ -17,7 +17,7 @@ use hyper::{
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
     convert::Infallible,
@@ -28,7 +28,11 @@ use std::{
     thread,
     time::Duration,
 };
-use tokio::{io::AsyncReadExt, runtime::Builder, sync::oneshot};
+use tokio::{
+    io::AsyncReadExt,
+    runtime::Builder,
+    sync::{mpsc, oneshot},
+};
 use tokio_util::io::ReaderStream;
 
 pub(crate) type Request = hyper::Request<Bytes>;
@@ -41,10 +45,19 @@ const PROJECT: &str = "/api/project";
 const PROJECT_FILE: &str = "/api/project-file";
 const PROJECT_IMPORT: &str = "/api/project-import";
 /// The largest file that can be copied into a project, in bytes.
-const LARGEST_IMPORT: usize = 256 * 1024 * 1024;
+pub(crate) const LARGEST_IMPORT: usize = 256 * 1024 * 1024;
 const SETTINGS: &str = "/api/settings";
 
-/// Drop the handle to stop accepting requests for this project.
+/// Held by a request that changes something. Others wait for it in the order in
+/// which they came, and without a worker, so that reading goes on meanwhile.
+pub(crate) type Turn = tokio::sync::Mutex<()>;
+
+/// How long the changes that were sent can still take after the end. Several can
+/// wait for a version, and Git alone may take ten minutes for one of its steps.
+const LAST_CHANGES: Duration = Duration::from_secs(60 * 60);
+
+/// Drop the handle to stop accepting requests for this project. The changes that
+/// were sent before are still made, on a thread that nobody has to wait for.
 pub struct Service {
     url: String,
     _shutdown: oneshot::Sender<()>,
@@ -53,10 +66,11 @@ struct Host {
     cfg: Config,
     gate: Gate,
     catalog: Mutex<Catalog>,
-    writes: Mutex<()>,
+    writes: Arc<Turn>,
     renders: Mutex<()>,
     equation: Mutex<Option<(Value, Value)>>,
     language: Box<dyn Fn(bool) + Send + Sync>,
+    versions: versions::Api,
 }
 impl Service {
     pub fn start(
@@ -71,10 +85,11 @@ impl Service {
             cfg,
             gate,
             catalog,
-            writes: Mutex::new(()),
+            writes: Arc::default(),
             renders: Mutex::new(()),
             equation: Mutex::new(None),
             language: Box::new(language),
+            versions: versions::Api::default(),
         });
         Ok(Self {
             url,
@@ -92,6 +107,10 @@ pub(crate) trait Handler: Send + Sync + 'static {
     /// Checks a request before its body is read.
     fn check(&self, _req: &Request) -> Result<()> {
         Ok(())
+    }
+    /// What a request has to wait for, and then holds until it is answered.
+    fn turn(&self, _req: &Request) -> Option<Arc<Turn>> {
+        None
     }
     /// Answers an admitted request. It runs on a blocking thread.
     fn route(&self, req: &Request) -> Result;
@@ -122,23 +141,37 @@ pub(crate) fn listen(
         tokio::net::TcpListener::from_std(listener)?
     };
     let (shutdown, closed) = oneshot::channel::<()>();
+    // Every change has a copy of `busy` until it is made. Connections don't, so
+    // that an idle one keeps nothing alive.
+    let (busy, mut changes) = mpsc::channel::<()>(1);
+    let sent = busy.downgrade();
     thread::Builder::new().name(name.into()).spawn(move || {
-        runtime.spawn(async move {
+        let accepting = runtime.spawn(async move {
             loop {
                 let Ok((socket, _)) = listener.accept().await else {
                     break;
                 };
-                let handler = handler.clone();
+                let (handler, sent) = (handler.clone(), sent.clone());
                 tokio::spawn(async move {
-                    let service = service_fn(move |request| serve(handler.clone(), request));
+                    let service =
+                        service_fn(move |request| serve(handler.clone(), sent.clone(), request));
                     let _ = http1::Builder::new()
+                        // A page that closes at once has still sent its request.
+                        .half_close(true)
                         .timer(TokioTimer::new())
                         .serve_connection(TokioIo::new(socket), service)
                         .await;
                 });
             }
         });
-        let _ = runtime.block_on(closed);
+        runtime.block_on(async {
+            let _ = closed.await;
+            accepting.abort();
+            // What a page sent last can still be on its way through a connection.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            drop(busy);
+            let _ = tokio::time::timeout(LAST_CHANGES, changes.recv()).await;
+        });
         runtime.shutdown_timeout(Duration::from_secs(1));
     })?;
     Ok(shutdown)
@@ -146,12 +179,15 @@ pub(crate) fn listen(
 
 async fn serve(
     handler: Arc<impl Handler>,
+    sent: mpsc::WeakSender<()>,
     request: hyper::Request<Incoming>,
 ) -> std::result::Result<ResponseBox, Infallible> {
     let (parts, stream) = request.into_parts();
     let mut req = Request::from_parts(parts, Bytes::new());
     let result = async {
         handler.gate().authorize(&req)?;
+        let turn = handler.turn(&req);
+        let busy = turn.as_ref().and_then(|_| sent.upgrade());
         if matches!(*req.method(), Method::POST | Method::PUT) {
             if req.headers().contains_key("transfer-encoding") {
                 return Err(Error(411, "Missing content length".into()));
@@ -159,24 +195,37 @@ async fn serve(
             handler.check(&req)?;
             *req.body_mut() = stream.collect().await.map_err(bad)?.to_bytes();
         }
-        tokio::task::spawn_blocking(move || match handler.gate().admit(&req)? {
-            Some(response) => Ok(response),
-            None => handler.route(&req),
-        })
-        .await
-        .map_err(|_| Error(500, "Project request failed.".into()))?
+        if let Some(response) = handler.gate().admit(&req)? {
+            return Ok(response);
+        }
+        // On its own, so that a page that closes doesn't take back what it sent.
+        let work = tokio::spawn(async move {
+            let turn = match turn {
+                Some(turn) => Some(turn.lock_owned().await),
+                None => None,
+            };
+            let work = move || {
+                let (_turn, _busy) = (turn, busy);
+                handler.route(&req)
+            };
+            tokio::task::spawn_blocking(work).await
+        });
+        let failed = |_| Error(500, "Project request failed.".into());
+        work.await.map_err(failed)?.map_err(failed)?
     }
     .await;
     let mut response =
         result.unwrap_or_else(|Error(code, msg)| json_response(code, json!({"error":msg})));
+    let headers = response.headers_mut();
+    // Only what never changes says otherwise.
+    headers
+        .entry("cache-control")
+        .or_insert(HeaderValue::from_static("no-store"));
     for (name, value) in [
-        ("cache-control", "no-store"),
         ("x-content-type-options", "nosniff"),
         ("cross-origin-resource-policy", "same-origin"),
     ] {
-        response
-            .headers_mut()
-            .insert(name, HeaderValue::from_static(value));
+        headers.insert(name, HeaderValue::from_static(value));
     }
     Ok(response)
 }
@@ -293,7 +342,9 @@ pub(crate) fn forbidden() -> Error {
     )
 }
 pub(crate) fn reply(status: u16, mime: &str, data: impl Into<Vec<u8>>) -> ResponseBox {
-    let bytes = Bytes::from(data.into());
+    send(status, mime, data.into().into())
+}
+fn send(status: u16, mime: &str, bytes: Bytes) -> ResponseBox {
     Response::builder()
         .status(status)
         .header("Content-Type", mime)
@@ -328,7 +379,7 @@ pub(crate) fn get<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
 pub(crate) fn length(req: &Request) -> Option<usize> {
     get(req, "Content-Length")?.parse().ok()
 }
-fn query(s: &str) -> Result<HashMap<String, String>> {
+pub(crate) fn query(s: &str) -> Result<HashMap<String, String>> {
     let mut map = HashMap::new();
     for (key, value) in form_urlencoded::parse(s.as_bytes()) {
         if map.insert(key.into_owned(), value.into_owned()).is_some() {
@@ -388,6 +439,54 @@ fn range(value: &str, len: u64) -> Option<(u64, u64)> {
         ))
     }
 }
+/// What a request for a media file gets: all of it, or the part of a video or
+/// a sound that it asks for.
+struct Part {
+    code: u16,
+    start: u64,
+    count: u64,
+    headers: hyper::HeaderMap,
+}
+impl Part {
+    fn of(req: &Request, mime: &str, len: u64) -> Self {
+        let (mut code, mut start, mut count) = (200, 0, len);
+        let mut headers = hyper::HeaderMap::new();
+        headers.insert(
+            "content-security-policy",
+            HeaderValue::from_static("sandbox"),
+        );
+        if !mime.starts_with("image/") {
+            headers.insert("accept-ranges", HeaderValue::from_static("bytes"));
+            if req.method() == Method::GET
+                && get(req, "If-Range").is_none()
+                && let Some((a, b)) = get(req, "Range").and_then(|v| range(v, len))
+            {
+                let content = if a > b || a >= len {
+                    (code, count) = (416, 0);
+                    format!("bytes */{len}")
+                } else {
+                    (code, start, count) = (206, a, b - a + 1);
+                    format!("bytes {a}-{b}/{len}")
+                };
+                headers.insert("content-range", content.parse().unwrap());
+            }
+        }
+        Self {
+            code,
+            start,
+            count,
+            headers,
+        }
+    }
+}
+/// Answers a request for a media file whose content is in the memory.
+pub(crate) fn media(req: &Request, mime: &str, data: Bytes) -> ResponseBox {
+    let part = Part::of(req, mime, data.len() as u64);
+    let data = data.slice(part.start as usize..(part.start + part.count) as usize);
+    let mut response = send(part.code, mime, data);
+    response.headers_mut().extend(part.headers);
+    response
+}
 impl Handler for Host {
     fn gate(&self) -> &Gate {
         &self.gate
@@ -396,6 +495,11 @@ impl Handler for Host {
         if req.uri().path() == "/api/writer-template" && length(req).is_some_and(|len| len > 32768)
         {
             return Err(bad("Invalid template request"));
+        }
+        if versions::Api::has(req.uri().path())
+            && length(req).is_some_and(|len| len > versions::LARGEST_REQUEST)
+        {
+            return Err(Error(413, "The request is too large".into()));
         }
         if req.uri().path() == PROJECT_IMPORT {
             match length(req) {
@@ -408,9 +512,29 @@ impl Handler for Host {
         }
         Ok(())
     }
+    /// Every request that writes to the project or to the settings.
+    fn turn(&self, req: &Request) -> Option<Arc<Turn>> {
+        let path = req.uri().path();
+        let changes = match *req.method() {
+            Method::PUT => true,
+            Method::POST => {
+                matches!(path, PROJECT_FILE | PROJECT_IMPORT) || versions::Api::changes(path)
+            }
+            _ => false,
+        };
+        changes.then(|| self.writes.clone())
+    }
     fn route(&self, req: &Request) -> Result {
         let url = req.uri().path_and_query().map_or("/", |p| p.as_str());
         let (path, args) = url.split_once('?').unwrap_or((url, ""));
+        if versions::Api::has(path) {
+            if !self.cfg.versions {
+                return Err(missing(()));
+            }
+            return self
+                .versions
+                .answer(&self.cfg, &self.writes, req, path, args);
+        }
         match *req.method() {
             Method::GET | Method::HEAD => self.read(req, path, args),
             Method::PUT if url == SETTINGS && self.cfg.settings.is_some() => self.put_settings(req),
@@ -430,7 +554,6 @@ impl Handler for Host {
                 let file = data["document"]
                     .as_str()
                     .ok_or_else(|| bad("Missing document"))?;
-                let _lock = self.writes.lock().unwrap();
                 files::document(&self.cfg.project_root, file).map_err(missing)?;
                 let source = data["source"].as_str().unwrap().as_bytes();
                 let revision = files::save(&self.cfg.project_root, file, rev, source)
@@ -454,35 +577,12 @@ impl Host {
             let mime = files::mime(&path).ok_or_else(|| missing(()))?;
             let mut file = files::open(root, &path).map_err(missing)?;
             let len = file.metadata().map_err(missing)?.len();
-            let (mut code, mut count) = (200, len);
-            let mut headers = hyper::HeaderMap::new();
-            headers.insert(
-                "content-security-policy",
-                HeaderValue::from_static("sandbox"),
-            );
-            if !mime.starts_with("image/") {
-                headers.insert("accept-ranges", HeaderValue::from_static("bytes"));
-                if req.method() == Method::GET
-                    && get(req, "If-Range").is_none()
-                    && let Some((a, b)) = get(req, "Range").and_then(|v| range(v, len))
-                {
-                    if a > b || a >= len {
-                        code = 416;
-                        count = 0;
-                        headers.insert("content-range", format!("bytes */{len}").parse().unwrap());
-                    } else {
-                        code = 206;
-                        count = b - a + 1;
-                        file.seek(SeekFrom::Start(a)).map_err(missing)?;
-                        headers.insert(
-                            "content-range",
-                            format!("bytes {a}-{b}/{len}").parse().unwrap(),
-                        );
-                    }
-                }
+            let part = Part::of(req, mime, len);
+            if part.start > 0 {
+                file.seek(SeekFrom::Start(part.start)).map_err(missing)?;
             }
-            let mut response = stream_file(file, count, code, mime);
-            response.headers_mut().extend(headers);
+            let mut response = stream_file(file, part.count, part.code, mime);
+            response.headers_mut().extend(part.headers);
             return Ok(response);
         }
         if !path.starts_with("/api/") {
@@ -598,9 +698,17 @@ impl Host {
         if path == PROJECT {
             data["draftId"] = json!(hash(legacy_json(&json!([root, selected]))));
             data["assetsRoot"] = json!(MEDIA);
-            data["projectName"] = json!(root.file_name().unwrap_or_default().to_string_lossy());
+            // Settings beside a single file aren't about it.
+            data["projectName"] = json!(if cfg.versions {
+                config::project_name(root)
+            } else {
+                config::folder_name(root)
+            });
             data["projectBrowsing"] = json!(true);
             data["pdfPreview"] = json!(!cfg.no_pdf);
+            if cfg.versions {
+                data["projectVersions"] = json!(true);
+            }
             if cfg.runtime.is_some() {
                 data["composeOnOpen"] = json!(true);
                 data["nativeMenu"] = json!(true);
@@ -641,31 +749,19 @@ impl Host {
             appearance,
             side_panel,
         } = preferences(req)?;
-        let _lock = self.writes.lock().unwrap();
-        let mut settings = match std::fs::read_to_string(file) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => UserSettings::default(),
-            text => text
-                .map_err(|e| e.to_string())
-                .and_then(|text| user_settings::parse(&text))
-                .map_err(|_| {
-                    Error(
-                        409,
-                        "The settings file cannot be read, so it was left unchanged.".into(),
-                    )
-                })?,
-        };
-        let changed = language.is_some_and(|v| v != settings.language);
-        if let Some(v) = language {
-            settings.language = v.into();
-        }
-        if let Some(v) = appearance {
-            settings.appearance = v.into();
-        }
-        if side_panel.is_some() {
-            settings.side_panel = side_panel;
-        }
-        workspace::save_settings(file, &settings)
-            .map_err(|e| Error(500, format!("Could not save the settings. {e}")))?;
+        let mut changed = false;
+        let settings = change_settings(file, |settings| {
+            changed = language.is_some_and(|v| v != settings.language);
+            if let Some(v) = language {
+                settings.language = v.into();
+            }
+            if let Some(v) = appearance {
+                settings.appearance = v.into();
+            }
+            if side_panel.is_some() {
+                settings.side_panel = side_panel;
+            }
+        })?;
         if changed {
             (self.language)(settings.language == "sv");
         }
@@ -681,7 +777,6 @@ impl Host {
             .as_str()
             .ok_or_else(|| bad("Missing document"))?;
         let source = data["source"].as_str().unwrap().as_bytes();
-        let _lock = self.writes.lock().unwrap();
         let revision = files::create(&self.cfg.project_root, file, source)
             .map_err(unwritten)?
             .ok_or_else(|| {
@@ -709,7 +804,6 @@ impl Host {
         if length(req) != Some(req.body().len()) {
             return Err(bad("Incomplete request"));
         }
-        let _lock = self.writes.lock().unwrap();
         let path =
             files::import(&self.cfg.project_root, folder, name, req.body()).map_err(unwritten)?;
         Ok(json_response(201, json!({"path": path})))
@@ -905,6 +999,29 @@ pub(crate) fn read_settings(file: &Path) -> std::result::Result<UserSettings, St
     let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
     user_settings::parse(&text)
 }
+/// Reads the settings file again, changes it and saves it at once. One that
+/// can't be read is left for the start screen to move aside.
+pub(crate) fn change_settings(
+    file: &Path,
+    edit: impl FnOnce(&mut UserSettings),
+) -> Result<UserSettings> {
+    let mut settings = match std::fs::read_to_string(file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => UserSettings::default(),
+        text => text
+            .map_err(|e| e.to_string())
+            .and_then(|text| user_settings::parse(&text))
+            .map_err(|_| {
+                Error(
+                    409,
+                    "The settings file cannot be read, so it was left unchanged.".into(),
+                )
+            })?,
+    };
+    edit(&mut settings);
+    workspace::save_settings(file, &settings)
+        .map_err(|e| Error(500, format!("Could not save the settings. {e}")))?;
+    Ok(settings)
+}
 /// The part of the settings a project window sees. The project list stays private,
 /// so one project window never learns the paths of the user's other projects.
 fn shown_settings(settings: &UserSettings) -> Value {
@@ -920,6 +1037,22 @@ pub(crate) fn settings_meta(settings: &UserSettings) -> String {
         r#"<meta name="asciidoc-settings" content="{}">"#,
         attribute(&shown_settings(settings).to_string())
     )
+}
+/// A JSON object body with exactly the named fields.
+pub(crate) fn fields(req: &Request, names: &[&str]) -> Result<Map<String, Value>> {
+    if get(req, "Content-Type").and_then(|s| s.split(';').next()) != Some("application/json") {
+        return Err(Error(415, "Send JSON.".into()));
+    }
+    if length(req) != Some(req.body().len()) {
+        return Err(bad("Incomplete request"));
+    }
+    let Ok(Value::Object(map)) = serde_json::from_slice(req.body()) else {
+        return Err(bad("Send a JSON object"));
+    };
+    if map.len() != names.len() || !names.iter().all(|n| map.contains_key(*n)) {
+        return Err(bad("Unexpected request fields"));
+    }
+    Ok(map)
 }
 /// The settings that a page may change. Each one it leaves out stays as it is.
 #[derive(Default)]
@@ -989,4 +1122,217 @@ fn encode(s: &str) -> String {
         },
     )
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{Read, Write},
+        net::TcpStream,
+        sync::mpsc::{Receiver, Sender, channel},
+    };
+
+    /// Every `PUT` waits for a word from the test, and `/panic` then panics.
+    struct Slow {
+        gate: Gate,
+        turn: Arc<Turn>,
+        began: Mutex<Sender<String>>,
+        go_on: Mutex<Receiver<()>>,
+    }
+    impl Handler for Slow {
+        fn gate(&self) -> &Gate {
+            &self.gate
+        }
+        fn turn(&self, req: &Request) -> Option<Arc<Turn>> {
+            (req.method() == Method::PUT).then(|| self.turn.clone())
+        }
+        fn route(&self, req: &Request) -> Result {
+            if req.method() == Method::PUT {
+                let path = req.uri().path().to_owned();
+                let panics = path == "/panic";
+                self.began.lock().unwrap().send(path).unwrap();
+                let wait = Duration::from_secs(20);
+                self.go_on.lock().unwrap().recv_timeout(wait).unwrap();
+                assert!(!panics, "as the test wants");
+            }
+            Ok(reply(200, "text/plain", ""))
+        }
+    }
+
+    fn send_to(port: u16, method: &str, path: &str) -> TcpStream {
+        send_body(port, method, path, "")
+    }
+
+    fn send_body(port: u16, method: &str, path: &str, body: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let wait = Some(Duration::from_secs(10));
+        stream.set_read_timeout(wait).unwrap();
+        let head = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).unwrap();
+        stream
+    }
+
+    fn code(mut stream: TcpStream) -> String {
+        let mut text = String::new();
+        stream.read_to_string(&mut text).unwrap();
+        text[9..12].to_owned()
+    }
+
+    /// The port, the handle that stops it, the changes that began, and the word
+    /// that lets one of them go on.
+    fn slow() -> (u16, oneshot::Sender<()>, Receiver<String>, Sender<()>) {
+        let listener = bind(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let ((began, begun), (go, go_on)) = (channel(), channel());
+        let slow = Slow {
+            gate: Gate::new(port, false).0,
+            turn: Arc::default(),
+            began: Mutex::new(began),
+            go_on: Mutex::new(go_on),
+        };
+        let shutdown = listen(listener, "slow", Arc::new(slow)).unwrap();
+        (port, shutdown, begun, go)
+    }
+
+    #[test]
+    fn waiting_changes_leave_room_for_reading_and_survive_a_failure() {
+        let (port, _shutdown, begun, go) = slow();
+        let next = || begun.recv_timeout(Duration::from_secs(10)).unwrap();
+
+        let first = send_to(port, "PUT", "/panic");
+        assert_eq!(next(), "/panic");
+        // The page that sent this one doesn't wait for the answer.
+        drop(send_to(port, "PUT", "/closed"));
+        let paths: Vec<String> = (0..12).map(|number| format!("/{number}")).collect();
+        let others: Vec<_> = paths
+            .iter()
+            .map(|path| {
+                let stream = send_to(port, "PUT", path);
+                // An answer to a later request tells that this one has come.
+                assert_eq!(code(send_to(port, "GET", "/")), "200");
+                stream
+            })
+            .collect();
+        assert!(begun.try_recv().is_err(), "two changes at once");
+
+        go.send(()).unwrap();
+        assert_eq!(code(first), "500");
+        let mut order = Vec::new();
+        for _ in 0..13 {
+            order.push(next());
+            go.send(()).unwrap();
+        }
+        assert_eq!(order[0], "/closed");
+        assert_eq!(order[1..], paths);
+        for stream in others {
+            assert_eq!(code(stream), "200");
+        }
+    }
+    #[test]
+    fn changes_that_were_sent_are_finished_after_the_end() {
+        let (port, shutdown, begun, go) = slow();
+        let next = || begun.recv_timeout(Duration::from_secs(10));
+        // A page keeps a connection open, and another request never gets whole.
+        let _idle = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let running = send_to(port, "PUT", "/0");
+        assert_eq!(next().unwrap(), "/0");
+        // The window is gone, and with it everyone who waits for an answer.
+        for number in 1..4 {
+            drop(send_to(port, "PUT", &format!("/{number}")));
+            assert_eq!(code(send_to(port, "GET", "/")), "200");
+        }
+        drop(running);
+        drop(shutdown);
+        // Longer than the runtime waits for its workers.
+        thread::sleep(Duration::from_millis(1500));
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+        for number in 1..4 {
+            go.send(()).unwrap();
+            assert_eq!(next().as_deref(), Ok(&*format!("/{number}")));
+        }
+        go.send(()).unwrap();
+        // Then nothing is left of it.
+        let end = begun.recv_timeout(Duration::from_secs(10));
+        assert_eq!(end, Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_document_saved_behind_a_version_is_written_after_the_window_closed() {
+        use clap::Parser;
+        use std::{fs, os::unix::fs::PermissionsExt, time::Instant};
+        let Some(git) = crate::config::find(Path::new("git")) else {
+            eprintln!("Skipped: needs git");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let place = |name: &str| dir.path().join(name);
+        for name in ["home", "dist", "Field notes/parts"] {
+            fs::create_dir_all(place(name)).unwrap();
+        }
+        fs::write(place("dist/index.html"), "<head></head>").unwrap();
+        let document = place("Field notes/parts/a.asc");
+        fs::write(&document, "= A\n").unwrap();
+        // It has a home of its own, and waits in the middle of a version.
+        let program = place("slow-git");
+        let script = format!(
+            "#!/bin/sh\nexport HOME='{0}/home'\nunset XDG_CONFIG_HOME\n\
+             case \" $* \" in *\" commit-tree \"*)\n\
+             if [ -e '{0}/pause' ]; then : > '{0}/paused'; n=0\n\
+             while [ -e '{0}/pause' ] && [ $n -lt 600 ]; do n=$((n+1)); sleep 0.05; done; fi\n\
+             esac\nexec '{1}' \"$@\"\n",
+            dir.path().display(),
+            git.display()
+        );
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let until = |what: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !what() {
+                assert!(start.elapsed() < Duration::from_secs(20));
+                thread::sleep(Duration::from_millis(10));
+            }
+        };
+
+        let mut cfg = Config::try_parse_from([
+            "editor",
+            "--project-root",
+            place("Field notes").to_str().unwrap(),
+            "--document",
+            "parts/a.asc",
+            "--no-pdf",
+            "--port",
+            "0",
+        ])
+        .unwrap();
+        cfg.dist = place("dist");
+        cfg.git = Some(program);
+        let service = Service::start(cfg, |_| {}).unwrap();
+        let port = service.url().trim_end_matches('/').rsplit(':').next();
+        let port: u16 = port.unwrap().parse().unwrap();
+        let start = r#"{"projectName":"Notes","name":"Kim","email":""}"#;
+        let start = send_body(port, "POST", "/api/versions/start", start);
+        assert_eq!(code(start), "201");
+        fs::write(&document, "= A2\n").unwrap();
+        fs::write(place("pause"), "").unwrap();
+        let save = r#"{"note":"Two","files":["parts/a.asc"],"mark":null}"#;
+        let save = send_body(port, "POST", "/api/versions/save", save);
+        until(&|| place("paused").exists());
+        let revision = crate::hash("= A2\n");
+        let put = json!({"document": "parts/a.asc", "source": "= A3\n", "revision": revision});
+        let put = send_body(port, "PUT", PROJECT_FILE, &put.to_string());
+        assert_eq!(code(send_to(port, "GET", PROJECT)), "200");
+
+        drop((save, put, service));
+        thread::sleep(Duration::from_millis(1500));
+        assert_eq!(fs::read_to_string(&document).unwrap(), "= A2\n");
+        fs::remove_file(place("pause")).unwrap();
+        until(&|| fs::read_to_string(&document).unwrap() == "= A3\n");
+    }
 }

@@ -1,9 +1,11 @@
 //! In-place editing of source-proven sections of local includes.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt,
+    future::Future,
     sync::{Arc, Mutex},
+    task::Poll,
 };
 
 use super::paths::{expand_include_target, header_values, origin_name};
@@ -23,7 +25,8 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{Element, Event, HtmlDocument, HtmlElement, KeyboardEvent};
 
 use crate::{
-    callout_edit, inline, legacy_title, list_projection, source::LineRange, verbatim_edit::CodeLine,
+    callout_edit, inline, legacy_title, line_ends, list_projection, source::LineRange,
+    verbatim_edit::CodeLine,
 };
 
 pub(crate) const INCLUDED_TASK: &str = "data-included-task";
@@ -35,7 +38,30 @@ pub(crate) const INCLUDED_SECTION: &str = "data-edit-included-section";
 const INCLUDED_CODE_ENDING: &str = "[data-included-code-ending]";
 const INCLUDED_PARAGRAPH_HISTORY: &str = "data-edit-included-paragraph-history";
 const INCOMPLETE_COMPOSITION: &str = "data-included-links-unresolved";
+/// How many included files one pass puts in the document, with each use of the
+/// same file counted. A pass parses a document up to four times, and all of
+/// them count. Only files that include others many times over come here.
+const MOST_USES: usize = 16_000;
+/// How deep the parser goes into included files. It leaves an include that is
+/// deeper as text.
+const MOST_NESTED: usize = 64;
+/// How often one pass can get that deep before files that are being read can't be
+/// included again. A circle gets there once in each parse, but one that branches
+/// goes there again and again.
+const MOST_ENDS: usize = 4;
 const BLANK_LINE_MARKER: char = '\u{200B}';
+
+/// What became of a text that a file has now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Refreshed {
+    Taken,
+    /// It is the text that was there already.
+    Same,
+    /// The page doesn't have the file.
+    NotLoaded,
+    /// The page has edits in the file, or another text than the replaced one.
+    Kept,
+}
 
 #[derive(Clone)]
 pub(crate) struct Composition {
@@ -55,11 +81,21 @@ impl fmt::Debug for Composition {
 struct State {
     requested: HashSet<String>,
     unresolved_include: bool,
+    /// What the last pass couldn't include: the project path of each file, or
+    /// what the document says when that leads to none.
+    left_out: Vec<String>,
     filtered: HashSet<String>,
     numeric_excerpts: HashMap<String, HashSet<String>>,
     requests: Vec<Request>,
     paths: HashMap<String, String>,
     files: HashMap<String, File>,
+    /// The files that the last pass put in the document, in reading order and
+    /// once for each use. `files` also keeps what only an earlier pass needed.
+    included: Vec<String>,
+    /// The files that the parser is in now, each included by the one before.
+    reading: Vec<Reading>,
+    /// How often it was as deep as it goes.
+    ends: usize,
     heading_proofs: HashMap<String, HeadingProofs>,
     pending_modern_headings: HashSet<String>,
     focus: Option<EditFocus>,
@@ -68,6 +104,134 @@ struct State {
     root_source: String,
     root_attributes: HashMap<String, String>,
     generation: u64,
+    /// Whether it was made by [`Composition::with_files`].
+    is_copy: bool,
+}
+
+/// A use of an included file.
+struct Reading {
+    file: String,
+    /// The includes in it that the parser hasn't come to, from the target to the
+    /// end of the line. Only known for a file that is already being read, where
+    /// it tells one use of the file from the other.
+    left: Option<Vec<String>>,
+}
+
+impl Reading {
+    /// Whether this include can be in this use of the file.
+    fn takes(&mut self, target: &str, attributes: &str) -> bool {
+        let Some(left) = &mut self.left else {
+            return true;
+        };
+        let found = left.iter().position(|next| {
+            next.split_once('[').is_some_and(|(name, rest)| {
+                let end = rest.strip_prefix(attributes);
+                (name == target || name.contains('{'))
+                    && end.is_some_and(|end| end.starts_with(']'))
+            })
+        });
+        // Those before it weren't in effect.
+        if let Some(found) = found {
+            left.drain(..=found);
+        }
+        found.is_some()
+    }
+}
+
+impl State {
+    fn leave_out(&mut self, file: &str) {
+        self.unresolved_include = true;
+        if !self.left_out.iter().any(|known| known == file) {
+            self.left_out.push(file.to_owned());
+        }
+    }
+
+    /// Notes that `from` includes `owner` with this target and these attributes,
+    /// unless that would have no end. `part` has the attributes that choose a
+    /// part of the file, with their final values.
+    ///
+    /// The parser stops a circle by its depth, but one that branches doubles at
+    /// each level and would never finish. The number of uses doesn't tell it
+    /// from files that rightly take many parts from each other, but those never
+    /// get as deep.
+    fn include(
+        &mut self,
+        from: Option<&str>,
+        (target, attributes): (&str, &str),
+        owner: &str,
+        part: &str,
+    ) -> bool {
+        // The parser goes on in the last file that has such an include.
+        while let Some(last) = self.reading.last_mut() {
+            if from == Some(last.file.as_str()) && last.takes(target, attributes) {
+                break;
+            }
+            self.reading.pop();
+        }
+        let circles = self.reading.iter().any(|reading| reading.file == owner);
+        if self.included.len() == MOST_USES || circles && self.ends == MOST_ENDS {
+            return false;
+        }
+        let left = circles.then(|| {
+            let source = self.files.get(owner).map_or("", |file| &file.source);
+            includes_in(source, part)
+        });
+        self.reading.push(Reading {
+            file: owner.to_owned(),
+            left,
+        });
+        self.ends += usize::from(circles && self.reading.len() >= MOST_NESTED);
+        self.included.push(owner.to_owned());
+        true
+    }
+}
+
+/// The includes in a file, or in the `part` that these attributes choose, each
+/// from its target to the end of the line. One that is missed can make a circle
+/// endless, and one too many costs little, so it counts what isn't sure.
+fn includes_in(source: &str, part: &str) -> Vec<String> {
+    let part = (!part.is_empty()).then(|| excerpt(source, part)).flatten();
+    let mut includes = Vec::new();
+    let mut comment = None;
+    for line in part.as_deref().unwrap_or(source).lines() {
+        if line.len() >= 4 && line.bytes().all(|byte| byte == b'/') {
+            if comment.is_none() {
+                comment = Some(line);
+            } else if comment == Some(line) {
+                comment = None;
+            }
+        } else if line.starts_with("endif::") {
+            // The comment can have started where the condition isn't met.
+            comment = None;
+        }
+        if comment.is_some() || line.starts_with("//") {
+            continue;
+        }
+        let condition = line.starts_with("ifdef::") || line.starts_with("ifndef::");
+        for (at, name) in line.match_indices("include::") {
+            let before = &line[..at];
+            // Also in a condition on the same line, or at the start of a cell,
+            // which can have a separator of its own.
+            if condition
+                || !before.ends_with([' ', '\t', '\\'])
+                || matches!(before.trim_end().chars().last(), None | Some('|' | '!'))
+            {
+                includes.push(line[at + name.len()..].to_owned());
+            }
+        }
+    }
+    includes
+}
+
+/// Whether an include has `/..` after an attribute, which takes the attribute
+/// out of the name that [`origin_name`] gives it.
+fn hides_attribute(source: &str) -> bool {
+    source.lines().any(|line| {
+        let written = line.split_once("include::").map(|(_, include)| include);
+        let target = written.and_then(|include| include.split('[').next());
+        let after = target.and_then(|target| target.split_once('{'));
+        after.is_some_and(|(_, rest)| rest.contains("/.."))
+    })
 }
 
 struct Request {
@@ -858,7 +1022,11 @@ impl Composition {
         let mut state = self.state.lock().expect("included file cache");
         state.numeric_excerpts.clear();
         state.filtered.clear();
+        state.included.clear();
+        state.reading.clear();
+        state.ends = 0;
         state.unresolved_include = false;
+        state.left_out.clear();
         if state.root_source != source {
             let attributes = include_header_attributes(source);
             state.root_source = source.to_owned();
@@ -885,43 +1053,54 @@ impl Composition {
         requested.retain(|origin| paths.contains_key(origin));
     }
 
+    /// Reads `at_once` files at the same time and keeps them in the order in
+    /// which the document asks for them.
     async fn fetch_includes(
         &self,
         resources: &crate::project::Resources,
         pending: Vec<Request>,
         generation: u64,
+        at_once: usize,
         current: impl Fn() -> bool,
     ) -> bool {
-        for request in pending {
+        let mut pending = pending.into_iter().peekable();
+        while pending.peek().is_some() {
             if !current() {
                 return false;
             }
-            let Ok(included) = resources.read(&request.owner, &request.target).await else {
-                continue;
-            };
-            // A second snapshot of the opening document would have separate
-            // history and could save over a newer draft in this same editor.
-            if included.document == self.root || !current() {
-                continue;
+            let requests: Vec<_> = pending.by_ref().take(at_once).collect();
+            let answers = all(requests
+                .iter()
+                .map(|request| resources.read(&request.owner, &request.target)))
+            .await;
+            for (request, included) in requests.into_iter().zip(answers) {
+                let Ok(included) = included else {
+                    continue;
+                };
+                // A second snapshot of the opening document would have separate
+                // history and could save over a newer draft in this same editor.
+                if included.document == self.root || !current() {
+                    continue;
+                }
+                let mut state = self.state.lock().expect("included file cache");
+                if generation != state.generation {
+                    continue;
+                }
+                state
+                    .paths
+                    .insert(request.origin, included.document.clone());
+                state
+                    .files
+                    .entry(included.document)
+                    .or_insert_with(|| File {
+                        original: included.source.clone(),
+                        attributes: include_header_attributes(&included.source),
+                        source: included.source,
+                        revision: included.revision,
+                        undo: Vec::new(),
+                        redo: Vec::new(),
+                    });
             }
-            let mut state = self.state.lock().expect("included file cache");
-            if generation != state.generation {
-                continue;
-            }
-            state
-                .paths
-                .insert(request.origin, included.document.clone());
-            state
-                .files
-                .entry(included.document)
-                .or_insert_with(|| File {
-                    original: included.source.clone(),
-                    attributes: include_header_attributes(&included.source),
-                    source: included.source,
-                    revision: included.revision,
-                    undo: Vec::new(),
-                    redo: Vec::new(),
-                });
         }
         current()
     }
@@ -935,8 +1114,28 @@ impl Composition {
         source: &str,
         current: impl Fn() -> bool,
     ) -> Option<(crate::render::Preview, bool)> {
+        self.assembled(resources, source, true, &Default::default(), 1, current)
+            .await
+    }
+
+    /// Draws the document with everything it includes, and reads `at_once`
+    /// files at the same time. A page that isn't `rich` is for a comparison.
+    /// The answer also says whether an include is missing. `None` once
+    /// `current` says that nobody waits for the page any more.
+    pub(crate) async fn assembled(
+        &self,
+        resources: &crate::project::Resources,
+        source: &str,
+        rich: bool,
+        overrides: &crate::preview_variant::Overrides,
+        at_once: usize,
+        current: impl Fn() -> bool,
+    ) -> Option<(crate::render::Preview, bool)> {
         loop {
-            let preview = crate::render::render_project(source, true, Some(self));
+            let preview = match rich {
+                true => crate::render::render_with_variant(source, true, Some(self), overrides),
+                false => crate::render::render_compared(source, Some(self), overrides),
+            };
             let (pending, generation) = {
                 let mut state = self.state.lock().expect("included file cache");
                 if state.requests.is_empty() {
@@ -945,11 +1144,98 @@ impl Composition {
                 (std::mem::take(&mut state.requests), state.generation)
             };
             if !self
-                .fetch_includes(resources, pending, generation, &current)
+                .fetch_includes(resources, pending, generation, at_once, &current)
                 .await
             {
                 return None;
             }
+        }
+    }
+
+    /// The document and the files that are in it, in reading order. A file that
+    /// an earlier pass asked for in vain, because a condition wasn't known yet,
+    /// isn't among them.
+    pub(crate) fn documents(&self) -> Vec<String> {
+        let state = self.state.lock().expect("included file cache");
+        let mut seen = HashSet::from([&self.root]);
+        std::iter::once(&self.root)
+            .chain(state.included.iter().filter(|path| seen.insert(*path)))
+            .cloned()
+            .collect()
+    }
+
+    /// The text of each of these [`documents`](Self::documents), also of the
+    /// document itself, with the line ends the editor uses.
+    pub(crate) fn files(&self) -> BTreeMap<String, String> {
+        let documents = self.documents();
+        let state = self.state.lock().expect("included file cache");
+        let included = documents.into_iter().filter_map(|path| {
+            let text = state.files.get(&path)?.source.clone();
+            Some((path, line_ends::for_editor(text)))
+        });
+        let root = (self.root.clone(), state.root_source.clone());
+        included.chain([root]).collect()
+    }
+
+    /// Whether the last pass couldn't put everything in the document that it
+    /// includes.
+    pub(crate) fn is_incomplete(&self) -> bool {
+        let state = self.state.lock().expect("included file cache");
+        state.unresolved_include
+    }
+
+    /// The files that the last pass couldn't include, in reading order. Those
+    /// outside the project have the name that the document gives them.
+    pub(crate) fn left_out(&self) -> Vec<String> {
+        let state = self.state.lock().expect("included file cache");
+        state.left_out.clone()
+    }
+
+    /// A copy of its own in which these documents have these texts, for drawing
+    /// the page without reading a file again. An include is missing in it when
+    /// its file wasn't loaded before, or when the file can't be told for sure.
+    /// Nothing that is done to it reaches this one, and it has nothing to save
+    /// or undo.
+    pub(crate) fn with_files(&self, texts: &BTreeMap<String, String>) -> Self {
+        let state = self.state.lock().expect("included file cache");
+        let files = state.files.iter().map(|(path, file)| {
+            let source = match texts.get(path) {
+                Some(text) if *text != line_ends::for_editor(file.source.clone()) => {
+                    line_ends::Layout::read(&file.source).restore(text.clone())
+                }
+                _ => file.source.clone(),
+            };
+            let file = File {
+                original: source.clone(),
+                source,
+                revision: None,
+                undo: Vec::new(),
+                redo: Vec::new(),
+                // Only for finding files that are still to be read.
+                attributes: HashMap::new(),
+            };
+            (path.clone(), file)
+        });
+        let files: HashMap<_, _> = files.collect();
+        let root_source = texts.get(&self.root).unwrap_or(&state.root_source);
+        // The name of such an include doesn't tell what the attribute was, so
+        // the page can keep a file that an earlier pass found for it.
+        let is_unsure = files.values().any(|file| hides_attribute(&file.source));
+        let paths = if is_unsure || hides_attribute(root_source) {
+            HashMap::new()
+        } else {
+            state.paths.clone()
+        };
+        let copy = State {
+            is_copy: true,
+            paths,
+            files,
+            root_source: root_source.clone(),
+            ..State::default()
+        };
+        Self {
+            root: self.root.clone(),
+            state: Arc::new(Mutex::new(copy)),
         }
     }
 
@@ -993,7 +1279,7 @@ impl Composition {
         spawn_local(async move {
             let refresh = !pending.is_empty();
             if !project
-                .fetch_includes(&resources, pending, generation, &current)
+                .fetch_includes(&resources, pending, generation, 1, &current)
                 .await
             {
                 return;
@@ -2536,19 +2822,25 @@ impl Composition {
             .any(|file| file.source != file.original)
     }
 
-    /// Accept a sibling tab's successful save only over the same clean revision.
-    pub(crate) fn refresh_saved(&self, path: &str, previous: &str, revision: &str, text: &str) -> bool {
+    /// Accept a sibling tab's successful save, or a restored text, only over the
+    /// same clean revision.
+    pub(crate) fn refresh_saved(&self, path: &str, previous: &str, revision: &str, text: &str) -> Refreshed {
         let mut state = self.state.lock().expect("included file cache");
-        let Some(file) = state.files.get_mut(path) else { return false };
-        if file.source != file.original || file.revision.as_deref() != Some(previous) {
-            return false;
+        let Some(file) = state.files.get_mut(path) else { return Refreshed::NotLoaded };
+        if file.revision.as_deref() == Some(revision) {
+            return Refreshed::Same;
+        }
+        // A file that can't be edited has no revision, and never an edit.
+        let other = file.revision.as_deref().is_some_and(|own| own != previous);
+        if file.source != file.original || other {
+            return Refreshed::Kept;
         }
         let attributes = include_header_attributes(text);
         let changed_paths = file.attributes != attributes;
         file.attributes = attributes;
         file.source = text.to_owned();
         file.original = text.to_owned();
-        file.revision = Some(revision.to_owned());
+        file.revision = file.revision.take().map(|_| revision.to_owned());
         file.undo.clear();
         file.redo.clear();
         state.heading_proofs.remove(path);
@@ -2558,7 +2850,7 @@ impl Composition {
             state.requested.clear();
             state.paths.clear();
         }
-        true
+        Refreshed::Taken
     }
 
     pub(crate) fn saved(&self, path: &str, revision: String, source: String) {
@@ -3910,10 +4202,15 @@ fn review_excerpt(source: &str, selection: &str) -> Option<String> {
     }) {
         return None;
     }
+    excerpt(source, &format!("lines=\"{selection}\""))
+}
+
+/// The part of `source` that an include with these attributes takes.
+fn excerpt(source: &str, attributes: &str) -> Option<String> {
     // Let the same parser select the physical lines. A non-AsciiDoc target
     // keeps nested directives and comment lines literal during the comparison.
     let directive = format!(
-        "Review excerpt start.\ninclude::excerpt.csv[lines=\"{selection}\"]\nReview excerpt end.\n"
+        "Review excerpt start.\ninclude::excerpt.csv[{attributes}]\nReview excerpt end.\n"
     );
     let options = crate::render::preview_options()
         .safe_mode(SafeMode::Safe)
@@ -3958,11 +4255,30 @@ impl IncludeFileHandler for Composition {
         if numeric.is_some() || ["tags", "tag"].into_iter().any(has_selection) {
             state.filtered.insert(origin.clone());
         }
-        if let Some((owner, file)) = state
+        // With an attribute that the parser doesn't know, the same name can lead
+        // to another file once a text is changed, and a copy can't ask again.
+        let is_sure = !state.is_copy || !target.contains('{');
+        let known = state
             .paths
             .get(&origin)
-            .and_then(|owner| Some((owner, state.files.get(owner)?)))
-        {
+            .filter(|owner| is_sure && state.files.contains_key(*owner))
+            .cloned();
+        if let Some(owner) = &known {
+            let from = from.and_then(|from| state.paths.get(from).cloned());
+            let include = (target, attributes.span().data());
+            let part = ["lines", "tags", "tag", "indent"]
+                .into_iter()
+                .filter_map(|name| {
+                    let value = attributes.named_attribute(name)?.value();
+                    Some(format!("{name}=\"{value}\""))
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            if !state.include(from.as_deref(), include, owner, &part) {
+                state.leave_out(owner);
+                return IncludeResolution::NotFound;
+            }
+            let file = &state.files[owner];
             if let Some(proof) = state.legacy_proof(owner, &file.source)
                 && let Some(projected) = project_excerpt_headings(&file.source, proof, numeric)
             {
@@ -3984,8 +4300,11 @@ impl IncludeFileHandler for Composition {
             state.files.get(&owner).map(|file| &file.attributes),
             &state.root_attributes,
         ) else {
+            state.leave_out(target);
             return IncludeResolution::NotFound;
         };
+        let file = crate::project_images::file_at(&owner, &target);
+        state.leave_out(file.as_ref().unwrap_or(&target));
         if target.contains([':', '\\', '{', '}']) || target.starts_with("//") {
             return IncludeResolution::NotFound;
         }
@@ -3998,6 +4317,25 @@ impl IncludeFileHandler for Composition {
         }
         IncludeResolution::NotFound
     }
+}
+
+/// Waits for all of them together, and answers in the same order.
+async fn all<F: Future>(waiting: impl Iterator<Item = F>) -> Vec<F::Output> {
+    let mut waiting: Vec<_> = waiting.map(|future| (Box::pin(future), None)).collect();
+    std::future::poll_fn(|context| {
+        for (future, answer) in waiting.iter_mut().filter(|(_, answer)| answer.is_none()) {
+            if let Poll::Ready(ready) = future.as_mut().poll(context) {
+                *answer = Some(ready);
+            }
+        }
+        if waiting.iter().all(|(_, answer)| answer.is_some()) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+    waiting.into_iter().filter_map(|(_, answer)| answer).collect()
 }
 
 fn include_header_attributes(source: &str) -> HashMap<String, String> {
@@ -4014,6 +4352,113 @@ fn include_header_attributes(source: &str) -> HashMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_are_included_only_so_often() {
+        let mut state = State::default();
+        let uses = (0..20_000).filter(|_| state.include(None, ("c.txt", ""), "c.txt", ""));
+        assert_eq!(uses.count(), MOST_USES);
+        assert_eq!(state.included.len(), MOST_USES);
+    }
+
+    #[test]
+    fn finds_the_includes_in_a_part_of_a_file() {
+        let source = "include::a.adoc[]\r\n// tag::x[]\r\ninclude::{dir}/b c.txt[tag=y]\r\nifdef::z[include::d.txt[]]\r\n// end::x[]\r\n// tag::y[]\r\nText.\r\n// end::y[]\r\n";
+        let (part, short) = ("{dir}/b c.txt[tag=y]", "d.txt[]]");
+        assert_eq!(includes_in(source, ""), ["a.adoc[]", part, short]);
+        assert_eq!(includes_in(source, "tag=x"), [part, short]);
+        assert_eq!(includes_in(source, "lines=1..2"), ["a.adoc[]"]);
+        assert!(includes_in(source, "tags=y").is_empty());
+        let source = "|include::a.ad[] a!include::b.ad[]\n  include::c.ad[]\n";
+        assert_eq!(includes_in(source, "").len(), 3);
+        let source = "// include::a.ad[]\n\\include::b.ad[]\nWrite include::c.ad[]\n////\ninclude::d.ad[]\n/////\n////\ninclude::e.ad[]\n";
+        assert_eq!(includes_in(source, ""), ["e.ad[]"]);
+    }
+
+    #[test]
+    fn a_new_text_never_replaces_an_edit() {
+        let open = Composition::new("guide.adoc".into());
+        let file = |source: &str, revision: Option<&str>| File {
+            original: "Old.".into(),
+            source: source.into(),
+            revision: revision.map(str::to_owned),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            attributes: HashMap::new(),
+        };
+        let refresh = |file: File| {
+            open.state.lock().unwrap().files.insert("parts/a.ad".into(), file);
+            let done = open.refresh_saved("parts/a.ad", "one", "two", "New.");
+            let state = open.state.lock().unwrap();
+            let file = &state.files["parts/a.ad"];
+            (done, file.source.clone(), file.original.clone(), file.revision.clone())
+        };
+        let is = |done, source: &str, original: &str, revision: Option<&str>| {
+            (done, source.to_owned(), original.to_owned(), revision.map(str::to_owned))
+        };
+        assert_eq!(refresh(file("Old.", Some("one"))), is(Refreshed::Taken, "New.", "New.", Some("two")));
+        assert_eq!(refresh(file("Typed.", Some("one"))), is(Refreshed::Kept, "Typed.", "Old.", Some("one")));
+        // Another text than the one that was replaced.
+        assert_eq!(refresh(file("Old.", Some("zero"))), is(Refreshed::Kept, "Old.", "Old.", Some("zero")));
+        assert_eq!(refresh(file("Old.", Some("two"))), is(Refreshed::Same, "Old.", "Old.", Some("two")));
+        // One that can only be read.
+        assert_eq!(refresh(file("Old.", None)), is(Refreshed::Taken, "New.", "New.", None));
+        assert_eq!(open.refresh_saved("other.ad", "one", "two", "New."), Refreshed::NotLoaded);
+    }
+
+    #[test]
+    fn a_copy_with_other_files_leaves_the_open_document_alone() {
+        let source = "= Guide\n\ninclude::parts/a.txt[]\n";
+        let open = Composition::new("guide.ad".into());
+        {
+            let text = "\u{feff}First.\r\n\r\nLast.\r\n";
+            let mut state = open.state.lock().unwrap();
+            state.root_source = source.into();
+            state
+                .paths
+                .insert("parts/a.txt".into(), "parts/a.txt".into());
+            state.files.insert(
+                "parts/a.txt".into(),
+                File {
+                    original: text.into(),
+                    source: text.into(),
+                    revision: Some("before".into()),
+                    undo: Vec::new(),
+                    redo: Vec::new(),
+                    attributes: HashMap::new(),
+                },
+            );
+        }
+        let page = crate::render::render_project(source, true, Some(&open));
+        let last = page.owned.iter().find(|line| line.line == 3).unwrap();
+        open.replace(last, "The end.").unwrap();
+        let (files, saves) = (open.files(), open.pending_saves());
+        assert_eq!(files["parts/a.txt"], "First.\n\nThe end.\n");
+
+        let other = source.replace("Guide", "Other");
+        let copy = open.with_files(&BTreeMap::from([
+            ("guide.ad".into(), other.clone()),
+            ("parts/a.txt".into(), "First.\n\nMore.\n".into()),
+            ("parts/unknown.txt".into(), "Never loaded.\n".into()),
+        ]));
+        let page = crate::render::render_compared(&other, Some(&copy), &Default::default());
+        assert!(page.html.contains("Other") && page.html.contains("More."));
+        assert!(!copy.is_incomplete());
+        assert_eq!(copy.documents(), ["guide.ad", "parts/a.txt"]);
+        // The text keeps the line ends of the file.
+        assert_eq!(
+            copy.state.lock().unwrap().files["parts/a.txt"].source,
+            "\u{feff}First.\r\n\r\nMore.\r\n"
+        );
+        assert!(copy.pending_saves().is_empty());
+
+        assert_eq!(open.files(), files);
+        assert_eq!(open.pending_saves(), saves);
+        let state = open.state.lock().unwrap();
+        assert_eq!(state.root_source, source);
+        assert_eq!(state.files["parts/a.txt"].undo.len(), 1);
+        assert!(state.files["parts/a.txt"].redo.is_empty());
+    }
 
     #[test]
     fn a_single_modern_heading_rename_keeps_the_certified_generated_destination() {

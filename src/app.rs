@@ -368,7 +368,7 @@ pub fn App(
         && project.as_ref().is_some_and(|p| p.browse_documents);
     let folder_picker = desktop && project.is_none() && toolbar.shows(Item::Open)
         && crate::browser_folder::available();
-    let project_name = StoredValue::new(project.as_ref().map(|p| p.name.clone()));
+    let project_name = RwSignal::new(project.as_ref().map(|p| p.name.clone()).unwrap_or_default());
     let project_button = NodeRef::<html::Button>::new();
     let browsing_documents = RwSignal::new(false);
     let project_anchor = NodeRef::<html::Div>::new();
@@ -537,6 +537,7 @@ pub fn App(
     command_menu::attach(bar);
     let dock_closed = RwSignal::new(!toolbar.shows(Item::Headings));
     let panel_sizes = side_panel::sizes();
+    let panel_ids = crate::versions::Ids::new();
     let shows_outline = toolbar.shows(Item::Headings);
     // Marks the part that holds the caret. With only headings listed, that's
     // the heading it is under.
@@ -845,29 +846,29 @@ pub fn App(
     let image_anchor = RwSignal::new(None::<String>);
     let notice = RwSignal::new(None::<String>);
     let project_saving = RwSignal::new(false);
-    let save_project = move || {
+    let saving = StoredValue::new_local(crate::workspace::Saving::default());
+    // `None` when there is nothing to save to, or a save is under way. The
+    // answer is for others that wait. The writer gets the notice here.
+    let start_project_save = move || -> Option<project::Reply<'static, ()>> {
         if !project_file_open() || project_saving.get_untracked() {
-            return;
+            return None;
         }
-        let Some(revision) = project_revision.get_untracked() else {
-            return;
-        };
-        let Some(file) = owner_path.get_value() else {
-            return;
-        };
+        let revision = project_revision.get_untracked()?;
+        let file = owner_path.get_value()?;
         let text = source.get_untracked();
         let published = file_text(text.clone());
-        let Some(writer) = resources.get_value().and_then(|r| r.writer) else {
-            return;
-        };
+        let writer = resources.get_value().and_then(|r| r.writer)?;
+        let under_way = saving.with_value(crate::workspace::Saving::begin);
         project_saving.set(true);
-        spawn_local(async move {
+        Some(Box::pin(async move {
+            let _under_way = under_way;
             let result = writer.save(&file, &revision, &published).await;
-            if project_saving
-                .try_update(|saving| *saving = false)
-                .is_some()
-                && local_filename.with_untracked(Option::is_none)
-            {
+            // An editor that is closed has nothing more to save.
+            if project_saving.try_update(|saving| *saving = false).is_none() {
+                return Ok(());
+            }
+            let failure = result.as_ref().err().cloned();
+            if local_filename.with_untracked(Option::is_none) {
                 match result {
                     Ok(next) => {
                         if let Some(tab) = tab.get_value() {
@@ -880,18 +881,29 @@ pub fn App(
                     Err(message) => notice.set(Some(message)),
                 }
             }
-        });
+            match failure {
+                Some(reason) => Err(crate::workspace::about(&file, &reason)),
+                None => Ok(()),
+            }
+        }))
     };
-    let save_included = move || {
-        let Some(workspace) = composition.get_value() else { return };
-        if included_saving.get_untracked() { return }
-        let Some(writer) = resources.get_value().and_then(|r| r.writer) else { return };
+    let save_project = move || {
+        if let Some(save) = start_project_save() {
+            spawn_local(async move { let _ = save.await; });
+        }
+    };
+    let start_included_save = move || -> Option<project::Reply<'static, ()>> {
+        let workspace = composition.get_value()?;
+        if included_saving.get_untracked() { return None; }
+        let writer = resources.get_value().and_then(|r| r.writer)?;
+        let under_way = saving.with_value(crate::workspace::Saving::begin);
         included_saving.set(true);
-        spawn_local(async move {
+        Some(Box::pin(async move {
+            let _under_way = under_way;
             for (path, revision, text) in workspace.pending_saves() {
-                if included_saving.try_get_untracked() != Some(true) { return }
+                if included_saving.try_get_untracked() != Some(true) { return Ok(()) }
                 let result = writer.save(&path, &revision, &text).await;
-                if included_saving.try_get_untracked() != Some(true) { return }
+                if included_saving.try_get_untracked() != Some(true) { return Ok(()) }
                 match result {
                     Ok(next) => {
                         if let Some(tab) = tab.get_value() {
@@ -902,7 +914,7 @@ pub fn App(
                     Err(error) => {
                         notice.set(Some(format!("{path}. {error}")));
                         included_saving.set(false);
-                        return;
+                        return Err(crate::workspace::about(&path, &error));
                     }
                 }
             }
@@ -911,8 +923,64 @@ pub fn App(
             notice.set(Some(if included_edits.get_untracked() {
                 "Saved the submitted edits. Newer included edits are still pending."
             } else { "Included edits saved." }.into()));
-        });
+            Ok(())
+        }))
     };
+    let save_included = move || {
+        if let Some(save) = start_included_save() {
+            spawn_local(async move { let _ = save.await; });
+        }
+    };
+    let held = move || {
+        // The first is gone when the editor is closed.
+        let Some(saving) = project_saving.try_get_untracked() else {
+            return crate::workspace::Held::default();
+        };
+        let document = owner_path.get_value().unwrap_or_else(|| original_filename.get_value());
+        let included = composition.get_value().and_then(|workspace| workspace.pending_saves().into_iter().next())
+            .map(|(path, ..)| path)
+            .or_else(|| (included_edits.get_untracked() || included_saving.get_untracked()).then(|| document.clone()));
+        let loose = local_filename.with_untracked(Option::is_some);
+        crate::workspace::Held { document, changed: untrack(modified), saving, loose, included }
+    };
+    let save_rest = move || -> project::Reply<'static, ()> {
+        Box::pin(crate::workspace::save_rest(saving.get_value(), held, start_included_save, move || untrack(start_project_save)))
+    };
+    if let Some(tab) = tab.get_value() {
+        tab.register(crate::workspace::OpenText { held: Rc::new(held), save: Rc::new(save_rest) });
+    }
+    // Without tabs, this editor is all that is open.
+    let save_open: crate::versions::SaveOpen = StoredValue::new_local(Rc::new(move || {
+        tab.get_value().map_or_else(save_rest, |tab| tab.save_all())
+    }));
+    provide_context(save_open);
+    let has_unsaved: crate::versions::HasUnsaved = StoredValue::new_local(Rc::new(move || {
+        tab.get_value().map_or_else(|| held().unsaved().is_some(), |tab| tab.has_unsaved())
+    }));
+    let versions = crate::versions::Session::install(crate::versions::Open {
+        resources, save_open, has_unsaved, tab, frame, page_ready: preview_ready, source, composition, overrides: variant_overrides,
+        document: Signal::derive(move || local_filename.with(Option::is_none).then(|| owner_path.get_value()).flatten()),
+        title: Signal::derive(move || {
+            let title = outline.with(|entries| entries.first().filter(|entry| entry.depth == 1 && entry.block.is_none())
+                .map(|entry| entry.text.clone()));
+            title.unwrap_or_else(filename)
+        }),
+        project: project_name,
+        unsaved: Signal::derive(move || modified() || included_edits.get()),
+        notice,
+        show_panel: Callback::new(move |()| {
+            // Only the rich text view has the panel.
+            if mode.get_untracked() != Mode::Rich { mode.set(Mode::Rich); }
+            dock_closed.set(false);
+        }),
+    });
+    if let Some(versions) = versions {
+        Effect::new(move |before: Option<bool>| {
+            let saving = project_saving.get() || included_saving.get();
+            if before == Some(true) && !saving { versions.saved(); }
+            saving
+        });
+    }
     // A single file in a project tab isn't part of the project until the
     // writer saves it there.
     let loose_in_project = move || can_create && local_filename.with(Option::is_some);
@@ -1210,6 +1278,7 @@ pub fn App(
                 assets_root.get_value().as_deref(),
                 bind_media.get_value(),
             );
+            if let Some(versions) = versions { versions.renew_pictures(&content); }
 
             if rich {
                 wysiwyg::mark_editable(
@@ -1340,38 +1409,60 @@ pub fn App(
         }
     });
 
-    if let Some(tab) = tab.get_value().filter(|_| writable_root) {
-        tab.listen(move |path, previous, revision, text| {
-            if local_filename.with_untracked(Option::is_some) { return; }
-            let root = owner_path.with_value(|owner| owner.as_deref() == Some(path));
-            if root {
-                if project_revision.get_untracked().as_deref() != Some(previous)
-                    || project_saving.get_untracked()
-                    || saved_source.with_untracked(|saved| source.with_untracked(|src| saved.as_ref() != Some(src)))
-                {
-                    return;
+    // Another tab has saved a file, or a version brought it back.
+    let take_text = move |path: &str, previous: &str, revision: &str, text: &str| -> bool {
+        if let Some(versions) = versions { versions.saved(); }
+        if local_filename.with_untracked(Option::is_some) { return true; }
+        let root = owner_path.with_value(|owner| owner.as_deref() == Some(path));
+        if root {
+            if project_revision.with_untracked(|own| own.as_deref() == Some(revision)) { return true; }
+            if project_revision.get_untracked().as_deref() != Some(previous)
+                || project_saving.get_untracked()
+                || saved_source.with_untracked(|saved| source.with_untracked(|src| saved.as_ref() != Some(src)))
+            {
+                return false;
+            }
+            line_endings.with_value(|layout| layout.replace(line_ends::Layout::read(text)));
+            let next = line_ends::for_editor(text.to_owned());
+            project_revision.set(Some(revision.to_owned()));
+            saved_source.set(Some(next.clone()));
+            settled.set(next.clone());
+            source.set(next);
+            editing.set(None);
+        } else if let Some(owner) = composition.get_value() {
+            use include_edit::compose::Refreshed;
+            match owner.refresh_saved(path, previous, revision, text) {
+                Refreshed::Taken => (),
+                Refreshed::Same => return true,
+                Refreshed::Kept => return false,
+                Refreshed::NotLoaded => {
+                    // It can be one that the page has missed until now.
+                    if composed.get_untracked() && owner.is_incomplete() {
+                        owner.retry_missing();
+                        included_changed.update(|value| *value += 1);
+                    }
+                    return true;
                 }
-                line_endings.with_value(|layout| layout.replace(line_ends::Layout::read(text)));
-                let next = line_ends::for_editor(text.to_owned());
-                project_revision.set(Some(revision.to_owned()));
-                saved_source.set(Some(next.clone()));
-                settled.set(next.clone());
-                source.set(next);
-                editing.set(None);
-            } else if !composition.with_value(|owner| owner.as_ref().is_some_and(|owner|
-                owner.refresh_saved(path, previous, revision, text))) {
-                return;
             }
-            // Only snapshots belonging to the refreshed file are out of date.
-            for history in [past, future] {
-                history.update_value(|steps| steps.retain(|step| match step {
-                    Step::Document { .. } => !root,
-                    Step::Included(file) => file != path,
-                }));
-            }
-            depth.set((past.with_value(Vec::len), future.with_value(Vec::len)));
-            if root || composed.get_untracked() { rerender(None); }
-        });
+        } else {
+            return true;
+        }
+        // Only snapshots belonging to the refreshed file are out of date.
+        for history in [past, future] {
+            history.update_value(|steps| steps.retain(|step| match step {
+                Step::Document { .. } => !root,
+                Step::Included(file) => file != path,
+            }));
+        }
+        depth.set((past.with_value(Vec::len), future.with_value(Vec::len)));
+        // Many included files can come at once, and they are drawn together.
+        if root { rerender(None); } else { included_changed.update(|value| *value += 1); }
+        true
+    };
+    if writable_root {
+        let take_text: crate::workspace::Listener = Rc::new(take_text);
+        if let Some(tab) = tab.get_value() { tab.listen(take_text.clone()); }
+        if let Some(versions) = versions { versions.restores_with(take_text); }
     }
 
     let commit_structure =
@@ -5961,8 +6052,7 @@ pub fn App(
 
     // A panel points at something in the document — a block, or a selection —
     // so the rendering is held still for as long as one is open.
-    Effect::new(move |_| {
-        let open = image_panel.get()
+    let panel_open = move || image_panel.get()
             || link_panel.get()
             || document_panel.get().is_some()
             || publishing_panel.with(Option::is_some)
@@ -5999,6 +6089,15 @@ pub fn App(
             || include_panel.with(Option::is_some)
             || bibliography_panel.with(Option::is_some)
             || style_panel.with(Option::is_some);
+    // It needs the page in sight, and so does the text with its source.
+    Effect::new(move |_| {
+        if (panel_open() || !is_rich()) && let Some(versions) = versions { versions.stop_comparing(); }
+    });
+    Effect::new(move |_| {
+        let open = panel_open() || versions.is_some_and(|versions| {
+            versions.to_save.with(Option::is_some) || versions.to_restore.with(Option::is_some)
+                || versions.compared.with(Option::is_some)
+        });
         if let Some(document) = preview_document(frame) {
             wysiwyg::hold(&document, open);
         }
@@ -6359,7 +6458,8 @@ pub fn App(
             data-tab-name=filename
             data-tab-path=move || local_filename.with(Option::is_none).then(|| owner_path.get_value()).flatten()
             data-tab-modified=move || (modified() || included_edits.get()).to_string()
-            data-tab-saving=move || (project_saving.get() || included_saving.get()).to_string()
+            data-tab-saving=move || (project_saving.get() || included_saving.get()
+                || versions.is_some_and(|versions| versions.working.get().is_some())).to_string()
             data-tab-pdf=move || (tabbed_pdf && pdf_present()).then(|| if pdf_background.get() { "background" } else { "active" })
             on:showpdf=move |_: Event| pdf_background.set(false)
             on:hidepdf=move |_: Event| pdf_background.set(true)
@@ -6403,7 +6503,7 @@ pub fn App(
                             if browsing_documents.get_untracked() { close_browser(()); }
                             else { prepare_block_panel(); browsing_documents.set(true); }
                         }>
-                        {icon("folder")}<span>{project_name.get_value()}</span>{icon("chevron")}
+                        {icon("folder")}<span>{project_name}</span>{icon("chevron")}
                     </button>
                     <Show when=move || browsing_documents.get()>
                         <section class="project-popup" aria-label=tr("Open project document")>
@@ -6573,6 +6673,7 @@ pub fn App(
                                 else { view! { {icon("save")}{tr("Save .adoc")} }.into_any() }}
                         </button>
                     })}
+                    {versions.map(|session| view! { <crate::versions::SaveVersionButton session/> })}
                     {(typst_available && toolbar.shows(Item::PdfPreview)).then(|| view! {
                         <button class="button" title=tr("Preview with Typst. Layout and page breaks may differ from publication.")
                             on:click=move |_| {
@@ -7126,6 +7227,10 @@ pub fn App(
             <aside class="selection-dock" class:pdf-hidden=pdf_open class:dock-closed=move || dock_closed.get()
                 aria-label=tr("Side panel")>
                 <side_panel::Resizer sizes=panel_sizes border=side_panel::Border::Width/>
+                {versions.map(|session| view! { <crate::versions::PanelTabs session ids=panel_ids/> })}
+                <div class="dock-tab" role=versions.map(|_| "tabpanel") id=versions.map(|_| panel_ids.panel(crate::versions::PanelTab::Edit))
+                    aria-labelledby=versions.map(|_| panel_ids.tab(crate::versions::PanelTab::Edit))
+                    hidden=move || versions.is_some_and(|versions| versions.tab.get() != crate::versions::PanelTab::Edit)>
                 {toolbar.shows(Item::Headings).then(|| view! {
                     <section class="dock-section dock-outline">
                         <header class="dock-heading">
@@ -7885,9 +7990,16 @@ pub fn App(
                     </Show>
                 </div>
                 </section>
+                </div>
+                {versions.map(|session| view! { <crate::versions::VersionsPanel session ids=panel_ids/> })}
             </aside>
         </Show>
 
+        {versions.map(|session| view! {
+            <crate::compare::Compare session covered=Signal::derive(pdf_open) panel_closed=dock_closed
+                save=Callback::new(move |event| if handles_save { save_shortcut(&event) })
+                look=crate::compare::Look { profile: pdf_profile, templates, math: canvas_math }/>
+        })}
         <div class="panes" class:rich=move || mode.get() == Mode::Rich class:pdf-hidden=pdf_open>
             {move || passthrough_panel.get().map(|block| view! {
                 <crate::passthrough_block::PlainPassthroughPanel block
@@ -9083,6 +9195,10 @@ pub fn App(
                 <span class="project-required">{project_required}</span>
             </Show>
         </div>
+        {versions.map(|session| view! {
+            <crate::versions::SaveVersionDialog session/>
+            <crate::versions::RestoreDialog session/>
+        })}
     }
 }
 

@@ -1,0 +1,640 @@
+/* The tabs of the panel beside the document, and its Versions side. */
+.asciidoc-editor .dock-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  background: var(--_ade-bg-raised);
+  border-bottom: var(--sheet-edge);
+}
+.asciidoc-editor .selection-dock .dock-tabs .button {
+  flex: 1;
+  min-height: 38px;
+  margin-bottom: -1px;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .selection-dock .dock-tabs .button[aria-selected="true"] {
+  border-color: var(--_ade-accent);
+  color: var(--_ade-fg);
+  font-weight: 650;
+}
+/* The live region is there before its text comes. */
+.asciidoc-editor .dock-note:not(:has(p)) { padding: 0; border: 0; }
+.asciidoc-editor .dock-note {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px 12px 22px;
+  border-bottom: var(--sheet-edge);
+  background: var(--active-tint);
+}
+.asciidoc-editor .dock-note .button:not(:hover) { border-color: var(--_ade-border); background: var(--_ade-bg); }
+/* One side at a time takes the rest of the panel. The hidden one stays on the
+   page and keeps its place. */
+.asciidoc-editor .dock-tab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.asciidoc-editor .dock-tab[hidden] { display: none; }
+
+.asciidoc-editor .versions .dock-heading h2:focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: 2px;
+}
+.asciidoc-editor .versions .dock-heading h2 span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .versions-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px 16px 24px 22px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.asciidoc-editor .versions-body > * { flex: none; }
+.asciidoc-editor .versions-said { font-weight: 550; }
+/* A live region must be there before its text comes. Empty, it only takes back
+   the gap it would add. */
+.asciidoc-editor .versions-said:empty { margin-block-end: -14px; }
+.asciidoc-editor .versions-hint {
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .versions-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--_ade-danger-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-danger-bg);
+  color: var(--_ade-danger);
+}
+.asciidoc-editor .selection-dock .versions-body .button {
+  align-self: flex-start;
+  border-color: var(--_ade-border);
+  background: var(--_ade-button-bg);
+  text-align: center;
+  white-space: normal;
+}
+.asciidoc-editor .selection-dock .versions-body .button.primary {
+  background: var(--_ade-accent);
+  border-color: var(--_ade-accent);
+  color: var(--_ade-accent-fg);
+  font-weight: 600;
+}
+.asciidoc-editor .selection-dock .versions-body .button.primary:hover {
+  background: color-mix(in srgb, var(--_ade-accent) 88%, black);
+}
+.asciidoc-editor .selection-dock .versions-body .button[aria-disabled="true"] {
+  cursor: default;
+  opacity: .55;
+}
+.asciidoc-editor .versions-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.asciidoc-editor .versions-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.asciidoc-editor .versions-form input {
+  width: 100%;
+  min-height: 33px;
+  padding: 6px 9px;
+  background: var(--_ade-input-bg);
+  border: 1px solid color-mix(in srgb, var(--_ade-border) 84%, var(--_ade-fg));
+  border-radius: var(--_ade-radius);
+  color: var(--_ade-fg);
+  font: 400 var(--_ade-font-size)/1.4 var(--_ade-font);
+}
+.asciidoc-editor .versions-form input[aria-invalid] { border-color: var(--_ade-danger); }
+.asciidoc-editor .versions :is(input, :is(.timeline, .versions-changes) button):focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: 1px;
+}
+.asciidoc-editor .versions-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.asciidoc-editor .versions-choice > .versions-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .versions-form + .versions-choice {
+  padding-top: 14px;
+  border-top: var(--sheet-edge);
+}
+.asciidoc-editor .versions-whole {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.asciidoc-editor .versions-whole input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--_ade-accent);
+}
+
+/* A dot for each version, on a dotted line from Now to the oldest one. */
+.asciidoc-editor .timeline { margin-inline: -8px; }
+.asciidoc-editor .timeline li {
+  position: relative;
+  padding-inline-start: 24px;
+}
+.asciidoc-editor .timeline li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  left: 8px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--_ade-fg-dim);
+  border-radius: 50%;
+  background: var(--_ade-bg);
+  pointer-events: none;
+}
+.asciidoc-editor .timeline li:first-child::before { border-color: var(--_ade-accent); }
+.asciidoc-editor .timeline li:has(> [aria-current])::before {
+  border-color: var(--_ade-accent);
+  background: var(--_ade-accent);
+}
+.asciidoc-editor .timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 26px;
+  bottom: -11px;
+  left: 13px;
+  border-left: 2px dotted color-mix(in srgb, var(--_ade-fg-dim) 60%, transparent);
+  pointer-events: none;
+}
+.asciidoc-editor :is(.timeline, .versions-changes) li > button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--_ade-radius);
+  background: transparent;
+  color: var(--_ade-fg);
+  font: inherit;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.asciidoc-editor :is(.timeline, .versions-changes) li > button:hover { background: var(--hover-tint); }
+.asciidoc-editor :is(.timeline, .versions-changes) li > button[aria-current] { background: var(--active-tint); }
+.asciidoc-editor .timeline li > button > * { display: block; }
+.asciidoc-editor .timeline .version-time { font-weight: 650; }
+.asciidoc-editor .timeline .version-others,
+.asciidoc-editor .version-details {
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .version-details { padding: 6px 10px 10px; }
+.asciidoc-editor .version-details .button { margin: 8px 4px 0 0; }
+.asciidoc-editor .versions-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 22px;
+  border-top: var(--sheet-edge);
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+
+/* The changes of a comparison, below the timeline. Each of the two scrolls by
+   itself, so that both stay in sight. */
+.asciidoc-editor .versions-changes {
+  flex: 0 1 auto;
+  max-height: 50%;
+  display: flex;
+  flex-direction: column;
+  border-top: var(--sheet-edge);
+}
+.asciidoc-editor .versions-changes h3 {
+  flex: none;
+  margin: 0;
+  padding: 12px 22px 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.asciidoc-editor .versions-changes ol {
+  min-height: 0;
+  margin: 0;
+  padding: 0 14px 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.asciidoc-editor .versions-changes li > button {
+  padding-block: 6px;
+  text-align: start;
+}
+.asciidoc-editor .change-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+}
+.asciidoc-editor .change-detail { color: var(--_ade-fg-dim); }
+
+/* The comparison stands where the page was. The page keeps its place under it,
+   out of reach of the keyboard. */
+.asciidoc-editor .comparison {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--_ade-bg-context);
+}
+.asciidoc-editor .workspace-body:has(> .comparison) > .panes { visibility: hidden; }
+.asciidoc-editor:has(> .workspace-body > .comparison) .command-row { display: none; }
+.asciidoc-editor :is(.comparison-bar, .comparison-footer) {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  background: var(--_ade-bg);
+}
+.asciidoc-editor .comparison-bar {
+  min-height: 46px;
+  border-bottom: var(--sheet-edge);
+}
+.asciidoc-editor .comparison-bar h2 {
+  min-width: 0;
+  margin: 0 auto 0 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .comparison .button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-button-bg);
+  color: var(--_ade-fg);
+  font-weight: 500;
+}
+.asciidoc-editor .comparison .button:hover { background: var(--hover-tint); }
+.asciidoc-editor .comparison .button:is([aria-pressed="true"], .active) {
+  border-color: var(--_ade-accent);
+  background: var(--active-tint);
+}
+.asciidoc-editor .comparison .button[aria-disabled="true"] {
+  cursor: default;
+  opacity: .5;
+}
+.asciidoc-editor .comparison-bar .button.icon { padding-inline: 6px; }
+.asciidoc-editor .comparison-pages {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 10px 16px 0;
+}
+.asciidoc-editor .comparison-side { grid-row: 1; }
+.asciidoc-editor .comparison-page { grid-row: 2; }
+.asciidoc-editor .comparison .older { grid-column: 1; }
+.asciidoc-editor .comparison .newer { grid-column: 2; }
+.asciidoc-editor .comparison-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.asciidoc-editor .comparison-bar h2:focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: 2px;
+}
+.asciidoc-editor .comparison-side > button {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--_ade-border);
+  border-radius: var(--_ade-radius);
+  background: var(--_ade-bg);
+  color: var(--_ade-fg);
+  font: inherit;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+.asciidoc-editor .comparison-side > button:hover { background: var(--hover-tint); }
+.asciidoc-editor .comparison-side > button[aria-pressed="true"] {
+  border-color: var(--_ade-accent);
+  background: var(--active-tint);
+  box-shadow: inset 0 2px var(--_ade-accent);
+}
+.asciidoc-editor .comparison-side .version-note {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.asciidoc-editor .comparison-side :is(.version-time, .comparison-hint, p) {
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+.asciidoc-editor .comparison-side .comparison-hint { display: block; }
+.asciidoc-editor .comparison-side > [aria-pressed="false"] .comparison-hint { visibility: hidden; }
+.asciidoc-editor .comparison-side p {
+  margin: 4px 0 0;
+  padding-inline: 10px;
+  overflow-wrap: anywhere;
+}
+.asciidoc-editor .comparison-page {
+  min-width: 0;
+  min-height: 0;
+  border: var(--sheet-edge);
+  border-bottom: 0;
+  background: var(--_ade-bg);
+}
+.asciidoc-editor .comparison-page > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.asciidoc-editor .comparison-page.waiting > iframe { visibility: hidden; }
+.asciidoc-editor .comparison-gone {
+  display: grid;
+  gap: 6px;
+  padding: 24px;
+}
+.asciidoc-editor .comparison-gone p { margin: 0; }
+.asciidoc-editor .comparison-gone p + p { color: var(--_ade-fg-dim); }
+.asciidoc-editor .comparison-wait {
+  position: absolute;
+  z-index: 1;
+  top: 40%;
+  left: 50%;
+  max-width: 80%;
+  margin: 0;
+  transform: translateX(-50%);
+}
+/* Shorter waits than this aren't mentioned. */
+.asciidoc-editor p.comparison-wait { animation: comparison-wait .3s step-end; }
+@keyframes comparison-wait { from { opacity: 0; } }
+.asciidoc-editor .comparison-footer {
+  min-height: 52px;
+  border-top: var(--sheet-edge);
+}
+.asciidoc-editor .comparison-place {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding-inline-start: 8px;
+}
+/* It has room for its two lines before they come, so nothing moves then. */
+.asciidoc-editor .comparison-unseen {
+  flex: 1 1 100px;
+  max-width: 260px;
+  min-height: 32px;
+  display: grid;
+  align-content: center;
+  justify-content: end;
+  line-height: 16px;
+}
+.asciidoc-editor .comparison-place > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .comparison-footer span {
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
+}
+
+/* In a low window the pages need the room more. */
+@media (max-height: 560px) {
+  .asciidoc-editor .comparison-bar { min-height: 0; }
+  /* The heading makes room for the buttons. It still has the focus, and a
+     screen reader reads it. */
+  .asciidoc-editor .comparison-bar h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .asciidoc-editor :is(.comparison-bar, .comparison-footer) { padding-block: 3px; }
+  .asciidoc-editor .comparison-footer { min-height: 0; }
+  .asciidoc-editor .comparison .button { padding-block: 3px; }
+  .asciidoc-editor .comparison-pages { padding-top: 5px; }
+  .asciidoc-editor .comparison-side > button { padding-block: 3px; }
+  .asciidoc-editor .comparison-side .comparison-hint { display: none; }
+}
+@container editor (width < 640px) {
+  .asciidoc-editor .comparison-side .comparison-hint { display: none; }
+}
+
+/* The system chooses the colours here, and leaves out every tint. */
+@media (forced-colors: active) {
+  .asciidoc-editor :is(.timeline, .versions-changes) li > button[aria-current],
+  .asciidoc-editor .comparison .button:is([aria-pressed="true"], .active),
+  .asciidoc-editor .comparison-side > button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .asciidoc-editor :is(.timeline, .versions-changes) li > button[aria-current] *,
+  .asciidoc-editor .comparison-side > button[aria-pressed="true"] * { color: inherit; }
+}
+
+/* Save version…, in the toolbar and below the timeline. */
+.asciidoc-editor .button.save-version[aria-disabled="true"] {
+  cursor: default;
+  opacity: .5;
+}
+.asciidoc-editor .save-version-label { display: grid; }
+.asciidoc-editor .save-version-label > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.asciidoc-editor .save-version-label:not(.preparing) > :last-child,
+.asciidoc-editor .save-version-label.preparing > :first-child { visibility: hidden; }
+.asciidoc-editor .workspace-bar .file-actions .button.save-version,
+.asciidoc-editor .selection-dock .versions-footer .button.save-version {
+  background: var(--_ade-accent);
+  color: var(--_ade-accent-fg);
+}
+.asciidoc-editor .workspace-bar .file-actions .button.save-version:not([aria-disabled="true"]):hover,
+.asciidoc-editor .selection-dock .versions-footer .button.save-version:not([aria-disabled="true"]):hover {
+  background: color-mix(in srgb, var(--_ade-accent) 88%, black);
+}
+
+/* For screen readers. The button shows the same. */
+.asciidoc-editor > .save-version-progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The note and the buttons stay in sight. The list between them scrolls. In a
+   very low window, all of it does. */
+.asciidoc-editor .version-dialog[open] {
+  display: flex;
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding: 0;
+  overflow: auto;
+}
+.asciidoc-editor .version-dialog form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+}
+.asciidoc-editor .version-dialog form > * { flex: none; }
+.asciidoc-editor .version-dialog p { margin: 0; }
+.asciidoc-editor .version-dialog .save-version-note {
+  display: grid;
+  gap: 5px;
+}
+.asciidoc-editor .version-dialog :is(.save-version-note > span, .version-dialog-heading) {
+  color: var(--_ade-fg);
+  font-weight: 600;
+}
+.asciidoc-editor .version-dialog input[type="text"] {
+  background: var(--_ade-input-bg);
+  border: 1px solid color-mix(in srgb, var(--_ade-border) 84%, var(--_ade-fg));
+}
+.asciidoc-editor .version-dialog input[readonly] { opacity: .6; }
+.asciidoc-editor .version-dialog input[aria-invalid] { border-color: var(--_ade-danger); }
+.asciidoc-editor .version-dialog :is(input, button):focus-visible {
+  outline: 2px solid var(--_ade-accent);
+  outline-offset: 1px;
+}
+.asciidoc-editor .version-dialog input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  accent-color: var(--_ade-accent);
+}
+.asciidoc-editor .version-dialog form > .version-dialog-files {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* A longer list scrolls in what the window has left, but not in less than this. */
+.asciidoc-editor .version-dialog .version-dialog-files:has(li:nth-child(3)) { min-height: 132px; }
+.asciidoc-editor .version-dialog-files[inert] { opacity: .6; }
+.asciidoc-editor .version-dialog-files > * { flex: none; }
+.asciidoc-editor .version-dialog-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 9px 11px;
+}
+.asciidoc-editor .version-dialog-files label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.asciidoc-editor .version-dialog-all > span,
+.asciidoc-editor .version-dialog-what,
+.asciidoc-editor .version-dialog-name small {
+  color: var(--_ade-fg-dim);
+  font-size: 12px;
+}
+.asciidoc-editor .version-dialog-files > ul {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: var(--sheet-edge);
+  border-radius: 6px;
+}
+.asciidoc-editor .version-dialog-files li + li { border-top: var(--sheet-edge); }
+.asciidoc-editor .version-dialog-files li label { padding: 6px 10px 6px 8px; }
+.asciidoc-editor .version-dialog-files li label:hover { background: var(--hover-tint); }
+.asciidoc-editor .version-dialog-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asciidoc-editor .version-dialog-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.asciidoc-editor .version-dialog-what { flex: none; }
+/* Below the name, where the titles of other documents have room. */
+.asciidoc-editor .version-dialog-files li label { flex-wrap: wrap; }
+.asciidoc-editor .version-dialog-uses {
+  flex: 0 0 100%;
+  margin-top: -5px;
+  padding-inline-start: 24px;
+  color: var(--_ade-fg-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.asciidoc-editor .version-dialog .versions-error {
+  max-height: 30vh;
+  overflow: auto;
+}
+.asciidoc-editor .version-dialog .versions-error p { color: inherit; }
+.asciidoc-editor .version-dialog footer {
+  align-items: center;
+  margin-top: 4px;
+}
+.asciidoc-editor .version-dialog footer p {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+.asciidoc-editor .version-dialog footer p:empty { display: block; }
+.asciidoc-editor .version-dialog footer button { flex: none; }
+.asciidoc-editor .version-dialog footer button[aria-disabled="true"] {
+  cursor: default;
+  opacity: .5;
+}

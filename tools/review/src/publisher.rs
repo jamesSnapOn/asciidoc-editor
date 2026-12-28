@@ -1,4 +1,4 @@
-//! Stage the pinned publisher for one platform in an isolated folder.
+//! Stage the pinned publisher and Git for one platform in an isolated folder.
 use crate::run;
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
@@ -34,7 +34,7 @@ fn verify(path: &Path, digest: &str) -> Result<()> {
     Ok(())
 }
 
-fn fetch(cache: &Path, url: &str, digest: &str) -> Result<PathBuf> {
+pub(crate) fn fetch(cache: &Path, url: &str, digest: &str) -> Result<PathBuf> {
     let path = cache.join(url.rsplit('/').next().unwrap());
     if !path.try_exists()? {
         println!("Downloading {}", path.display());
@@ -48,7 +48,7 @@ fn fetch(cache: &Path, url: &str, digest: &str) -> Result<PathBuf> {
                 "=https",
                 "-fsSL",
                 "--max-time",
-                "120",
+                "600",
                 "-o",
             ])
             .arg(&download)
@@ -201,6 +201,7 @@ pub fn stage(platform: Platform) -> Result<TempDir> {
         Platform::Windows => extract_windows_ruby(&fetch(&cache, RUBY, RUBY_SHA)?, root)?,
         Platform::Mac => extract_mac_ruby(&fetch(&cache, MAC_RUBY, MAC_RUBY_SHA)?, root)?,
     }
+    crate::git::stage(platform, &cache, root)?;
     let gems = root.join("gems");
     fs::create_dir_all(gems.join("specifications"))?;
     fs::create_dir(gems.join("bin"))?;

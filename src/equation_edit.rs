@@ -12,7 +12,7 @@ use asciidoc_parser::{
 use regex::Regex;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Element, HtmlImageElement};
+use web_sys::{Element, HtmlImageElement, Node, Text};
 
 use crate::{
     block_properties, document_settings,
@@ -149,6 +149,53 @@ impl CanvasMath {
         });
     }
 
+    /// Finds the equations on a page that can't be edited, notes the source of
+    /// each on it, and gives back the work that draws them. Until that is done
+    /// a reader sees the source.
+    ///
+    /// Only for a document that has turned equations on, and after
+    /// [`crate::compare::note_sources`].
+    pub(crate) fn decorate_read_only(&self, content: &Element) -> impl Future<Output = ()> + use<> {
+        let mut pending = Vec::new();
+        if let Ok(found) = content.query_selector_all(".stemblock > .content") {
+            for index in 0..found.length() {
+                let Some(host) = found.item(index) else {
+                    continue;
+                };
+                let text = host.text_content().unwrap_or_default();
+                let mut formulas = delimited(text.trim());
+                let one = formulas.next();
+                if let Some((_, mut formula)) =
+                    one.filter(|(all, _)| *all == (0..text.trim().len()))
+                {
+                    formula.layout = "display";
+                    pending.push((host.unchecked_into::<Element>(), formula));
+                }
+            }
+        }
+        let mut texts = Vec::new();
+        equation_texts(content, &mut texts);
+        for text in texts {
+            let source = text.data();
+            // From the last, so that the places of the others stay.
+            for (range, formula) in delimited(&source).collect::<Vec<_>>().into_iter().rev() {
+                if let Some(host) = own_element(&text, &source, range) {
+                    pending.push((host, formula));
+                }
+            }
+        }
+        let renderer = self.clone();
+        async move {
+            for (host, formula) in pending {
+                if host.is_connected()
+                    && let Some(url) = renderer.image(&formula).await
+                {
+                    show_equation(&host, &formula, &url).await;
+                }
+            }
+        }
+    }
+
     async fn image(&self, formula: &CanvasFormula) -> Option<String> {
         let cached = self
             .cache
@@ -172,6 +219,73 @@ impl CanvasMath {
         cache.push_back((formula.clone(), url.clone()));
         Some(url)
     }
+}
+
+/// The equations in a text of the page, between the signs that the converter
+/// writes around them, and where they stand with those signs.
+fn delimited(text: &str) -> impl Iterator<Item = (Range<usize>, CanvasFormula)> {
+    static EQUATION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?s)\\\$(.+?)\\\$|\\\((.+?)\\\)|\\\[(.+?)\\\]").expect("equations")
+    });
+    EQUATION.captures_iter(text).filter_map(|found| {
+        let forms = [
+            (EquationNotation::AsciiMath, "inline"),
+            (EquationNotation::LaTeX, "inline"),
+            (EquationNotation::LaTeX, "display"),
+        ];
+        let (expression, (notation, layout)) = (1..)
+            .zip(forms)
+            .find_map(|(group, form)| Some((found.get(group)?, form)))?;
+        let formula = CanvasFormula {
+            notation,
+            expression: expression.as_str().trim().to_owned(),
+            layout,
+        };
+        (!formula.expression.is_empty()).then(|| (found.get(0).unwrap().range(), formula))
+    })
+}
+
+/// The texts on a page that can hold equations. In code the signs around one
+/// are a part of the code.
+fn equation_texts(element: &Element, texts: &mut Vec<Text>) {
+    let mut next = element.first_child();
+    while let Some(node) = next {
+        next = node.next_sibling();
+        if node.node_type() == Node::TEXT_NODE {
+            let text: &Text = node.unchecked_ref();
+            if text.data().contains('\\') {
+                texts.push(text.clone());
+            }
+        } else if node.node_type() == Node::ELEMENT_NODE {
+            let child: &Element = node.unchecked_ref();
+            let code = ["pre", "code", "script", "style", "textarea", "noscript"];
+            let passed = code.contains(&child.local_name().as_str())
+                || child.has_attribute(crate::compare::SOURCE);
+            if !passed {
+                equation_texts(child, texts);
+            }
+        }
+    }
+}
+
+/// Puts a part of a text in an element that has the part as its source.
+fn own_element(text: &Text, source: &str, part: Range<usize>) -> Option<Element> {
+    let units = |text: &str| text.encode_utf16().count() as u32;
+    let host = text.owner_document()?.create_element("span").ok()?;
+    host.set_attribute(crate::compare::SOURCE, &source[part.clone()])
+        .ok()?;
+    let after = text.split_text(units(&source[..part.end])).ok()?;
+    if after.length() == 0 {
+        after.remove();
+    }
+    let equation = text.split_text(units(&source[..part.start])).ok()?;
+    let parent = equation.parent_node()?;
+    parent.replace_child(&host, &equation).ok()?;
+    host.append_child(&equation).ok()?;
+    if text.length() == 0 {
+        text.remove();
+    }
+    Some(host)
 }
 
 fn inline_formula(source: &str, fallback: &str) -> Option<CanvasFormula> {
@@ -636,6 +750,37 @@ fn plain_title(rendered: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equations_are_found_between_their_signs() {
+        let found = |text: &str| -> Vec<_> {
+            let found = delimited(text).map(|(range, formula)| {
+                (
+                    text[range].to_owned(),
+                    formula.notation,
+                    formula.expression,
+                    formula.layout,
+                )
+            });
+            found.collect()
+        };
+        let (ascii, latex) = (EquationNotation::AsciiMath, EquationNotation::LaTeX);
+        assert_eq!(
+            found("Så \\$x^2\\$ och \\(\\frac{a}{b}\\), $5 or (this) \\[ y \\]."),
+            [
+                ("\\$x^2\\$".into(), ascii, "x^2".into(), "inline"),
+                (
+                    "\\(\\frac{a}{b}\\)".into(),
+                    latex,
+                    "\\frac{a}{b}".into(),
+                    "inline"
+                ),
+                ("\\[ y \\]".into(), latex, "y".into(), "display"),
+            ]
+        );
+        assert_eq!(found("An open \\$x and \\(y"), []);
+        assert_eq!(found("Empty \\( \\)"), []);
+    }
 
     #[test]
     fn sends_default_and_explicit_inline_notations_without_rewriting_the_expression() {

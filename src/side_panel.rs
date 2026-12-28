@@ -112,8 +112,14 @@ fn shown(border: Border, panel: &Element) -> Option<f64> {
     Some(border.size_at(panel, border.position(panel)?))
 }
 
-fn panel(handle: NodeRef<leptos::html::Div>) -> Option<Element> {
-    handle.get_untracked()?.closest(".selection-dock").ok().flatten()
+/// What the border divides. The panel can have tabs above the part with
+/// **Outline** and **Properties**.
+fn panel(handle: NodeRef<leptos::html::Div>, border: Border) -> Option<Element> {
+    let part = match border {
+        Border::Width => ".selection-dock",
+        Border::Split => ".dock-tab",
+    };
+    handle.get_untracked()?.closest(part).ok().flatten()
 }
 
 /// A border that can be dragged, or moved with the arrow keys. Double-click
@@ -128,7 +134,7 @@ pub(crate) fn Resizer(sizes: Sizes, border: Border) -> impl IntoView {
     // The limits apply when the new style does, so read the size after that.
     let measure = move |then: fn(Sizes, Border, f64)| {
         request_animation_frame(move || {
-            if let Some(size) = panel(handle).and_then(|panel| shown(border, &panel)) {
+            if let Some(size) = panel(handle, border).and_then(|panel| shown(border, &panel)) {
                 value.set(Some(size));
                 then(sizes, border, size);
             }
@@ -171,7 +177,7 @@ pub(crate) fn Resizer(sizes: Sizes, border: Border) -> impl IntoView {
                 if event.button() != 0 {
                     return;
                 }
-                if let Some(position) = panel(handle).and_then(|panel| border.position(&panel)) {
+                if let Some(position) = panel(handle, border).and_then(|panel| border.position(&panel)) {
                     // Without capture, the document's frame would take the pointer.
                     if let Some(target) = event.current_target() {
                         let _ = target.unchecked_into::<Element>().set_pointer_capture(event.pointer_id());
@@ -182,7 +188,7 @@ pub(crate) fn Resizer(sizes: Sizes, border: Border) -> impl IntoView {
             }
             on:pointermove=move |event: PointerEvent| {
                 if let Some(offset) = grabbed.get_untracked()
-                    && let Some(panel) = panel(handle)
+                    && let Some(panel) = panel(handle, border)
                 {
                     moved.set_value(true);
                     sizes.set(border, Some(border.size_at(&panel, border.pointer(&event) - offset)));
@@ -197,7 +203,7 @@ pub(crate) fn Resizer(sizes: Sizes, border: Border) -> impl IntoView {
                     event.prevent_default();
                     reset();
                 } else if let Some(step) = border.step(&key)
-                    && let Some(panel) = panel(handle)
+                    && let Some(panel) = panel(handle, border)
                     && let Some(position) = border.position(&panel)
                 {
                     event.prevent_default();

@@ -18,6 +18,11 @@ pub struct ProjectConfig {
     pub document: String,
     pub templates: Vec<String>,
     pub writer_templates: Option<String>,
+    /// The project's name, as versions show it.
+    pub name: Option<String>,
+    /// `versions.branch`: which line of the history the versions are on. The
+    /// other fields of `versions` are kept in `extra`.
+    pub versions_branch: Option<String>,
     extra: Map<String, Value>,
 }
 
@@ -52,6 +57,8 @@ impl ProjectConfig {
             document,
             templates: Vec::new(),
             writer_templates: None,
+            name: None,
+            versions_branch: None,
             extra: Map::new(),
         }
     }
@@ -78,6 +85,16 @@ impl ProjectConfig {
                 map.remove("writerTemplates");
             }
         }
+        if let Some(name) = &self.name {
+            map.insert("name".into(), Value::from(name.clone()));
+        }
+        if let Some(branch) = &self.versions_branch {
+            let versions = map.entry("versions").or_insert(Value::Null);
+            if !versions.is_object() {
+                *versions = Value::Object(Map::new());
+            }
+            versions["branch"] = Value::from(branch.clone());
+        }
         let mut text = serde_json::to_string_pretty(&Value::Object(map)).unwrap_or_default();
         text.push('\n');
         text
@@ -90,6 +107,13 @@ fn string_field(map: &Map<String, Value>, key: &'static str) -> Result<Option<St
         Some(Value::String(s)) => Ok(Some(s.clone())),
         Some(_) => Err(ConfigError::Syntax(format!("\"{key}\" must be text"))),
     }
+}
+
+/// Removes `key` and returns it when it holds text.
+fn take_text(map: &mut Map<String, Value>, key: &str) -> Option<String> {
+    let text = map.get(key)?.as_str()?.to_owned();
+    map.remove(key);
+    Some(text)
 }
 
 /// Reads a project dot file. Every path must stay inside the project folder.
@@ -118,6 +142,8 @@ pub fn parse(text: &str) -> Result<ProjectConfig, ConfigError> {
                     document,
                     templates: Vec::new(),
                     writer_templates: None,
+                    name: None,
+                    versions_branch: None,
                     extra: map,
                 });
             }
@@ -171,11 +197,27 @@ pub fn parse(text: &str) -> Result<ProjectConfig, ConfigError> {
     {
         return Err(ConfigError::Outside("writerTemplates".into()));
     }
+    // Files with another kind of value under `name` or `versions.branch`
+    // opened before these had a meaning, so such a value is only kept.
+    let name = take_text(&mut map, "name");
+    let mut versions_branch = None;
+    match map.get_mut("versions") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(versions)) => {
+            versions_branch = take_text(versions, "branch");
+            if versions_branch.is_some() && versions.is_empty() {
+                map.remove("versions");
+            }
+        }
+        Some(_) => return Err(ConfigError::Syntax("\"versions\" must be an object".into())),
+    }
     Ok(ProjectConfig {
         version,
         document,
         templates,
         writer_templates,
+        name,
+        versions_branch,
         extra: map,
     })
 }
@@ -359,6 +401,38 @@ mod tests {
     #[test] fn recognizes_document_extensions() {
         for ok in ["a.adoc", "b.ASC", "c.asciidoc", "d.ad", "e.txt"] { assert!(is_document(ok)); }
         for no in ["a.md", "adoc", "a.adoc.bak"] { assert!(!is_document(no)); }
+    }
+    #[test] fn names_and_versions_are_kept() {
+        let text = r#"{"version":1,"document":"b/main.asc","name":"Field guide","versions":{"branch":"main","sharedText":"ask"}}"#;
+        let config = parse(text).unwrap();
+        assert_eq!(config.name.as_deref(), Some("Field guide"));
+        assert_eq!(config.versions_branch.as_deref(), Some("main"));
+        assert!(config.to_json().contains(r#""sharedText": "ask""#));
+        assert_eq!(parse(&config.to_json()).unwrap(), config);
+        assert!(!ProjectConfig::new("a.adoc".into()).to_json().contains("versions"));
+        assert!(parse(r#"{"version":1,"document":"a.adoc","versions":"main"}"#).is_err());
+    }
+    #[test] fn other_names_and_version_settings_stay_as_written() {
+        // Files that opened before these fields had a meaning still open.
+        for field in [r#""name":7"#, r#""name":null"#, r#""versions":null"#, r#""versions":{}"#, r#""versions":{"branch":["a"]}"#] {
+            let config = parse(&format!(r#"{{"version":1,"document":"a.ad",{field}}}"#)).unwrap();
+            assert_eq!((config.name.as_deref(), config.versions_branch.as_deref()), (None, None), "{field}");
+            let written: Value = serde_json::from_str(&config.to_json()).unwrap();
+            let original: Value = serde_json::from_str(&format!("{{{field}}}")).unwrap();
+            for (key, value) in original.as_object().unwrap() {
+                assert_eq!(written.get(key), Some(value), "{field}");
+            }
+        }
+        let newer = parse(r#"{"version":2,"document":"a.adoc","name":"N","versions":"other"}"#).unwrap();
+        assert!(newer.to_json().contains(r#""versions": "other""#) && newer.to_json().contains(r#""name": "N""#));
+    }
+    #[test] fn a_new_line_of_versions_is_written() {
+        let mut config = ProjectConfig::new("notes/a.txt".into());
+        config.name = Some("Notes".into());
+        config.versions_branch = Some("main".into());
+        assert_eq!(parse(&config.to_json()).unwrap(), config);
+        config.versions_branch = None;
+        assert!(!config.to_json().contains("versions"));
     }
     fn file_stem_for(title: &str) -> Option<String> { project_stem(title).ok() }
     #[test] fn file_stem_is_safe_for_any_title() {

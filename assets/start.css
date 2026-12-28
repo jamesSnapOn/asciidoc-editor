@@ -19,6 +19,8 @@
   margin: 0 auto;
   padding: clamp(20px, 5vh, 56px) 24px 40px;
 }
+/* In a low window the page scrolls, and nothing gets less room than it needs. */
+.asciidoc-editor .start-body > * { flex-shrink: 0; }
 .asciidoc-editor .start-title {
   font-size: 22px;
   font-weight: 680;
@@ -91,6 +93,7 @@
   font-weight: 600;
   color: var(--_ade-fg-dim);
 }
+.asciidoc-editor .start-form > :is(input, .start-hint) + label:not(.start-check) { margin-top: 6px; }
 .asciidoc-editor .start-form :is(input[type="text"], select) {
   width: 100%;
   min-height: 32px;
@@ -100,6 +103,11 @@
   background: var(--_ade-input-bg);
   color: var(--_ade-fg);
   font: inherit;
+}
+.asciidoc-editor .start-hint {
+  margin-top: -2px;
+  font-size: 12px;
+  color: var(--_ade-fg-dim);
 }
 .asciidoc-editor .start-check {
   display: flex;

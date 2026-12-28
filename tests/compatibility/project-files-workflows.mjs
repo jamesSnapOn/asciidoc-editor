@@ -40,7 +40,7 @@ try {
     const shown = page.locator(".asciidoc-editor:not([hidden])");
     const canvas = page.frameLocator(".asciidoc-editor:not([hidden]) .preview > iframe");
     const popup = shown.locator(".project-popup");
-    const tabs = async () => (await page.getByRole("tab").allTextContents()).sort();
+    const tabs = async () => (await page.locator(".document-tabs [role=tab]").allTextContents()).sort();
     const status = text => shown.getByRole("status").getByText(text, {exact: true}).first().waitFor();
     await canvas.getByRole("heading", {name: "Overview", exact: true}).waitFor();
     if (readOnly) await checkReadOnly(); else await checkWritable();
@@ -151,7 +151,7 @@ try {
         await location.getByRole("textbox", {name: /^Folder in project/}).fill("");
         await button(location, "Save to project").click();
         await shown.locator(".status").getByText("loose.asc", {exact: true}).waitFor();
-        await page.waitForFunction(() => document.querySelectorAll('[role="tab"]').length === 3);
+        await page.waitForFunction(() => document.querySelectorAll('.document-tabs [role="tab"]').length === 3);
         assert.deepEqual(await tabs(), ["loose.asc", "night.adoc", "overview.adoc"]);
         assert.equal(await readFile(join(root, "loose.asc"), "utf8"), "= Loose\r\n\r\nFrom a memory stick.\r\n");
         await button(shown, "Save to project").waitFor();

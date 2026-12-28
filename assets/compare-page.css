@@ -1,0 +1,207 @@
+/* The marks that a comparison puts on a page. The page has its own colours,
+   light or dark, and `light-dark()` follows them. The line before each one is
+   for browsers without it. */
+
+/* Nothing on it can be typed in, and the two pages keep each other's place. */
+html { overflow-anchor: none; }
+body { cursor: auto; }
+
+[data-compare="label"],
+[data-compare="bar"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-compare="label"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-compare="word"] {
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+del[data-compare="word"] {
+  color: inherit;
+  background: #fbe0c4;
+  background: light-dark(#fbe0c4, #5b3413);
+  text-decoration-line: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #a4540a;
+  text-decoration-color: light-dark(#a4540a, #f0a35c);
+}
+ins[data-compare="word"] {
+  color: inherit;
+  background: #cfe5fb;
+  background: light-dark(#cfe5fb, #173f66);
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #1c6db4;
+  text-decoration-color: light-dark(#1c6db4, #7ab8f2);
+  text-underline-offset: 2px;
+}
+/* A line under a picture is easily missed. */
+[data-compare="word"]:has(> :is(img, svg, i, input, video, audio, iframe, [data-compare-source])) {
+  display: inline-block;
+  padding: 2px;
+  outline: 2px solid #1c6db4;
+  outline-color: light-dark(#1c6db4, #7ab8f2);
+  text-decoration: none;
+}
+del[data-compare="word"]:has(> :is(img, svg, i, input, video, audio, iframe, [data-compare-source])) {
+  outline: 2px dashed #a4540a;
+  outline-color: light-dark(#a4540a, #f0a35c);
+}
+
+/* The name of an icon, which itself can come from a font that isn't there. */
+[data-compare="sign"] {
+  margin-inline-end: .25em;
+  font: 600 12px/1.3 system-ui, sans-serif;
+}
+
+[data-compare-mark]:not(tr),
+tr[data-compare-mark] > * {
+  position: relative;
+}
+[data-compare="around"][data-compare-mark] { display: flow-root; }
+[data-compare="bar"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -12px;
+  width: 0;
+  overflow: hidden;
+  border-inline-start: 4px solid #6b7a86;
+  border-color: light-dark(#6b7a86, #97a5b0);
+  color: transparent;
+  line-height: 0;
+  white-space: nowrap;
+}
+/* Past the large quotation mark. */
+.quoteblock > blockquote [data-compare="bar"] { inset-inline-start: -36px; }
+/* Past the sign or the number of a list item. */
+li > [data-compare-mark]:first-child > [data-compare="bar"],
+li[data-compare-mark] > [data-compare="bar"] { inset-inline-start: calc(-1.75em - 6px); }
+/* Past the sign or the number of a term. */
+dt[data-description-marker] > [data-compare="bar"] { inset-inline-start: calc(-1.55em - 12px); }
+[data-page-terms] > dl > dt::before { white-space: nowrap; }
+/* Between a term and the text that goes on after it on the same line. */
+[data-description-presentation="run-in"] > dl > dd > p:first-child > [data-compare="bar"] {
+  inset-inline-start: -4px;
+  border-inline-start-width: 3px;
+}
+/* Past the number of a footnote. */
+.footnote > [data-compare="bar"] { inset-inline-start: calc(-1.2em - 6px); }
+[data-compare-mark="added"] > [data-compare="bar"],
+tr[data-compare-mark="added"] > * > [data-compare="bar"] {
+  border-color: #1c6db4;
+  border-color: light-dark(#1c6db4, #7ab8f2);
+}
+[data-compare-mark="removed"] > [data-compare="bar"],
+tr[data-compare-mark="removed"] > * > [data-compare="bar"] {
+  border-inline-start-style: dashed;
+  border-color: #a4540a;
+  border-color: light-dark(#a4540a, #f0a35c);
+}
+
+[data-compare="tag"] {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -.8em;
+  inset-inline-end: 0;
+  padding: .15em .55em;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: #4c5a66;
+  color: #fff;
+  font: 600 12px/1.3 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* Beside the words, so that it covers none of them. */
+[data-compare="tag"][data-compare-in="words"] {
+  position: relative;
+  float: inline-end;
+  inset: auto;
+  margin-inline-start: .75em;
+}
+[data-compare-mark="added"] > [data-compare="tag"],
+tr[data-compare-mark="added"] > * > [data-compare="tag"] { background: #1c6db4; }
+[data-compare-mark="removed"] > [data-compare="tag"],
+tr[data-compare-mark="removed"] > * > [data-compare="tag"] { background: #96490a; }
+
+[data-compare="missing"] {
+  box-sizing: border-box;
+  margin: 0 0 1.25em;
+  padding: .5em .75em;
+  border: 1px dashed #a9b4bd;
+  border-color: light-dark(#a9b4bd, #6d7a85);
+  border-radius: 3px;
+  background: none;
+  color: var(--ade-preview-muted, #555);
+  font: 13px/1.4 system-ui, sans-serif;
+  list-style: none;
+  text-align: center;
+}
+caption[data-compare="missing"] { margin: 0; }
+/* The lines of the table win over a dashed edge of a cell. */
+td[data-compare="missing"] {
+  display: table-cell;
+  outline: 1px dashed #a9b4bd;
+  outline-color: light-dark(#a9b4bd, #6d7a85);
+  outline-offset: -4px;
+}
+
+/* Beside a picture that couldn't be read. */
+[data-compare="absent"] {
+  display: inline-block;
+  margin-inline-start: .5em;
+  padding: .15em .55em;
+  border: 1px dashed #a9b4bd;
+  border-color: light-dark(#a9b4bd, #6d7a85);
+  border-radius: 3px;
+  color: var(--ade-preview-muted, #555);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+[data-compare="line"] {
+  margin: 0 0 1.25em;
+  padding: .5em .75em;
+  border-block: 1px solid var(--ade-preview-border, #dddddf);
+  color: var(--ade-preview-muted, #555);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+[data-compare-hidden] { display: none !important; }
+
+[data-compare-current=""]:not(tr),
+[data-compare="outline"] {
+  outline: 2px solid var(--ade-preview-accent, #1c6db4);
+  outline-offset: 3px;
+}
+/* Around all the blocks of a change that has more than one. */
+[data-compare="outline"] {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+/* Not every browser draws an outline around a row. */
+tr[data-compare-current=""] > * {
+  box-shadow: inset 0 2px var(--ade-preview-accent, #1c6db4), inset 0 -2px var(--ade-preview-accent, #1c6db4);
+}
+
+/* The system chooses the colours here, so the shapes must be enough. */
+@media (forced-colors: active) {
+  [data-compare-mark] [data-compare="bar"] { border-color: CanvasText; }
+  [data-compare="tag"] { border-color: CanvasText; }
+  [data-compare="missing"] { border-color: CanvasText; outline-color: CanvasText; }
+  del[data-compare="word"] { text-decoration-color: CanvasText; }
+  ins[data-compare="word"] { text-decoration-color: CanvasText; }
+  [data-compare-current=""]:not(tr),
+  [data-compare="outline"] { outline-color: Highlight; }
+  tr[data-compare-current=""] { outline: 2px solid Highlight; }
+}

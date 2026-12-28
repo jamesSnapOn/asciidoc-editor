@@ -1,5 +1,7 @@
 use crate::{
-    build_command, run,
+    build_command, git,
+    publisher::Platform,
+    run,
     web::{Editor, NOTICES},
 };
 use anyhow::{Context, Result, ensure};
@@ -220,10 +222,10 @@ pub fn package(
             crate::repo().join("assets").join(name),
         );
     }
-    for dir in ["ruby", "gems"] {
+    for dir in ["ruby", "gems", "git"] {
         for entry in WalkDir::new(runtime.join(dir)) {
             let entry = entry?;
-            ensure!(!linked(&entry), "Unexpected link in publishing runtime");
+            ensure!(!linked(&entry), "Unexpected link in the desktop runtime");
             if entry.file_type().is_file() {
                 let key = archive_path(entry.path().strip_prefix(runtime)?)?;
                 files.insert(format!("runtime/{key}"), entry.into_path());
@@ -235,9 +237,16 @@ pub fn package(
         "runtime/ruby/bin/ruby.exe",
         "runtime/ruby/LICENSE.txt",
         "runtime/gems/bin/asciidoctor-pdf",
-    ] {
+    ]
+    .map(str::to_owned)
+    .into_iter()
+    .chain(
+        git::needed(Platform::Windows)
+            .iter()
+            .map(|name| format!("runtime/{name}")),
+    ) {
         ensure!(
-            files.contains_key(key),
+            files.contains_key(&key),
             "Missing desktop runtime file: {key}"
         );
     }
