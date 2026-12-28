@@ -109,7 +109,7 @@ impl DescriptionLayout {
         }
     }
 
-    fn style(self) -> &'static str {
+    pub(crate) fn style(self) -> &'static str {
         match self {
             Self::Vertical => "",
             Self::Horizontal => "horizontal",

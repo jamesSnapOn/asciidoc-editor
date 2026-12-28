@@ -7,9 +7,11 @@
 //! that [`fill`] puts on the page. They are separate because the editor adds its
 //! own marks in between. A page nobody edits has nothing to add.
 
+use js_sys::JsString;
 use leptos::{html, prelude::*};
+use std::collections::BTreeMap;
 use wasm_bindgen::{JsCast, prelude::Closure};
-use web_sys::{Document, Element};
+use web_sys::{Document, Element, Url};
 
 use crate::{
     diagram_edit, document_settings, link_controls, media_properties,
@@ -352,6 +354,40 @@ pub(crate) fn fill(
     );
 }
 
+/// Gives the pictures in `revisions` addresses of their own on a page. A browser
+/// keeps showing the old content for an address that it has on the page. `root`
+/// is where the addresses of the project's files start.
+pub(crate) fn renew_pictures(page: &Element, root: &str, revisions: &BTreeMap<String, String>) {
+    if revisions.is_empty() {
+        return;
+    }
+    // Many disks open a picture by a name in other letters too.
+    let folded = |name: &str| String::from(JsString::from(name).normalize("NFC")).to_lowercase();
+    let revisions: BTreeMap<_, _> = revisions
+        .iter()
+        .map(|(name, revision)| (folded(name), revision))
+        .collect();
+    let base = page.base_uri().ok().flatten().unwrap_or_default();
+    let revision = |address: &str| {
+        let place = Url::new_with_base(address, &base).ok()?.pathname();
+        let path = js_sys::decode_uri_component(place.strip_prefix(root)?).ok()?;
+        revisions.get(&folded(&path.as_string()?))
+    };
+    for name in ["src", "poster"] {
+        let Ok(found) = page.query_selector_all(&format!("[{name}]")) else {
+            continue;
+        };
+        for element in (0..found.length()).filter_map(|at| found.item(at)) {
+            let element: Element = element.unchecked_into();
+            let address = element.get_attribute(name).unwrap_or_default();
+            if let Some(revision) = revision(&address) {
+                let plain = address.split('?').next().unwrap_or_default();
+                let _ = element.set_attribute(name, &format!("{plain}?{revision}"));
+            }
+        }
+    }
+}
+
 /// How [`decorate`] finishes a page.
 pub(crate) struct Decoration {
     /// Also mark what the editor can open. Off for a page that is only read.
@@ -374,7 +410,11 @@ pub(crate) fn decorate(
     if !preview.include_targets.is_empty() {
         link_controls::mark_include_links(content, rich, &preview.include_targets, include_url);
     }
-    preview.verbatim.decorate_line_formatting(content);
+    if preview.compared {
+        crate::compare::notes::show(content);
+    } else {
+        preview.verbatim.decorate_line_formatting(content);
+    }
     if rich {
         passthrough_block::decorate(content, &preview.passthroughs);
     }

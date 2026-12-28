@@ -2,7 +2,7 @@
 //!
 //! Pure model: only std, serde and serde_json, so the service crate can share it.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// The format version this build reads and writes.
 pub const VERSION: u32 = 1;
@@ -50,6 +50,31 @@ impl SidePanel {
     }
 }
 
+/// Who saves versions, as the writer entered it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Writer {
+    pub name: String,
+    #[serde(default)]
+    pub email: String,
+}
+
+impl Writer {
+    /// True when versions can carry the name: one line, with something left
+    /// after the characters that are stripped from a name in a history.
+    pub fn is_valid(&self) -> bool {
+        let breaks_line = |c| matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}');
+        let stays = |c: char| !c.is_whitespace() && !c.is_control() && !".,:;<>\"\\'".contains(c);
+        !self.name.contains(breaks_line) && self.name.contains(stays)
+    }
+}
+
+/// Anything else under `writer` counts as no writer, so that a file edited by
+/// hand never loses its project list over it.
+fn readable_writer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Writer>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UserSettings {
@@ -62,6 +87,12 @@ pub struct UserSettings {
     pub appearance: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_panel: Option<SidePanel>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "readable_writer"
+    )]
+    pub writer: Option<Writer>,
     #[serde(default)]
     pub projects: Vec<ProjectEntry>,
 }
@@ -81,6 +112,7 @@ impl Default for UserSettings {
             language: default_language(),
             appearance: default_appearance(),
             side_panel: None,
+            writer: None,
             projects: Vec::new(),
         }
     }
@@ -195,6 +227,38 @@ mod tests {
         s.touch(entry("a", "/p/a"), "t");
         assert!(s.remove("a"));
         assert!(!s.remove("a"));
+    }
+
+    #[test]
+    fn the_writer_is_optional_and_checked() {
+        assert_eq!(parse(r#"{"version":1}"#).unwrap().writer, None);
+        let writer = |name: &str, email: &str| Writer {
+            name: name.into(),
+            email: email.into(),
+        };
+        assert!(writer("Kim Berg", "").is_valid());
+        assert!(!writer("  ", "kim@example.com").is_valid());
+        assert!(!writer("<>", "").is_valid());
+        assert!(!writer("Kim\nBerg", "").is_valid());
+        assert!(!writer(" .,:;\"'\\\t\u{7}", "").is_valid());
+    }
+
+    #[test]
+    fn the_writer_is_written_only_when_there_is_one() {
+        let mut s = UserSettings::default();
+        assert!(!s.to_json().contains("writer"));
+        s.writer = Some(Writer {
+            name: "Kim Berg".into(),
+            email: "kim@example.com".into(),
+        });
+        assert_eq!(parse(&s.to_json()).unwrap(), s);
+        let named = parse(r#"{"version":1,"writer":{"name":"Kim Berg"}}"#).unwrap();
+        assert_eq!(named.writer.map(|w| w.email), Some(String::new()));
+        // Something else under the name never costs the writer their projects.
+        for other in ["null", "7", r#""Kim""#, "{}", r#"{"name":1}"#] {
+            let s = parse(&format!(r#"{{"version":1,"writer":{other}}}"#)).unwrap();
+            assert_eq!(s.writer, None, "{other}");
+        }
     }
 
     #[test]

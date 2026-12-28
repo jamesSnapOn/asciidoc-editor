@@ -11,6 +11,7 @@ use crate::{
     i18n::{tr, ui},
     include_panel::ProjectContext,
     project::{Catalog, ProjectFileChoice, ProjectFileKind, valid_path},
+    project_location::encoded,
     project_search::Query,
 };
 
@@ -145,12 +146,7 @@ impl ProjectMedia {
         let Some(Some(root)) = self.root.try_get_value() else {
             return;
         };
-        let encoded = path
-            .split('/')
-            .map(|part| String::from(js_sys::encode_uri_component(part)))
-            .collect::<Vec<_>>()
-            .join("/");
-        let src = format!("{root}{encoded}");
+        let src = format!("{root}{}", encoded(path));
         let alt = if thumbnail { "" } else { path };
         let html = format!(
             r#"<img decoding="async" src="{}" alt="{}">"#,

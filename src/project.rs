@@ -2,6 +2,7 @@
 //! project-relative identities. Targets are relative to the owning document.
 //! No URLs, transport responses or publisher settings are used as file IDs.
 
+use crate::versions::Versions;
 use std::{future::Future, pin::Pin, rc::Rc};
 
 pub(crate) type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + 'a>>;
@@ -93,9 +94,24 @@ pub(crate) struct Resources {
     pub writer: Option<Rc<dyn Writer>>,
     pub creator: Option<Rc<dyn Creator>>,
     pub importer: Option<Rc<dyn Importer>>,
+    /// There when the project can keep versions, also before it does.
+    pub versions: Option<Rc<dyn Versions>>,
 }
 
 impl Resources {
+    /// Only looks at files: nothing can be saved, browsed or opened with it.
+    pub fn reading(reader: Rc<dyn Reader>) -> Self {
+        Self {
+            reader,
+            catalog: None,
+            navigation: None,
+            writer: None,
+            creator: None,
+            importer: None,
+            versions: None,
+        }
+    }
+
     pub async fn read(&self, owner: &str, target: &str) -> Result<IncludedResource, String> {
         let mut file = self.reader.read(owner, target).await?;
         // A revision identifies a snapshot. It grants no write permission.

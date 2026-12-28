@@ -102,17 +102,18 @@ fn main() -> anyhow::Result<()> {
     let (Some(dist), Some(settings), None) = (args.next(), args.next(), args.next()) else {
         anyhow::bail!("Usage: launcher_check <dist> <settings.json>");
     };
+    let runtime = env::current_dir()?;
     let script = Script {
         answers: env::var_os("LAUNCHER_ANSWERS")
             .context("Set LAUNCHER_ANSWERS to the file of dialog answers")?
             .into(),
         used: Mutex::new(0),
-        runtime: env::current_dir()?,
+        runtime: runtime.clone(),
         dist: PathBuf::from(&dist),
         settings: PathBuf::from(&settings),
         services: Mutex::new(Vec::new()),
     };
-    let launcher = Launcher::start(dist.into(), settings.into(), Arc::new(script))?;
+    let launcher = Launcher::start(dist.into(), settings.into(), runtime, Arc::new(script))?;
     println!("{}", launcher.url());
     io::stdin().read_line(&mut String::new())?;
     Ok(())

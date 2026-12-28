@@ -2976,3 +2976,212 @@ The settings file cannot be read or moved aside, so it was left unchanged.	Inst�
 The parts of your document appear here as you write.	Här visas dokumentets delar medan du skriver.
 {} was not added: {}	{} lades inte till: {}
 {} was saved in the project, but not added to the document.	{} sparades i projektet men lades inte till i dokumentet.
+Versions need Git. Install it, then start the editor again.	Versioner kräver Git. Installera det och starta sedan redigeraren igen.
+Versions need a newer Git. Install version 2.31 or later, then start the editor again.	Versioner kräver en nyare version av Git. Installera version 2.31 eller senare och starta sedan redigeraren igen.
+This project's history uses an extra program that the editor doesn't run.	Projektets historik använder ett extra program som redigeraren inte kör.
+This project's versions couldn't be read or changed.	Det gick inte att läsa eller ändra projektets versioner.
+This took too long, so it was stopped. Try again.	Det tog för lång tid och avbröts. Försök igen.
+These files need Git LFS, which isn't installed: {}	De här filerna kräver Git LFS, som inte är installerat: {}
+These files need a program that the editor doesn't run: {}	De här filerna kräver ett program som redigeraren inte kör: {}
+These files need a program that the editor doesn't run: {}. Clear their boxes to save the rest.	De här filerna kräver ett program som redigeraren inte kör: {}. Avmarkera dem för att spara resten.
+These files need a program that the editor doesn't run: {}. Clear their boxes to restore the rest.	De här filerna kräver ett program som redigeraren inte kör: {}. Avmarkera dem för att återställa resten.
+These files need a program that the editor doesn't run: {}. Every change is saved before anything is restored. Undo the changes in these files, or move new files out of the project folder. Then try again.	De här filerna kräver ett program som redigeraren inte kör: {}. Alla ändringar sparas innan något återställs. Ångra ändringarna i de här filerna, eller flytta ut nya filer ur projektmappen. Försök sedan igen.
+This project's history belongs to another folder.	Projektets historik hör till en annan mapp.
+This project was changed by another program, so its versions can't be changed here.	Projektet har ändrats av ett annat program, så dess versioner kan inte ändras här.
+Another program has started a change in this project and not finished it. Finish it there first.	Ett annat program har påbörjat en ändring i projektet men inte slutfört den. Slutför den där först.
+Another program is working with this project's history. Try again in a moment.	Ett annat program arbetar med projektets historik. Försök igen om en stund.
+Nothing has changed since the last version.	Ingenting har ändrats sedan den senaste versionen.
+Versions aren't turned on for this project.	Versioner är inte aktiverade för projektet.
+This project already has a history.	Projektet har redan en historik.
+The project couldn't go back to its own versions.	Det gick inte att gå tillbaka till projektets egna versioner.
+Describe what changed on one line, with at most 200 characters.	Beskriv vad som har ändrats på en rad, med högst 200 tecken.
+Enter a project name on one line.	Ange ett projektnamn på en rad.
+Enter your name.	Ange ditt namn.
+Your name or email has a character that can't be used.	Ditt namn eller din e-postadress innehåller ett tecken som inte kan användas.
+First version	Första versionen
+These files are in the way of the project's own versions. Move them, then try again: {}	De här filerna är i vägen för projektets egna versioner. Flytta dem och försök igen: {}
+This version isn't in the project's history.	Den här versionen finns inte i projektets historik.
+This file can't be read from a version: {}	Den här filen kan inte läsas från en version: {}
+This file isn't on this computer: {}	Den här filen finns inte på den här datorn: {}
+This file is too large to show: {}	Den här filen är för stor för att visas: {}
+This file isn't in that version: {}	Den här filen finns inte i den versionen: {}
+These files already look like that version.	De här filerna ser redan ut som i den versionen.
+The files couldn't be restored, so nothing was changed.	Det gick inte att återställa filerna, så ingenting ändrades.
+These files can't be restored, because what is in their place can't be saved as a version first: {}. Clear their boxes to restore the rest.	De här filerna kan inte återställas, eftersom det som finns på deras plats inte kan sparas som en version först: {}. Avmarkera dem för att återställa resten.
+Another program changed this file, so nothing was restored. Try again: {}	Ett annat program ändrade den här filen, så ingenting återställdes. Försök igen: {}
+These files couldn't be put back. The last version has them as they were: {}	Det gick inte att lägga tillbaka de här filerna. Den senaste versionen har dem som de var: {}
+Before restoring	Före återställning
+Restored “{}”	Återställde ”{}”
+This project's rules for text would damage these files, so they can't be saved as a version: {}	Projektets regler för text skulle skada de här filerna, så de kan inte sparas som en version: {}
+This project's rules for text would damage these files, so they can't be saved as a version: {}. Clear their boxes to save the rest.	Projektets regler för text skulle skada de här filerna, så de kan inte sparas som en version: {}. Avmarkera dem för att spara resten.
+This project's rules for text would damage these files, so they can't be saved as a version: {}. Clear their boxes to restore the rest.	Projektets regler för text skulle skada de här filerna, så de kan inte sparas som en version: {}. Avmarkera dem för att återställa resten.
+This project's rules for text would damage these files, so they can't be saved as a version: {}. Every change is saved before anything is restored. Undo the changes in these files, or move new files out of the project folder. Then try again.	Projektets regler för text skulle skada de här filerna, så de kan inte sparas som en version: {}. Alla ändringar sparas innan något återställs. Ångra ändringarna i de här filerna, eller flytta ut nya filer ur projektmappen. Försök sedan igen.
+These files can't be restored, because the name of their folder now has other capital letters: {}	De här filerna kan inte återställas, eftersom namnet på deras mapp nu har andra stora bokstäver: {}
+These files are too large to restore together. Choose fewer files.	De här filerna är för stora för att återställas tillsammans. Välj färre filer.
+Enter your name first.	Ange ditt namn först.
+These are too many files at once. Choose fewer files.	Det är för många filer på en gång. Välj färre filer.
+Your name	Ditt namn
+Your email (optional)	Din e-postadress (valfritt)
+Your name and email are kept with each version you save.	Ditt namn och din e-postadress följer med varje version som du sparar.
+The project's versions gave an answer this editor does not understand.	Projektets versioner gav ett svar som redigeraren inte förstår.
+This document can't be saved in the project.	Dokumentet kan inte sparas i projektet.
+The text changed again while it was being saved. Try again.	Texten ändrades igen medan den sparades. Försök igen.
+Versions	Versioner
+Now	Nu
+Show the whole project	Visa hela projektet
+Keep a history of this project so you can compare and restore earlier versions.	Spara projektets historik så att du kan jämföra och återställa tidigare versioner.
+Start keeping versions	Börja spara versioner
+Use it on this computer only	Använd den bara på den här datorn
+Go back to the project's own versions	Gå tillbaka till projektets egna versioner
+On this computer only	Bara på den här datorn
+Also changed {} other documents	Ändrade även {} andra dokument
+Also changed 1 other document	Ändrade även 1 annat dokument
+Changes since the last version	Ändringar sedan den senaste versionen
+No changes since the last version	Inga ändringar sedan den senaste versionen
+Project name	Projektnamn
+Timeline	Tidslinje
+Today {}	Idag {}
+Yesterday {}	Igår {}
+Reading versions…	Läser versioner…
+Show earlier versions	Visa tidigare versioner
+There are no versions yet.	Det finns inga versioner än.
+This document isn't in a version yet.	Dokumentet finns inte i någon version än.
+This file isn't part of the project, so it has no versions of its own.	Filen ingår inte i projektet, så den har inga egna versioner.
+No description	Ingen beskrivning
+No date	Inget datum
+Saved by {}	Sparad av {}
+1 file changed	1 ändrad fil
+{} files changed	{} ändrade filer
+Saving the first version…	Sparar den första versionen…
+Versions are turned on, and the first version is saved.	Versioner är aktiverade och den första versionen är sparad.
+Turning on versions…	Aktiverar versioner…
+Versions are turned on.	Versioner är aktiverade.
+Enter your name before you save a version.	Ange ditt namn innan du sparar en version.
+Save name	Spara namn
+Saving your name…	Sparar ditt namn…
+Your name is saved.	Ditt namn är sparat.
+This project already has a history, and it is connected to {}.	Projektet har redan en historik, och den är kopplad till {}.
+You can look at it below. Nothing is added to it until you choose to use it.	Du kan titta på den här nedanför. Ingenting läggs till i den förrän du väljer att använda den.
+Going back…	Går tillbaka…
+Going back changes the files in the project folder. Nothing that the other program has saved is lost.	När du går tillbaka ändras filerna i projektmappen. Ingenting som det andra programmet har sparat går förlorat.
+The project is back at its own versions.	Projektet är tillbaka vid sina egna versioner.
+The project's files may have changed. Open the project again to see what they have now.	Projektets filer kan ha ändrats. Öppna projektet igen för att se vad som står i dem nu.
+Open the project again	Öppna projektet igen
+You can still edit and save documents.	Du kan fortfarande redigera och spara dokument.
+You can still edit and save documents. If you didn't expect this, ask the person who set up the project or used the other program.	Du kan fortfarande redigera och spara dokument. Om du inte väntade dig det här kan du fråga den som skapade projektet eller använde det andra programmet.
+The project is open for reading only, so they can't be turned on here.	Projektet är bara öppet för läsning, så de kan inte aktiveras här.
+Jan	jan.
+Feb	feb.
+Mar	mars
+Apr	apr.
+May	maj
+Jun	juni
+Jul	juli
+Aug	aug.
+Sep	sep.
+Oct	okt.
+Nov	nov.
+Dec	dec.
+January	januari
+February	februari
+March	mars
+April	april
+June	juni
+July	juli
+August	augusti
+September	september
+October	oktober
+November	november
+December	december
+Try again	Försök igen
+This project was changed by another program, and it has later changes that the other program hasn't saved. Undo them, or save them with that program. Then you can go back to the project's own versions.	Projektet har ändrats av ett annat program, och det har senare ändringar som det andra programmet inte har sparat. Ångra dem eller spara dem med det programmet. Sedan kan du gå tillbaka till projektets egna versioner.
+Some documents have text that isn't saved. Undo it, or download a copy first and then undo it. Then go back.	Några dokument har text som inte är sparad. Ångra den, eller ladda först ned en kopia och ångra sedan texten. Gå därefter tillbaka.
+Save version…	Spara version…
+Save version	Spara version
+What changed?	Vad har ändrats?
+Included in this version	Ingår i den här versionen
+Preparing…	Förbereder…
+Saving the version…	Sparar versionen…
+The version is saved.	Versionen är sparad.
+Updated {}	Uppdaterade {}
+Updated {} and {}	Uppdaterade {} och {}
+Updated {} and {} other sections	Uppdaterade {} och {} andra avsnitt
+Updated 1 file	Uppdaterade 1 fil
+Updated {} files	Uppdaterade {} filer
+Replaced {}	Ersatte {}
+New picture {}	Ny bild {}
+text	text
+picture replaced	utbytt bild
+new	ny
+removed	borttagen
+file	fil
+All files	Alla filer
+{} of {} files chosen	{} av {} filer valda
+Describe what changed.	Beskriv vad som har ändrats.
+Choose at least one file.	Välj minst en fil.
+More files have changed. Look through the list, then save the version.	Fler filer har ändrats. Titta igenom listan och spara sedan versionen.
+Another program changed these files, and the page shows their older text: {}. The version gets the files as they are now.	Ett annat program har ändrat de här filerna, och sidan visar deras äldre text: {}. Versionen får filerna som de är nu.
+The file on the page isn't part of the project, so it isn't in this version.	Filen på sidan ingår inte i projektet, så den finns inte med i den här versionen.
+No version is saved, because you changed to another document. Choose Save version… again.	Ingen version är sparad, eftersom du bytte till ett annat dokument. Välj Spara version… igen.
+The local service doesn't answer, so it isn't known whether the version was saved. Choose Save version again when it answers. The same version is never saved twice.	Den lokala tjänsten svarar inte, så det går inte att veta om versionen sparades. Välj Spara version igen när den svarar. Samma version sparas aldrig två gånger.
+The files you chose are the same as in the last version now.	Filerna du valde är nu likadana som i den senaste versionen.
+The project has a newer version since the list was read, and it may be yours.	Projektet har fått en nyare version sedan listan lästes, och det kan vara din.
+The version was already saved, with the note “{}”.	Versionen var redan sparad, med anteckningen ”{}”.
+The list shows what is left.	Listan visar vad som är kvar.
+Removed:	Borttaget:
+Added:	Tillagt:
+Removed	Borttaget
+Added	Tillagt
+Changed	Ändrat
+Picture replaced	Utbytt bild
+Video replaced	Utbytt video
+Sound replaced	Utbytt ljud
+Formatting changed	Ändrad formatering
+Not in this version	Finns inte i den här versionen
+Introduction	Inledning
+1 section without changes: {}	1 avsnitt utan ändringar: {}
+{} sections without changes: {}	{} avsnitt utan ändringar: {}
+Compare versions	Jämför versioner
+Compare with now	Jämför med nu
+Only changed sections	Bara ändrade avsnitt
+Changes	Ändringar
+Change {} of {}	Ändring {} av {}
+Previous	Föregående
+Next	Nästa
+These versions look the same.	De här versionerna ser likadana ut.
+The text has changes that can't be shown here.	Texten har ändringar som inte kan visas här.
+1 change doesn't show on this page	1 ändring syns inte på den här sidan
+At least 1 change doesn't show on this page	Minst 1 ändring syns inte på den här sidan
+{} changes don't show on this page	{} ändringar syns inte på den här sidan
+At least {} changes don't show on this page	Minst {} ändringar syns inte på den här sidan
+For example comments, or settings that only the PDF uses.	Till exempel kommentarer, eller inställningar som bara gäller PDF-filen.
+Preparing the comparison…	Jämförelsen förbereds…
+Choose another version in the timeline	Välj en annan version i tidslinjen
+With text that isn't saved yet	Med text som inte är sparad än
+This document wasn't there yet.	Det här dokumentet fanns inte än.
+It was made, moved or renamed after this version.	Det skapades, flyttades eller bytte namn efter den här versionen.
+Some included files can't be shown.	Vissa inkluderade filer kan inte visas.
+Some included files can't be shown: {}	Vissa inkluderade filer kan inte visas: {}
+This picture isn't on this computer	Den här bilden finns inte på den här datorn
+{}, and {} more	{} och {} till
+Restore…	Återställ…
+Restore	Återställ
+Restore “{}”?	Återställ ”{}”?
+These files go back to how they were	De här filerna återställs
+Your current text is saved as a version first.	Din nuvarande text sparas först som en version.
+It is called “Before restoring”.	Den heter ”Före återställning”.
+Your current text is already in the last version.	Din nuvarande text finns redan i den senaste versionen.
+All versions stay, so you can go back.	Alla versioner finns kvar, så du kan gå tillbaka.
+comes back	kommer tillbaka
+also used in 1 other document:	används också i 1 annat dokument:
+also used in {} other documents:	används också i {} andra dokument:
+and possibly others	och eventuellt fler
+Some documents couldn't be checked, so other documents can use these files too.	Vissa dokument kunde inte kontrolleras, så även andra dokument kan använda de här filerna.
+Reading the version…	Läser versionen…
+Restoring…	Återställer…
+The page shows another text than the project folder has now. Open the project again to see that text.	Sidan visar en annan text än den som finns i projektmappen nu. Öppna projektet igen för att se den texten.
+The files are restored.	Filerna är återställda.
+This document isn't in that version, so there is nothing to restore.	Det här dokumentet finns inte i den versionen, så det finns inget att återställa.
+Nothing is restored, because you changed to another document. Choose Restore… again.	Ingenting är återställt, eftersom du bytte till ett annat dokument. Välj Återställ… igen.
+More files have changed. Look through the list, then choose Restore.	Fler filer har ändrats. Titta igenom listan och välj sedan Återställ.
+The local service doesn't answer, so it isn't known whether the files were restored. Choose Restore again when it answers. The same files are never restored twice.	Den lokala tjänsten svarar inte, så det går inte att veta om filerna återställdes. Välj Återställ igen när den svarar. Samma filer återställs aldrig två gånger.

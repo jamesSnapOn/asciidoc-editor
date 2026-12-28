@@ -74,6 +74,25 @@ meddelandet du ser och kontakta den som skickade programmet.
    Välj **Öppna fil** och välj filen. Kontrollera rubriken, stegen, länken,
    bilden och tabellen.
 
+## C. Spara, jämför och återställ versioner
+
+Gör uppgiften i Windows om du kan. Där har ingen provat versioner än. Använd en
+kopia av ett projekt. Läs [Spara och jämför
+versioner](authoring.md#spara-och-jämför-versioner) om du behöver hjälp, och
+anteckna i så fall var.
+
+1. **Spara, jämför och återställ.** Välj **Versioner** i sidopanelen och
+   klicka på **Börja spara versioner** om knappen finns. Ändra en mening och
+   klicka på **Spara version…**. Ändra en mening till, men spara den inte.
+   Klicka på **Första versionen** på tidslinjen och sedan på **Jämför med nu**.
+   Hittar du båda ändringarna? Klicka på **Återställ…** och sedan på
+   **Återställ**. Kontrollera att båda ändringarna är borta. Återställ sedan
+   **Före återställning** och kontrollera att de är tillbaka. Avsluta
+   programmet, starta det igen och öppna projektet. Finns versionerna kvar?
+
+Skriv ned om ett svart fönster blinkar till, om något tar lång tid och om du
+ser ord som du inte förstår.
+
 ## Berätta hur det gick
 
 Berätta kort för den som gav dig programmet hur det gick. Skriv vilken

@@ -118,6 +118,7 @@ pub(super) fn project(options: &JsValue) -> Result<Option<Project>, JsValue> {
             writer,
             creator: Callback::get(&host, "create")?.map(|cb| cb as Rc<dyn Creator>),
             importer: Callback::get(&host, "importFile")?.map(|cb| cb as Rc<dyn Importer>),
+            versions: None,
         },
     }))
 }

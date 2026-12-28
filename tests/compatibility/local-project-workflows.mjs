@@ -160,7 +160,7 @@ async function checkProject(editable) {
         const list = await followInclude(night, editable, second, "../" + third, "Shift checklist");
         await canvas(list).getByText("Record the reading.", { exact: true }).waitFor();
         assert.equal(context.pages().length, 1);
-        assert.equal(await page.getByRole("tab").count(), 3);
+        assert.equal(await page.locator(".document-tabs [role=tab]").count(), 3);
         assert.deepEqual(await layout(), single);
         await button(page, "Close " + third).click();
         await button(page, "Close night shift.adoc").click();
@@ -176,6 +176,7 @@ async function checkProject(editable) {
 
         if (editable) {
             await saveEdit(page);
+            await typeDuringSave(page);
         } else {
             await browse(page).click();
             const chooser = page.getByRole("group", { name: "Project file chooser", exact: true });
@@ -292,7 +293,7 @@ async function checkReferenceTools(page) {
     await button(frame, "Open included file").click();
     await canvas(page).getByText("Read the log. Pending.").waitFor();
     assert.equal(await canvas(page).locator("body").evaluate(body => body.ownerDocument.defaultView.scrollY), scroll);
-    assert.equal(await page.getByRole("tab").count(), 2);
+    assert.equal(await page.locator(".document-tabs [role=tab]").count(), 2);
     page.once("dialog", dialog => dialog.dismiss());
     await button(page, "Close night shift.adoc").click();
     await canvas(page).getByText("Read the log. Pending.").waitFor();
@@ -334,6 +335,49 @@ async function saveEdit(page) {
     await page.reload();
     await canvas(page).getByText(revised, { exact: true }).waitFor();
     assert(await save.isDisabled());
+}
+
+// A save stores the text it was started with. What the writer types meanwhile
+// stays unsaved until the next one, in the document and in an included file.
+async function typeDuringSave(page) {
+    let held;
+    await page.route("**/api/project-file", async route => {
+        await held;
+        await route.fallback();
+    });
+    const type = async (before, suffix) => {
+        await canvas(page).getByText(before, { exact: true }).click();
+        await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
+        await page.keyboard.insertText(suffix);
+        await canvas(page).getByText(before + suffix, { exact: true }).waitFor();
+    };
+    const status = text => page.getByRole("status").getByText(text, { exact: true }).waitFor();
+    await button(page, "Show included references").click();
+    await canvas(page).getByText("Read the log.", { exact: true }).waitFor();
+    for (const [file, text, save, saving, partly, saved] of [
+        [main, "Check the label. Record the serial number.", "Save to project", "Saving to project…", null, "No unsaved changes"],
+        [second, "Read the log.", "Save included edits", "Saving included edits…",
+            "Saved the submitted edits. Newer included edits are still pending.", "Included edits saved."],
+    ]) {
+        const before = await readFile(join(root, file), "utf8");
+        await type(text, " First.");
+        let release;
+        held = new Promise(resolve => { release = resolve; });
+        await button(page, save).click();
+        assert(await button(page, saving).isDisabled());
+        await type(text + " First.", " Second.");
+        release();
+        await button(page, save).waitFor();
+        if (partly) await status(partly);
+        assert.equal(await readFile(join(root, file), "utf8"), before.replace(text, text + " First."));
+        await canvas(page).getByText(text + " First. Second.", { exact: true }).waitFor();
+        assert(await button(page, save).isEnabled());
+        await button(page, save).click();
+        await status(saved);
+        assert.equal(await readFile(join(root, file), "utf8"), before.replace(text, text + " First. Second."));
+    }
+    await page.unroute("**/api/project-file");
+    await writeFile(join(root, second), topic);
 }
 
 // Raw HTML shows on the canvas but never runs: a script there could use the

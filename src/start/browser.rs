@@ -11,6 +11,7 @@ use super::port::{Outcome, Workspace, WorkspaceState};
 use crate::{
     project::Reply,
     project_config::{self, FILE_NAME, ProjectConfig},
+    user_settings::Writer,
 };
 
 /// Shown when the page has no `window.adeWorkspace`.
@@ -83,7 +84,12 @@ impl Workspace for BrowserWorkspace {
         })
     }
 
-    fn create_project<'a>(&'a self, title: &'a str) -> Reply<'a, Outcome> {
+    /// The browser keeps no versions, so nobody has to be named.
+    fn create_project<'a>(
+        &'a self,
+        title: &'a str,
+        _writer: Option<&'a Writer>,
+    ) -> Reply<'a, Outcome> {
         Box::pin(async move { self.outcome("createProject", &[title.into()]).await })
     }
 

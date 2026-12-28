@@ -12,6 +12,12 @@ pub(crate) fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
+/// A project path for an address, with its separators left as they are.
+pub(crate) fn encoded(path: &str) -> String {
+    let parts = path.split('/').map(js_sys::encode_uri_component);
+    parts.map(String::from).collect::<Vec<_>>().join("/")
+}
+
 /// A typed folder without the separators around it. The project service
 /// checks the rest, because it knows which names it can show.
 pub(crate) fn folder(typed: &str) -> String {

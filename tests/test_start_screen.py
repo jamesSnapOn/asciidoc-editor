@@ -118,6 +118,21 @@ class StartScreenTests(unittest.TestCase):
         self.assertNotIn("projectEditing", project)
         self.assertFalse(project["pdfPreview"])
 
+    def new_projects_have_versions(self, *args, **env):
+        port = self.launch(*args, **env)
+        return json.loads(self.request(port, "GET", "/api/workspace")[1])["versions"]
+
+    def test_new_projects_have_no_versions_when_the_named_git_is_missing(self):
+        self.assertIs(self.new_projects_have_versions("--git", str(self.directory / "gone")), False)
+
+    def test_new_projects_have_versions_with_the_named_git(self):
+        git = shutil.which("git")
+        if not git:
+            self.skipTest("needs Git on PATH")
+        empty = self.directory / "no tools"
+        empty.mkdir()
+        self.assertIs(self.new_projects_have_versions("--git", git, PATH=str(empty)), True)
+
     def test_missing_publisher_explains_itself(self):
         # A computer without Ruby or Asciidoctor PDF, run from a folder with no gems.
         empty = self.directory / "no tools"

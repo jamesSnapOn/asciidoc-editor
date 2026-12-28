@@ -500,7 +500,8 @@
   padding: 6px;
   z-index: 1;
 }
-.asciidoc-editor .workspace-body:has(.dock-switch) .dock-section:nth-child(2) > .dock-heading { padding-right: 40px; }
+.asciidoc-editor .workspace-body:has(.dock-switch) :is(.dock-tabs,
+  .selection-dock:not(:has(.dock-tabs)) .dock-section:first-child > .dock-heading) { padding-right: 40px; }
 
 .asciidoc-editor .workspace-bar .project-browser {
   font-weight: 650;
@@ -508,7 +509,7 @@
   min-width: 62px;
   color: var(--_ade-accent);
 }
-.asciidoc-editor .project-browser span {
+.asciidoc-editor .toolbar .project-browser span {
   min-width: 0;
   flex: 0 1 auto;
   overflow: hidden;

@@ -100,6 +100,39 @@ pub(crate) fn folder_target(owner: &str, folder: &str) -> Option<String> {
     Some(relative_between(&base, &folder))
 }
 
+/// The project file that `address` shows on the page of the document `owner`.
+/// `None` for an address outside the project.
+pub(crate) fn file_at(owner: &str, address: &str) -> Option<String> {
+    let path = address.split(['?', '#']).next()?;
+    let path = decoded(path);
+    if path.starts_with('/') || path.contains([':', '\\']) {
+        return None;
+    }
+    let parent = owner.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let path = normalize(parent.split('/').chain(path.split('/')))?.join("/");
+    crate::project::valid_path(&path).then_some(path)
+}
+
+/// An address writes a space as `%20`, and other characters likewise.
+fn decoded(address: &str) -> String {
+    let mut bytes = Vec::with_capacity(address.len());
+    let mut rest = address.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        let hex = |digit: u8| (digit as char).to_digit(16);
+        if first == b'%'
+            && let [high, low, after @ ..] = after
+            && let (Some(high), Some(low)) = (hex(*high), hex(*low))
+        {
+            bytes.push((high * 16 + low) as u8);
+            rest = after;
+        } else {
+            bytes.push(first);
+            rest = after;
+        }
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| address.to_owned())
+}
+
 fn relative_between(base: &[&str], target: &[&str]) -> String {
     let common = base.iter().zip(target).take_while(|(a, b)| a == b).count();
     std::iter::repeat_n("..", base.len() - common)
@@ -166,6 +199,33 @@ mod tests {
                 new_image_folder(owner, directory).as_deref(),
                 folder,
                 "{owner} {directory}"
+            );
+        }
+    }
+
+    #[test]
+    fn finds_the_file_behind_an_address() {
+        for (owner, address, file) in [
+            ("handbook.adoc", "art/pump.png", Some("art/pump.png")),
+            ("parts/one.ad", "../art/pump.png", Some("art/pump.png")),
+            (
+                "parts/one.ad",
+                "Panel%20close.png",
+                Some("parts/Panel close.png"),
+            ),
+            ("one.ad", "sk%C3%A4rm.svg?v=2#layer", Some("skärm.svg")),
+            ("one.ad", "100%.png", Some("100%.png")),
+            ("one.ad", "../elsewhere.png", None),
+            ("one.ad", "https://example.org/art.png", None),
+            ("one.ad", "//example.org/art.png", None),
+            ("one.ad", "/art.png", None),
+            ("one.ad", "data:image/png;base64,AA==", None),
+            ("one.ad", "", None),
+        ] {
+            assert_eq!(
+                file_at(owner, address).as_deref(),
+                file,
+                "{owner} {address}"
             );
         }
     }

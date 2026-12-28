@@ -10,16 +10,24 @@ separate `CLAUDE.md` or tool-specific file.
   start screen that both builds show at startup. It reaches projects
   through one workspace interface, with a browser adapter and a desktop
   adapter. `src/project_config.rs` reads `.asciidoc-editor.json`, and
-  `src/user_settings.rs` reads the per-user settings.
+  `src/user_settings.rs` reads the per-user settings. `src/versions/` is
+  the **Versions** tab with its timeline, and the windows that save and
+  restore a version. `src/compare/` shows two versions side by side and
+  marks what changed.
 - `assets/`: scripts, styles and data bundled into the web build. For
   example, `browser-folder.js` lets the static browser build open a local
-  folder and keeps the browser's project list.
+  folder and keeps the browser's project list. `assets/git/` has the notice
+  and the licences that go with the Git in the desktop packages.
 - `service/`: the local project service. `cargo project` runs it. It serves
   the web build, reads and writes project files, and runs the PDF publisher.
   `service/src/launcher.rs` is the launcher: a mode with no project folder
   that serves the start screen and the project list. The desktop app uses it,
   and so does `cargo project` without `--project-root`
-  (`service/src/start_screen.rs`).
+  (`service/src/start_screen.rs`). `service/src/versions/` keeps the
+  versions of a project as Git history. In the service, only
+  `service/src/versions/git.rs` starts Git, so that no program named by a
+  project's settings can run. Tests may start it themselves, in their own
+  temporary folders.
 - `src-tauri/`: the macOS and Windows desktop app. It runs the launcher for
   the start screen and starts a project service for each project window.
 - `tools/run-mac-app.sh` and `tools/run-windows-app.ps1`: build and start the
@@ -34,6 +42,14 @@ separate `CLAUDE.md` or tool-specific file.
   `tests/compatibility/`.
 - `docs/`: user and developer documentation. `docs/development.md` explains
   how to build and test.
+
+## Writers never meet a Git word
+
+Versions are for writers who don't know Git. No label, message or error in
+the editor, and no guide for writers, uses words such as commit, branch,
+repository, push, merge or a commit number. Say version, timeline and
+history instead. The only exceptions are the messages that say Git or Git
+LFS must be installed.
 
 ## The sample project is test data, not a spec
 

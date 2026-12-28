@@ -30,6 +30,7 @@ mod clear_formatting;
 mod clipboard;
 mod command_menu;
 mod comment_edit;
+mod compare;
 mod conditional_edit;
 mod container_styles;
 mod diagram_arrow;
@@ -105,6 +106,7 @@ mod toc;
 mod toolbar;
 pub mod user_settings;
 mod verbatim_edit;
+mod versions;
 mod writer_template;
 mod wysiwyg;
 
@@ -124,6 +126,7 @@ const STYLE: &str = concat!(
     include_str!("../assets/workspace.css"),
     include_str!("../assets/start.css"),
     include_str!("../assets/inspector.css"),
+    include_str!("../assets/versions.css"),
 );
 const STYLE_ID: &str = "asciidoc-editor-style";
 

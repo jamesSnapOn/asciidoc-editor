@@ -7,6 +7,7 @@ mod launcher;
 mod publishing;
 mod start_screen;
 mod templates;
+mod versions;
 pub mod workspace;
 pub use config::Config;
 pub use http::Service;

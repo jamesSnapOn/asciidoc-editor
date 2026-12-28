@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use asciidoc_parser::{
     Document, HasSpan,
-    blocks::{Block, FindBlocks, IsBlock, MediaBlock, MediaType},
+    blocks::{Block, BlockSelector, FindBlocks, IsBlock, MediaBlock, MediaType},
     document::InterpretedValue,
     parser::{DefaultPathResolver, PathResolver},
 };
@@ -284,6 +284,53 @@ pub(crate) fn image_previews(
         .collect()
 }
 
+/// The addresses of the pictures, video and sound that a page shows, as the
+/// page has them. The document needs a catalog of its assets.
+pub(crate) fn addresses(document: &Document<'_>) -> Vec<String> {
+    let pictures = document.catalog().images().iter().map(|picture| {
+        canvas_asset_path(
+            &picture.target,
+            picture.imagesdir.as_deref().unwrap_or_default(),
+        )
+    });
+    let mut addresses: Vec<String> = pictures.collect();
+    // Also in table cells that hold a document of their own.
+    let everywhere = BlockSelector::new().traverse_documents(true);
+    for block in document.find_blocks(&everywhere) {
+        let Block::Media(media) = block else {
+            continue;
+        };
+        let attrs = media.macro_attrlist();
+        let directory = media.imagesdir().unwrap_or_default();
+        let mut add = |target: &str| {
+            if !target.trim().is_empty() {
+                addresses.push(canvas_asset_path(target, directory));
+            }
+        };
+        if media.type_() == MediaType::Image {
+            // What a drawing that can't be shown is replaced with.
+            let fallback = attrs
+                .named_attribute("fallback")
+                .or_else(|| block.attrlist()?.named_attribute("fallback"));
+            if let Some(fallback) = fallback {
+                add(fallback.value());
+            }
+            continue;
+        }
+        let poster = (media.type_() == MediaType::Video)
+            .then(|| attrs.named_or_positional_attribute("poster", 1))
+            .flatten()
+            .map(|poster| poster.value());
+        // For these, the target is a number and not a file.
+        if matches!(poster, Some("youtube" | "vimeo")) {
+            continue;
+        }
+        add(media.resolved_target());
+        add(poster.unwrap_or_default());
+    }
+    addresses
+}
+
 fn canvas_asset_path(target: &str, imagesdir: &str) -> String {
     let target = target.trim();
     if target.starts_with("//")
@@ -301,7 +348,7 @@ fn canvas_asset_path(target: &str, imagesdir: &str) -> String {
 }
 
 /// Render images with their source-scoped directory and represent SVG objects
-/// as inert image elements in the canvas.
+/// as inert image elements in the canvas. Leaves out the `meta` elements.
 pub(crate) fn set_canvas_media(
     content: &Element,
     html: &str,
@@ -311,11 +358,14 @@ pub(crate) fn set_canvas_media(
     bind_media: Option<js_sys::Function>,
 ) {
     let has_file_icons = html.contains("<span class=\"icon") && html.contains("<img");
+    let mut names = html.as_bytes().windows(5);
+    let has_meta = names.any(|name| name.eq_ignore_ascii_case(b"<meta"));
     if bind_media.is_none()
         && images.is_empty()
         && playback.is_empty()
         && !html.contains("<object")
         && !has_file_icons
+        && !has_meta
     {
         content.set_inner_html(html);
         if let Ok(tables) = content.query_selector_all("table[data-preview-compound-cells]") {
@@ -332,6 +382,15 @@ pub(crate) fn set_canvas_media(
     let template: HtmlTemplateElement = node.unchecked_into();
     template.set_inner_html(html);
     let fragment = template.content();
+    // Raw HTML can ask for another page in the place of this one. The browser
+    // does so as soon as the element is on the page, whatever its sandbox.
+    if has_meta && let Ok(found) = fragment.query_selector_all("meta") {
+        for index in 0..found.length() {
+            if let Some(meta) = found.item(index) {
+                meta.unchecked_into::<Element>().remove();
+            }
+        }
+    }
     if let Ok(tables) = fragment.query_selector_all("table[data-preview-compound-cells]") {
         crate::wysiwyg::scope_compound_data_table_cells(tables);
     }

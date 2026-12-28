@@ -1,7 +1,9 @@
 //! Desktop project adapter. Only this module knows how a local project
 //! advertises itself, routes file operations or bootstraps the desktop app.
 use js_sys::{Object, Reflect};
-use std::rc::Rc;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 
 use crate::{
@@ -10,6 +12,8 @@ use crate::{
     pdf_preview,
     project::*,
     project_adapter::{entries, required, resource},
+    user_settings,
+    versions::{Page, Restored, Status, Uses, Version, Versions},
 };
 
 const ENDPOINT: &str = "/api/project";
@@ -17,6 +21,9 @@ const PROJECT_FILE_ENDPOINT: &str = "/api/project-file";
 const PROJECT_IMPORT_ENDPOINT: &str = "/api/project-import";
 const PROJECT_FILES_ENDPOINT: &str = "/api/project-files";
 const PROJECT_RESOURCE_ENDPOINT: &str = "/api/project-resource";
+const VERSIONS_ENDPOINT: &str = "/api/versions";
+/// The files of a version, for the addresses in a page.
+const VERSION_FILES: &str = "/_ade-version/";
 /// A page or link that names no project, folder document or file.
 const NO_DOCUMENT: &str = "This page does not name a document to open.";
 
@@ -52,7 +59,9 @@ fn session(
             navigation: Some(adapter.clone()),
             writer: writable.then(|| adapter.clone() as Rc<dyn Writer>),
             creator: creating.then(|| adapter.clone() as Rc<dyn Creator>),
-            importer: creating.then_some(adapter as Rc<dyn Importer>),
+            importer: creating.then(|| adapter.clone() as Rc<dyn Importer>),
+            versions: (bool_option(data, "projectVersions") == Some(true))
+                .then_some(adapter as Rc<dyn Versions>),
         },
     })
 }
@@ -342,6 +351,137 @@ impl Importer for Local {
                 .await
                 .map_err(|_| "Could not read the project save result.".to_string())?;
             required(&payload, "path")
+        })
+    }
+}
+
+impl Versions for Local {
+    fn status(&self) -> Reply<'_, Status> {
+        Box::pin(async move { versions_answer(fetch(VERSIONS_ENDPOINT, &request()).await?).await })
+    }
+
+    fn start<'a>(
+        &'a self,
+        project_name: &'a str,
+        writer: &'a user_settings::Writer,
+    ) -> Reply<'a, Status> {
+        let body = json!({
+            "projectName": project_name, "name": writer.name, "email": writer.email
+        });
+        ask("start", body)
+    }
+
+    fn adopt<'a>(&'a self, writer: &'a user_settings::Writer) -> Reply<'a, Status> {
+        ask("use", json!({"name": writer.name, "email": writer.email}))
+    }
+
+    fn go_back(&self) -> Reply<'_, Status> {
+        ask("return", json!({}))
+    }
+
+    fn save<'a>(
+        &'a self,
+        note: &'a str,
+        files: &'a [String],
+        mark: &'a str,
+    ) -> Reply<'a, Version> {
+        ask("save", json!({"note": note, "files": files, "mark": mark}))
+    }
+
+    fn made<'a>(&'a self, mark: &'a str) -> Reply<'a, Option<Version>> {
+        ask("made", json!({"mark": mark}))
+    }
+
+    fn list<'a>(&'a self, files: Option<&'a [String]>, before: Option<&'a str>) -> Reply<'a, Page> {
+        ask("list", json!({"files": files, "before": before}))
+    }
+
+    fn pictures<'a>(
+        &'a self,
+        version: Option<&'a str>,
+        files: &'a [String],
+    ) -> Reply<'a, BTreeMap<String, Option<String>>> {
+        ask("pictures", json!({"version": version, "files": files}))
+    }
+
+    fn names<'a>(
+        &'a self,
+        version: &'a str,
+        files: &'a [String],
+    ) -> Reply<'a, BTreeMap<String, String>> {
+        ask("names", json!({"version": version, "files": files}))
+    }
+
+    fn uses<'a>(&'a self, files: &'a [String]) -> Reply<'a, BTreeMap<String, Uses>> {
+        ask("uses", json!({"files": files}))
+    }
+
+    fn titles<'a>(&'a self, files: &'a [String]) -> Reply<'a, BTreeMap<String, Option<String>>> {
+        ask("titles", json!({"files": files}))
+    }
+
+    fn restore<'a>(
+        &'a self,
+        version: &'a str,
+        files: &'a [String],
+        mark: &'a str,
+    ) -> Reply<'a, Restored> {
+        ask(
+            "restore",
+            json!({"version": version, "files": files, "mark": mark}),
+        )
+    }
+
+    fn reader(&self, version: &str) -> Rc<dyn Reader> {
+        Rc::new(Earlier {
+            version: version.to_owned(),
+        })
+    }
+
+    fn assets_root(&self, version: &str) -> String {
+        format!("{VERSION_FILES}{version}/")
+    }
+}
+
+/// Every question about versions but the first has a body. The service wants
+/// all of its fields, so one without a value is `null`.
+fn ask<'a, T: DeserializeOwned>(action: &'static str, body: Value) -> Reply<'a, T> {
+    Box::pin(async move {
+        let init = json_text_request("POST", &body.to_string())?;
+        versions_answer(fetch(&format!("{VERSIONS_ENDPOINT}/{action}"), &init).await?).await
+    })
+}
+
+async fn versions_answer<T: DeserializeOwned>(response: web_sys::Response) -> Result<T, String> {
+    let answer = read_json(&response).await;
+    answer.ok_or_else(|| {
+        "The project's versions gave an answer this editor does not understand.".into()
+    })
+}
+
+/// The project's texts as they were in a version.
+struct Earlier {
+    version: String,
+}
+
+impl Reader for Earlier {
+    fn read<'a>(&'a self, owner: &'a str, target: &'a str) -> Reply<'a, IncludedResource> {
+        Box::pin(async move {
+            let encode = |text: &str| String::from(js_sys::encode_uri_component(text));
+            // Without an owner, the target is a name in the project and not
+            // something that a writer typed in an include.
+            let selection = if owner.is_empty() {
+                format!("include={}", encode(target))
+            } else {
+                include_selection(owner, target.trim())
+                    .ok_or("Could not read the included project file.")?
+            };
+            let version = encode(&self.version);
+            let address = format!("{VERSIONS_ENDPOINT}/file?version={version}&{selection}");
+            let mut file = resource(&open(&address, "").await?)?;
+            // What was isn't something to save over.
+            file.revision = None;
+            Ok(file)
         })
     }
 }

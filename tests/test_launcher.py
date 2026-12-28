@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "service/target/debug/examples" / ("launcher_check.exe" if os.name == "nt" else "launcher_check")
 DOT_FILE = ".asciidoc-editor.json"
 DEFAULTS = {"version": 1, "language": "en", "appearance": "auto", "projects": []}
+KIM = {"name": "Kim Berg", "email": "kim@example.com"}
+needs_git = unittest.skipUnless(shutil.which("git"), "needs Git on PATH")
 
 
 class LauncherTests(unittest.TestCase):
@@ -37,8 +39,12 @@ class LauncherTests(unittest.TestCase):
         self.settings = self.directory / "User data" / "settings.json"
         self.answers = self.directory / "answers.txt"
         self.answers.write_text("", encoding="utf-8")
+        # The Git settings of the person who runs the tests are neither read nor changed.
+        home = self.directory / "home"
+        home.mkdir()
         self.environment = dict(
             os.environ,
+            HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / "config"),
             PATH=str(ruby.parent) + os.pathsep + os.environ.get("PATH", ""),
             LAUNCHER_ANSWERS=str(self.answers),
         )
@@ -120,14 +126,37 @@ class LauncherTests(unittest.TestCase):
             (folder / path).write_text(text, encoding="utf-8")
         return folder
 
-    def opened_document(self, outcome):
+    def opened_document(self, outcome, versions=True):
         """Follows an `opened` outcome into the project service and returns its document."""
         self.assertEqual(outcome["status"], "opened", outcome)
         url = urlsplit(outcome["navigate"])
         auth = self.authenticate(url)
         status, _, body = self.request("/api/project", auth, url=url)
         self.assertEqual(status, 200, body)
+        # A single file has no versions.
+        self.assertEqual(json.loads(body).get("projectVersions", False), versions)
+        self.assertEqual(self.request("/api/versions", auth, url=url)[0], 200 if versions else 404)
+        if not versions:
+            for path in ("/api/versions/file?version=1&include=a.adoc", "/_ade-version/1/a.png"):
+                self.assertEqual(self.request(path, auth, url=url)[0], 404)
+            for name in ("start", "use", "return", "save", "list", "pictures", "uses", "restore"):
+                self.assertEqual(self.request("/api/versions/" + name, auth, "POST", {}, url)[0], 404, name)
         return json.loads(body)["document"]
+
+    def opened_versions(self, outcome):
+        """Follows an `opened` outcome and returns how the project's versions stand, and the versions."""
+        self.assertEqual(outcome["status"], "opened", outcome)
+        url = urlsplit(outcome["navigate"])
+        auth = self.authenticate(url)
+        status, _, body = self.request("/api/versions", auth, url=url)
+        self.assertEqual(status, 200, body)
+        state = json.loads(body)
+        if state["availability"]["state"] != "on":
+            return state, []
+        payload = {"files": None, "before": None}
+        status, _, body = self.request("/api/versions/list", auth, "POST", payload, url)
+        self.assertEqual(status, 200, body)
+        return state, json.loads(body)["versions"]
 
     def open_folder(self, folder, *answers):
         self.answer(folder, *answers)
@@ -139,7 +168,8 @@ class LauncherTests(unittest.TestCase):
         self.launch()
         for headers in ({}, {**self.auth, "Origin": "https://example.invalid"}, {"Host": "example.invalid"}):
             self.assertEqual(self.request("/api/workspace", headers)[0], 403)
-        self.assertEqual(self.workspace(), {"settings": DEFAULTS, "available": {}})
+        state = self.workspace()
+        self.assertEqual((state["settings"], state["available"]), (DEFAULTS, {}))
         page = self.request("/", self.auth)[2].decode()
         self.assertIn('<meta name="asciidoc-launcher" content="/api/workspace">', page)
         meta = re.search(r'<meta name="asciidoc-settings" content="([^"]*)">', page)
@@ -309,6 +339,101 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.request("/api/workspace/create", self.auth, "POST", {"name": "x"})[0], 400)
         self.assertEqual(list(self.places.iterdir()), [])
 
+    @needs_git
+    def test_a_new_project_has_a_first_version(self):
+        self.launch()
+        self.assertIs(self.workspace()["versions"], True)
+        self.answer(self.places)
+        outcome = self.call("/create", {"title": " Harbour log ", **KIM})
+        state, versions = self.opened_versions(outcome)
+        self.assertEqual((state["changes"], state["writer"]), ([], KIM))
+        version, = versions
+        self.assertEqual((version["note"], version["kind"], version["author"]), ("First version", "first", "Kim Berg"))
+        root = self.places / "harbour-log"
+        saved = (root / DOT_FILE).read_text(encoding="utf-8")
+        self.assertEqual((json.loads(saved)["name"], json.loads(saved)["document"]), ("Harbour log", "harbour-log.adoc"))
+        self.assertNotIn(KIM["name"], saved)
+        self.assertNotIn(KIM["email"], saved)
+        self.assertEqual((root / "harbour-log.adoc").read_text(encoding="utf-8"), "= Harbour log\n")
+        self.assertEqual([p["name"] for p in self.workspace()["settings"]["projects"]], ["Harbour log"])
+        # Without a writer, versions wait until the project asks for one.
+        self.answer(self.places)
+        state, _ = self.opened_versions(self.call("/create", {"title": "Tide table"}))
+        self.assertEqual(state["availability"]["state"], "off")
+
+    def test_a_new_project_opens_without_git(self):
+        self.environment["PATH"] = str(self.runtime / "ruby/bin")
+        self.launch()
+        self.assertIs(self.workspace()["versions"], False)
+        for title, writer in (("Star chart", {}), ("Moon chart", KIM)):
+            with self.subTest(title=title):
+                self.answer(self.places)
+                state, _ = self.opened_versions(self.call("/create", {"title": title, **writer}))
+                self.assertEqual(state["availability"]["state"], "noGit")
+                root = self.places / title.lower().replace(" ", "-")
+                self.assertEqual(sorted(p.name for p in root.iterdir()), [DOT_FILE, f"{root.name}.adoc"])
+
+    @needs_git
+    def test_a_new_project_opens_when_versions_cannot_start(self):
+        # The chosen folder is inside another project that has a history.
+        subprocess.run(["git", "init", "--quiet", self.places], env=self.environment, stdin=subprocess.DEVNULL,
+                       check=True, timeout=30)
+        self.launch()
+        self.answer(self.places)
+        outcome = self.call("/create", {"title": "Inner notes", **KIM})
+        self.assertEqual(self.opened_document(outcome), "inner-notes.adoc")
+        root = self.places / "inner-notes"
+        self.assertEqual(sorted(p.name for p in root.iterdir()), [DOT_FILE, "inner-notes.adoc"])
+        self.assertNotIn("versions", json.loads((root / DOT_FILE).read_text(encoding="utf-8")))
+        self.assertEqual(len(self.workspace()["settings"]["projects"]), 1)
+
+    def test_the_writer_is_remembered(self):
+        self.launch()
+        bad = "Your name or email has a character that can't be used."
+        for writer, message in (({"name": " ", "email": ""}, "Enter your name."),
+                                ({"name": "<>", "email": ""}, bad),
+                                ({"name": "Kim\nBerg", "email": ""}, bad),
+                                ({"name": "Kim", "email": "kim\t@example.com"}, bad)):
+            with self.subTest(writer=writer):
+                # No answers are queued: a refused writer must not open a dialog.
+                refused = self.call("/create", {"title": "Bird list", **writer})
+                self.assertEqual(refused, {"status": "refused", "message": message})
+        for payload in ({"title": "Bird list", "name": "Kim"}, {"title": "Bird list", "name": 1, "email": ""},
+                        {"title": "Bird list", **KIM, "path": "/tmp"}):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.request("/api/workspace/create", self.auth, "POST", payload)[0], 400)
+        # A title that is refused, or a dialog that is closed, keeps nothing.
+        self.answer(self.places, "cancel")
+        self.assertEqual(self.call("/create", {"title": "NUL", **KIM})["status"], "refused")
+        self.assertEqual(self.call("/create", {"title": "Bird list", **KIM}), {"status": "cancelled"})
+        self.assertEqual(list(self.places.iterdir()), [])
+        self.assertNotIn("writer", self.workspace()["settings"])
+
+        self.call("/settings", {"language": "sv", "appearance": "dark"}, "PUT")
+        self.answer(self.places)
+        outcome = self.call("/create", {"title": "Bird list", "name": " Kim Berg ", "email": "kim@example.com "})
+        self.assertEqual(outcome["status"], "opened", outcome)
+        self.assertEqual(self.workspace()["settings"]["writer"], KIM)
+        # The next start of the editor knows the writer too, and takes a new name.
+        # It reads the answers from the first one again.
+        self.answers.write_text("", encoding="utf-8")
+        self.launch()
+        self.assertEqual(self.workspace()["settings"]["writer"], KIM)
+        self.answer(self.places)
+        self.call("/create", {"title": "Bee list", "name": "Kim B.", "email": ""})
+        state = self.workspace()["settings"]
+        self.assertEqual(state["writer"], {"name": "Kim B.", "email": ""})
+        self.assertEqual([p["name"] for p in state["projects"]], ["Bee list", "Bird list"])
+        self.assertEqual((state["language"], state["appearance"]), ("sv", "dark"))
+        # A settings file that can't be read or moved aside is never overwritten,
+        # so the name can't be kept. The project is created and opens all the same.
+        self.settings.write_bytes(b"{not json")
+        (self.settings.with_name("settings.invalid.json") / "kept").mkdir(parents=True)
+        self.answer(self.places)
+        outcome = self.call("/create", {"title": "Moth list", **KIM})
+        self.assertEqual(self.opened_document(outcome), "moth-list.adoc")
+        self.assertEqual(self.settings.read_bytes(), b"{not json")
+
     def test_missing_project_is_unavailable(self):
         folder = self.project("Atlas", {"maps/world.adoc": "= World\n",
                                         DOT_FILE: json.dumps({"version": 1, "document": "maps/world.adoc"})})
@@ -325,6 +450,19 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.workspace()["settings"]["projects"], state["settings"]["projects"])
         unknown = self.call("/projects/no-such-id/open")
         self.assertEqual(unknown["status"], "refused", unknown)
+
+    def test_the_list_takes_the_name_that_a_project_got(self):
+        folder = self.project("old-folder", {"texts/a.txt": "= A\n"})
+        self.launch()
+        outcome = self.open_folder(folder, "yes")
+        self.call("/configure", {"token": outcome["token"], "document": "texts/a.txt", "save": True})
+        entry, = self.workspace()["settings"]["projects"]
+        self.assertEqual(entry["name"], "old-folder")
+        settings = json.loads((folder / DOT_FILE).read_text(encoding="utf-8"))
+        for name, listed in (("Harbour log", "Harbour log"), (" ", "Harbour log")):
+            (folder / DOT_FILE).write_text(json.dumps({**settings, "name": name}), encoding="utf-8")
+            self.opened_document(self.call(f"/projects/{entry['id']}/open"))
+            self.assertEqual([p["name"] for p in self.workspace()["settings"]["projects"]], [listed])
 
     def test_locate_moves_the_entry(self):
         folder = self.project("Atlas", {"world.adoc": "= World\n",
@@ -375,7 +513,7 @@ class LauncherTests(unittest.TestCase):
         folder = self.project("Loose", {"letters/draft.adoc": "= Draft\n", "letters/other.adoc": "= Other\n"})
         self.launch()
         self.answer(folder / "letters/draft.adoc", "yes")
-        self.assertEqual(self.opened_document(self.call("/open-file")), "draft.adoc")
+        self.assertEqual(self.opened_document(self.call("/open-file"), versions=False), "draft.adoc")
         self.assertEqual(self.workspace()["settings"]["projects"], [])
         self.assertFalse((folder / "letters" / DOT_FILE).exists())
         self.answer(folder / "letters/draft.adoc", "no")
@@ -392,7 +530,7 @@ class LauncherTests(unittest.TestCase):
                                          DOT_FILE: json.dumps({"version": 1, "document": "main.adoc"})})
         self.launch()
         self.answer(folder / "other.adoc", "yes")
-        self.assertEqual(self.opened_document(self.call("/open-file")), "other.adoc")
+        self.assertEqual(self.opened_document(self.call("/open-file"), versions=False), "other.adoc")
         self.assertEqual(self.workspace()["settings"]["projects"], [])
         self.assertEqual(json.loads((folder / DOT_FILE).read_text(encoding="utf-8"))["document"], "main.adoc")
 
@@ -400,7 +538,8 @@ class LauncherTests(unittest.TestCase):
         self.settings.parent.mkdir()
         self.settings.write_bytes(b"{not json")
         self.launch()
-        self.assertEqual(self.workspace(), {"settings": DEFAULTS, "available": {}})
+        state = self.workspace()
+        self.assertEqual((state["settings"], state["available"]), (DEFAULTS, {}))
         self.assertFalse(self.settings.exists())
         aside = self.settings.with_name("settings.invalid.json")
         self.assertEqual(aside.read_bytes(), b"{not json")
@@ -414,7 +553,8 @@ class LauncherTests(unittest.TestCase):
         # A folder in the way: the unreadable file can't be moved aside.
         (self.settings.with_name("settings.invalid.json") / "kept").mkdir(parents=True)
         self.launch()
-        self.assertEqual(self.workspace(), {"settings": DEFAULTS, "available": {}})
+        state = self.workspace()
+        self.assertEqual((state["settings"], state["available"]), (DEFAULTS, {}))
         status, _, body = self.request("/api/workspace/settings", self.auth, "PUT", {"language": "sv"})
         self.assertEqual(status, 409, body)
         self.assertEqual(json.loads(body)["error"],

@@ -23,19 +23,63 @@ The [`cargo review`](../tools/review/src/main.rs) command runs Trunk, prepares t
 publisher and compiles the [Tauri host](../src-tauri/src/main.rs) with its
 own Cargo manifest and lockfile. The [publisher setup](../tools/review/src/publisher.rs)
 checks download hashes, caches the downloads in `target/runtime-cache/` and
-tests PDF generation with a template, nested includes and an image. The first
-build needs internet access.
+tests PDF generation with a template, nested includes and an image. The
+[Git setup](../tools/review/src/git.rs) adds Git, which keeps the versions of a
+project, so that writers don't install it. The first build needs internet access.
 
 | | Windows ZIP | Mac app |
 | --- | --- | --- |
 | Command | `cargo review` | `cargo review --mac` |
 | Ruby | RubyInstaller 3.3.14 | Homebrew's portable Ruby 3.3.8 |
 | Publisher | Asciidoctor 2.0.26 and Asciidoctor PDF 2.3.28 | The same |
+| Git | Git 2.56.1, Git LFS 3.8.1 and Git Credential Manager 2.9.1, from [dugite-native](https://github.com/desktop/dugite-native) | The same |
 | `runtime` folder | Beside the executable | In `Contents/Resources` |
 | Can include a project | Yes | No |
 
 Stay on Ruby 3.3 when you update these versions. Ruby 3.4 no longer includes
 the `bigdecimal` library, and PDFs with OpenType fonts then fail.
+
+Git makes the packages larger. The Mac ZIP grew from about 24 to 88 MB, and the
+Windows ZIP from about 37 to 98 MB.
+
+The app and Git are built for macOS 11 or later, and Git LFS for
+macOS 13 or later. So a project that keeps its pictures with Git LFS may need
+that. We haven't tried it on an older Mac. We haven't tried versions on Windows
+at all: the Windows package has been built, but its Git has never run.
+
+### Update the packaged Git
+
+Git is a separate program with its own licence. The package has the licences and
+a notice in `runtime/git/licenses`. They come from [`assets/git`](../assets/git/).
+
+1. Choose a [dugite-native release](https://github.com/desktop/dugite-native/releases)
+   with an archive for Windows x64 and one for macOS arm64.
+2. In [`tools/review/src/git.rs`](../tools/review/src/git.rs), change the address
+   and SHA-256 hash of both archives in `WINDOWS` and `MAC`, and the versions in
+   `GIT` and `GIT_LFS`. The build stops if a hash or a version is wrong.
+3. In `assets/git/GIT-NOTICE.txt`, change the versions, the links to the source
+   and the list of licence texts that are missing. Compare the licence files with
+   those of the new versions.
+4. Change the versions in the table above.
+5. Build the Mac app and
+   [test the project service with the packaged Git](#test-with-the-packaged-git).
+   Then run the [desktop workflow](#desktop-releases) on a branch other than
+   `main`. It checks both packages and publishes nothing.
+
+### Before a public release
+
+The owner of the repository has two things to do first:
+
+- **Add the missing licence texts.** The packages contain programs and libraries
+  whose licence texts aren't in them. `GIT-NOTICE.txt` names each one with a
+  link, under "Licence texts that are not in this package". Many licences ask
+  that their text comes with the program, so a link may not be enough.
+- **Read the offer of source code** at the end of the notice. It's made in the
+  name of the maintainers. For three years, anyone who received a package can
+  ask for the source code of Git and of the other programs whose licence asks
+  for it.
+
+### Build and check
 
 The command builds an optimized web editor in `target/preview-release`. This
 takes several minutes. Use `--from-dist target/preview-release` to reuse it.
@@ -48,7 +92,9 @@ files in the `runtime` folder.
 
 To check a package as the release workflow does, extract it, build the check
 program and give the script the package's `runtime` folder. The script opens a
-small synthetic project and creates a PDF with the package's own tools.
+copy of a small synthetic project and creates a PDF with the package's own tools.
+Then it turns on versions, saves one and restores an old picture that Git LFS
+keeps.
 
 ```sh
 cargo build --manifest-path service/Cargo.toml --locked --examples
@@ -58,6 +104,32 @@ python3 tests/check_package.py runtime "path/to/AsciiDoc Editor.app/Contents/Res
 
 On a Mac, `tests/start-mac-app.sh "path/to/AsciiDoc Editor.app"` also starts
 the app with the bare environment that Finder uses.
+
+### Test with the packaged Git
+
+The tests of the project service use the Git on your `PATH`. Tests that need
+Git LFS, or a newer Git than yours, print a line that starts with `Skipped`. To
+run all of them on a Mac, build the Mac app and extract it. Then put a small
+script named `git` first on your `PATH`. It starts the packaged Git and tells it
+where its own programs are. Set `PACKAGED_GIT` to the full path of the `git`
+folder in the package:
+
+```sh
+mkdir -p target/packaged-git
+cat > target/packaged-git/git <<'SCRIPT'
+#!/bin/sh
+: "${GIT_EXEC_PATH:=$PACKAGED_GIT/libexec/git-core}"
+: "${GIT_CONFIG_SYSTEM:=$PACKAGED_GIT/etc/gitconfig}"
+export GIT_EXEC_PATH GIT_CONFIG_SYSTEM
+exec "$PACKAGED_GIT/bin/git" "$@"
+SCRIPT
+chmod +x target/packaged-git/git
+export PACKAGED_GIT="/path/to/AsciiDoc Editor.app/Contents/Resources/runtime/git"
+PATH="$PWD/target/packaged-git:$PATH" cargo test --locked --manifest-path service/Cargo.toml -- --nocapture
+```
+
+Cargo hides what passing tests print. With `--nocapture` you see the lines that
+start with `Skipped`.
 
 ### Optional: check a ZIP built with the private sample project
 
@@ -100,7 +172,7 @@ branch `main` and confirm.
    Windows and on macOS. On macOS it also edits a document in the Mac app's
    web view.
 2. It builds both packages, extracts them, creates a PDF with each one's own
-   Ruby and starts the apps.
+   Ruby, keeps versions with each one's own Git and starts the apps.
 3. If both platforms succeed, it publishes a release named
    `desktop-v<version>-build.<number>` with both ZIP files. If either one
    fails, nothing is published.
@@ -217,12 +289,17 @@ else works without it.
 ### The settings file
 
 The desktop app and the start screen of `cargo project` keep your language,
-appearance, side panel sizes, project list and trusted folders in one
+appearance, side panel sizes, project list, trusted folders, and the name and
+email for [versions](../README.md#keep-versions-of-your-project) in one
 `settings.json` file:
 
 - **macOS:** `~/Library/Application Support/io.github.jamessnapon.asciidoc-editor.review`
 - **Windows:** `%APPDATA%\io.github.jamessnapon.asciidoc-editor.review`
 - **Linux:** `~/.config/io.github.jamessnapon.asciidoc-editor.review`
+
+The name and email are under `writer`. They aren't written to
+`.asciidoc-editor.json` or to your Git settings, but each version you save has
+them.
 
 To start again with an empty list, stop the app and `cargo project`, and
 delete the file. To leave your own list alone while you test, run
@@ -313,6 +390,7 @@ port. You don't need to start a server. It runs these checks one at a time:
 - the browser folder, hosted project, local project, preferences and
   workspace checks
 - the start screen checks
+- the version checks, which use Git when it is there
 - on a Mac, text and table editing in the web view that the Mac app uses
 
 At the end you see **PASS**, **FAIL** or **SKIP** for each group, with any
@@ -337,6 +415,8 @@ missing, the check doesn't fail. It prints a line that starts with
 | Poppler's `pdftotext` | Checks of the text in published PDFs | `PDFTOTEXT`, or `pdftotext` on `PATH` |
 | Python with pypdf and Pillow | Checks of page sizes, images and links in published PDFs | `PDF_GEOMETRY_PYTHON`, the full path of that Python |
 | macOS and Apple's Command Line Tools | [Editing in the Mac app's web view](../tests/compatibility/mac-webview-workflows.mjs), which handles events differently from Chrome | `xcode-select` and `xcrun`. Install them with `xcode-select --install`. |
+| Git | The version checks that keep and read a project's history. The checks without Git always run. The tests of the project service and the Python tests use it too. | `git` on `PATH` |
+| Git LFS | Tests of the project service with pictures that Git LFS keeps outside the history | `git-lfs` where Git finds it, usually on `PATH`, or the [packaged Git](#test-with-the-packaged-git) |
 | ffmpeg | The project media workflow | `FFMPEG`, or `ffmpeg` on `PATH` |
 | The rouge gem | The code highlighting profile | the Ruby that runs Asciidoctor PDF |
 | The asciidoctor-diagram gem and Java | The diagram profile | the Ruby that runs Asciidoctor PDF, and `java` on `PATH` |
@@ -368,6 +448,13 @@ every project you open from the start screen. `--settings` chooses another
 [settings file](#the-settings-file). Use `cargo project --help` to see all
 options.
 
+[Versions](../README.md#keep-versions-of-your-project) use the Git on your
+`PATH`, version 2.31 or later. `--git` names another one. Without Git, the
+service starts as usual, and you can edit and save. **Versions** in the side
+panel then says that versions need Git, and **Create project…** asks only for a
+title. With `--read-only`, you can look at versions and compare them, but not
+turn them on, save or restore.
+
 ### Opening a local project
 
 To skip the start screen, name a project folder and a document. The document
@@ -377,9 +464,11 @@ path is relative to the project folder. Replace both with your own.
 cargo project --project-root "/path/to/project" --document "guide.adoc"
 ```
 
-This form uses only the command-line options. It doesn't read
-`.asciidoc-editor.json` and doesn't change **Recent projects**. The options for
-one project's templates and folders work only in this form.
+This form uses only the command-line options. It doesn't read the document or
+templates from `.asciidoc-editor.json` and doesn't change **Recent projects**.
+Turning on versions still writes to that file. This form has no settings file,
+so it asks for the name for versions again each time you start it. The options
+for one project's templates and folders work only in this form.
 
 Open the URL printed in the terminal. The project name appears
 in the upper left. Click it to browse the folder. Each file opens

@@ -1,6 +1,8 @@
 //! Package the Mac app: an unsigned bundle for Apple silicon, in a ZIP.
 use crate::{
-    build_command, run,
+    build_command, git,
+    publisher::Platform,
+    run,
     web::{Editor, NOTICES},
 };
 use anyhow::{Result, ensure};
@@ -94,14 +96,15 @@ fn assemble(
             web.join(name.rsplit('/').next().unwrap()),
         )?;
     }
-    for name in ["ruby", "gems"] {
-        // `cp` keeps the permissions, which `ruby/bin/ruby` needs.
+    for name in ["ruby", "gems", "git"] {
+        // `cp` keeps the permissions, which the programs need, and the links.
         run(Command::new("cp")
             .arg("-R")
             .arg(publisher.join(name))
             .arg(resources.join("runtime")))?;
     }
-    for name in ["ruby/bin/ruby", "ruby/COPYING", "gems/bin/asciidoctor-pdf"] {
+    let publishing = ["ruby/bin/ruby", "ruby/COPYING", "gems/bin/asciidoctor-pdf"];
+    for name in publishing.iter().chain(git::needed(Platform::Mac)) {
         ensure!(
             resources.join("runtime").join(name).is_file(),
             "Missing desktop runtime file: {name}"
@@ -145,11 +148,19 @@ mod tests {
     fn the_bundle_holds_the_app_and_its_runtime() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let publisher = dir.path().join("publisher");
-        for name in ["ruby/bin/ruby", "ruby/COPYING", "gems/bin/asciidoctor-pdf"] {
+        let programs = crate::git::needed(Platform::Mac).iter().copied();
+        for name in ["ruby/bin/ruby", "ruby/COPYING", "gems/bin/asciidoctor-pdf"]
+            .into_iter()
+            .chain(programs.clone())
+        {
             let file = publisher.join(name);
             fs::create_dir_all(file.parent().unwrap())?;
             fs::write(file, name)?;
         }
+        std::os::unix::fs::symlink(
+            "git-lfs",
+            publisher.join("git/libexec/git-core/git-lfs-link"),
+        )?;
         let (native, icon) = (dir.path().join("host"), dir.path().join("icon.icns"));
         fs::write(&native, "host")?;
         fs::write(&icon, "icon")?;
@@ -165,13 +176,24 @@ mod tests {
             "Resources/runtime/web/index.html",
             "Resources/runtime/web/OFL-1.1.txt",
             "Resources/runtime/ruby/bin/ruby",
+            "Resources/runtime/git/bin/git",
         ] {
             assert!(app.join("Contents").join(name).is_file(), "{name}");
         }
-        // Nothing would run without the publisher's Ruby.
-        fs::remove_file(publisher.join("ruby/bin/ruby"))?;
-        let other = tempfile::tempdir()?;
-        assert!(assemble(other.path(), &editor, &native, &icon, &publisher).is_err());
+        // Copies of what the links name would make the app several times larger.
+        let link = "Contents/Resources/runtime/git/libexec/git-core/git-lfs-link";
+        assert_eq!(fs::read_link(app.join(link))?, Path::new("git-lfs"));
+        // Nothing would run without the publisher's Ruby, and a project
+        // couldn't have versions without Git.
+        for name in ["ruby/bin/ruby"].into_iter().chain(programs) {
+            let aside = dir.path().join("aside");
+            fs::rename(publisher.join(name), &aside)?;
+            let other = tempfile::tempdir()?;
+            let refused = assemble(other.path(), &editor, &native, &icon, &publisher);
+            let error = refused.expect_err(name).to_string();
+            assert!(error.contains(name), "{error}");
+            fs::rename(&aside, publisher.join(name))?;
+        }
         Ok(())
     }
 

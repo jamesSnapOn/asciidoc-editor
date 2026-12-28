@@ -87,6 +87,12 @@ pub struct Preview {
     pub(crate) images: Vec<crate::media_properties::ImagePreview>,
     pub(crate) playback: Vec<crate::media_properties::PlaybackPreview>,
     pub(crate) owned: Vec<crate::include_edit::compose::OwnedLine>,
+    /// Whether it is a page of a comparison, which also shows what the reader
+    /// of the published document sees and the converter leaves out.
+    pub(crate) compared: bool,
+    /// Whether the document has turned equations on, also in an included file.
+    /// Only a comparison asks for it.
+    pub(crate) equations: bool,
 }
 
 #[derive(Default)]
@@ -348,6 +354,24 @@ pub(crate) fn render_with_variant(
     composition: Option<&crate::include_edit::compose::Composition>,
     overrides: &crate::preview_variant::Overrides,
 ) -> Preview {
+    render_as(src, (rich, false), composition, overrides)
+}
+
+/// Renders a page that is only read, for comparing it with another one.
+pub(crate) fn render_compared(
+    src: &str,
+    composition: Option<&crate::include_edit::compose::Composition>,
+    overrides: &crate::preview_variant::Overrides,
+) -> Preview {
+    render_as(src, (false, true), composition, overrides)
+}
+
+fn render_as(
+    src: &str,
+    (rich, compared): (bool, bool),
+    composition: Option<&crate::include_edit::compose::Composition>,
+    overrides: &crate::preview_variant::Overrides,
+) -> Preview {
     // The pinned publisher initializes iconsdir from API settings before
     // processing the source header. The spelling avoids a second derivation
     // from an authored imagesdir in the HTML parser.
@@ -417,8 +441,10 @@ pub(crate) fn render_with_variant(
         prose::Paragraphs::default()
     };
     let html = with_document_details(&doc, canvas_document_html(&doc, &options));
-    Preview {
+    let mut preview = Preview {
         owned,
+        compared,
+        equations: !matches!(doc.attribute_value("stem"), InterpretedValue::Unset),
         html: locations.annotate_html(
             &html,
             &includes.markers,
@@ -482,7 +508,11 @@ pub(crate) fn render_with_variant(
         } else {
             link_edit::Links::default()
         },
+    };
+    if compared {
+        preview.html = crate::compare::notes::note(preview.html, &doc);
     }
+    preview
 }
 
 /// Secure previews opt in only to native font and relative file icons. Keep

@@ -86,6 +86,23 @@ async function waitForDocument(page, heading) {
     await canvas(page).getByRole("heading", {name: heading, exact: true}).waitFor();
 }
 
+// The launcher's page: its meta names the workspace API, here answered by
+// `answer(request)`, which gets the method, the path after the API's own and
+// the body. The caller loads the page again.
+async function launcherPage(page, answer) {
+    await page.route(url, async route => {
+        const response = await route.fetch();
+        const metas = '<meta name="asciidoc-launcher" content="/api/workspace">'
+            + '<meta name="asciidoc-settings" content="{&quot;language&quot;:&quot;en&quot;,&quot;appearance&quot;:&quot;auto&quot;}">';
+        await route.fulfill({response, body: (await response.text()).replace("<head>", "<head>" + metas)});
+    });
+    await page.route(new URL("api/workspace**", url).href, async route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname.split("/api/workspace")[1];
+        await route.fulfill({json: answer({method: request.method(), path, body: request.postDataJSON()})});
+    });
+}
+
 const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL ?? "chrome"});
 const cases = [];
 const test = (name, run) => cases.push([name, run]);
@@ -434,25 +451,17 @@ test("old preference cookies are migrated", async page => {
 });
 
 test("the desktop start screen moves old preference cookies into its settings", async (page, context) => {
-    // The launcher's page: its meta names the workspace API, here answered
-    // in the test. Earlier desktop versions left the cookies behind.
+    // Earlier desktop versions left the cookies behind.
     let saved = {version: 1, language: "en", appearance: "auto", projects: []};
     const puts = [];
     // The browser build's start screen ran first; its store is not the launcher's.
     await page.evaluate(() => localStorage.clear());
-    await page.route(url, async route => {
-        const response = await route.fetch();
-        const metas = '<meta name="asciidoc-launcher" content="/api/workspace">'
-            + '<meta name="asciidoc-settings" content="{&quot;language&quot;:&quot;en&quot;,&quot;appearance&quot;:&quot;auto&quot;}">';
-        await route.fulfill({response, body: (await response.text()).replace("<head>", "<head>" + metas)});
-    });
-    await page.route(new URL("api/workspace**", url).href, async route => {
-        if (route.request().method() === "PUT") {
-            const body = route.request().postDataJSON();
+    await launcherPage(page, ({method, body}) => {
+        if (method === "PUT") {
             puts.push(body);
             saved = {...saved, ...body};
         }
-        await route.fulfill({json: {settings: saved, available: {}}});
+        return {settings: saved, available: {}};
     });
     await context.addCookies(["ade_language=sv", "ade_theme=light"].map(pair => {
         const [name, value] = pair.split("=");
@@ -470,6 +479,115 @@ test("the desktop start screen moves old preference cookies into its settings", 
     await page.getByText("Inga senaste projekt.").waitFor();
     assert.equal(puts.length, 1);
     assert.equal(await page.evaluate(() => localStorage.getItem("ade_settings")), null, "the browser store is unused");
+});
+
+test("name and email are asked for when versions are available", async page => {
+    const settings = {version: 1, language: "en", appearance: "light", projects: [],
+        writer: {name: "Kim Berg", email: "kim@example.com"}};
+    const created = [];
+    let answer = {status: "refused", message: "Your name or email has a character that can't be used."};
+    let reads = 0;
+    await launcherPage(page, ({path, body}) => {
+        if (path === "/create") {
+            created.push(body);
+            return answer;
+        }
+        reads += 1;
+        return {settings, available: {}, versions: true};
+    });
+    await page.goto(url);
+    await page.getByText("No recent projects.").waitFor();
+    await button(page, "Create project…").click();
+    const [title, name, email] = ["Project title", "Your name", "Your email (optional)"]
+        .map(label => page.getByRole("textbox", {name: label, exact: true}));
+    await page.waitForFunction(() => document.activeElement?.id === "start-project-title");
+    assert.deepEqual([await name.inputValue(), await email.inputValue()], ["Kim Berg", "kim@example.com"]);
+    const about = await name.getAttribute("aria-describedby");
+    assert.equal(await page.locator(`#${about}`).innerText(), "Your name and email are kept with each version you save.");
+    // The keyboard goes through the fields in order, and Enter needs a name.
+    const create = button(page, "Create");
+    await page.keyboard.type("Reef survey");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Backspace");
+    assert.equal(await name.inputValue(), "");
+    assert(await create.isDisabled(), "a name is required");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Åsa <Ek>");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Backspace");
+    assert.equal(await email.inputValue(), "");
+    // Reading the list again leaves what is typed alone.
+    const before = reads;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => !document.querySelector(".start-body[aria-busy=true]"));
+    const deadline = Date.now() + 9000;
+    while (reads === before) {
+        assert(Date.now() < deadline, "focus reads the list again");
+        await page.waitForTimeout(20);
+    }
+    await page.keyboard.press("Enter");
+    await alertText(page).getByText("has a character that can't be used").waitFor();
+    assert.deepEqual(created, [{title: "Reef survey", name: "Åsa <Ek>", email: ""}]);
+    // A refusal keeps the form and what is in it.
+    assert.deepEqual([await title.inputValue(), await name.inputValue(), await email.inputValue()],
+        ["Reef survey", "Åsa <Ek>", ""]);
+    // In a low, narrow window the page scrolls instead of laying parts over each other.
+    await page.setViewportSize({width: 380, height: 420});
+    const parts = await page.locator(".start-body > *").evaluateAll(all => all.map(part => {
+        const box = part.getBoundingClientRect();
+        return {name: part.className, top: box.top, bottom: box.bottom, spill: part.scrollHeight - part.clientHeight};
+    }));
+    parts.forEach((part, n) => {
+        assert(part.spill <= 1, `${part.name} is too low for what is in it`);
+        if (n) assert(part.top >= parts[n - 1].bottom, `${part.name} is below ${parts[n - 1].name}`);
+    });
+    await page.setViewportSize({width: 1360, height: 860});
+    await name.press("Escape");
+    await name.waitFor({state: "detached"});
+    await button(page, "Create project…").click();
+    assert.deepEqual([await title.inputValue(), await name.inputValue()], ["", "Kim Berg"], "Cancel forgets the changes");
+    // The desktop app opens the project in another window, and this page stays.
+    answer = {status: "opened", navigate: null};
+    settings.writer = {name: "Åsa Ek", email: ""};
+    await title.fill("Reef survey");
+    await name.fill("Åsa Ek");
+    await create.click();
+    await name.waitFor({state: "detached"});
+    assert.deepEqual(created.at(-1), {title: "Reef survey", name: "Åsa Ek", email: "kim@example.com"});
+    await button(page, "Create project…").click();
+    await page.waitForFunction(() => document.getElementById("start-writer-email")?.value === "");
+    assert.equal(await name.inputValue(), "Åsa Ek", "filled in from last time");
+});
+
+test("the browser build asks only for a title", async page => {
+    // Also when its settings have a writer, and when a launcher finds no Git
+    // or, like an earlier one, says nothing about versions.
+    const settings = {version: 1, language: "en", appearance: "light", projects: [],
+        writer: {name: "Kim Berg", email: "kim@example.com"}};
+    const fields = () => page.locator(".start-form input").evaluateAll(inputs => inputs.map(input => input.id));
+    await page.evaluate(settings => localStorage.setItem("ade_settings", JSON.stringify(settings)), settings);
+    await page.reload();
+    await page.getByText("No recent projects.").waitFor();
+    await button(page, "Create project…").click();
+    assert.deepEqual(await fields(), ["start-project-title"]);
+    let state = {settings, available: {}, versions: false};
+    const created = [];
+    await launcherPage(page, ({path, body}) => {
+        if (path !== "/create") return state;
+        created.push(body);
+        return {status: "cancelled"};
+    });
+    for (const title of ["Cloud atlas", "Rain diary"]) {
+        await page.goto(url);
+        await page.getByText("No recent projects.").waitFor();
+        await button(page, "Create project…").click();
+        assert.deepEqual(await fields(), ["start-project-title"]);
+        await page.getByLabel("Project title").fill(title);
+        await button(page, "Create").click();
+        await page.waitForFunction(() => !document.querySelector(".start-body[aria-busy=true]"));
+        state = {settings, available: {}};
+    }
+    assert.deepEqual(created, [{title: "Cloud atlas"}, {title: "Rain diary"}]);
 });
 
 let failures = 0;

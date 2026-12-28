@@ -33,17 +33,16 @@ impl StartScreen {
             Some(file) => std::path::absolute(file)?,
             None => default_settings().context("Choose a settings file with --settings")?,
         };
-        let (dist, port) = (config.dist.clone(), config.port);
         let swedish = workspace::load_settings(&settings).language == "sv";
         let (ask, dialogs) = channel();
         let host = Host {
-            config,
+            config: config.clone(),
             settings: settings.clone(),
             swedish: Arc::new(AtomicBool::new(swedish)),
             ask: Mutex::new(ask),
             open: Mutex::new(Vec::new()),
         };
-        let launcher = Launcher::serve(dist, settings, Arc::new(host), port)?;
+        let launcher = Launcher::serve(&config, settings, Arc::new(host))?;
         Ok(Self { launcher, dialogs })
     }
 

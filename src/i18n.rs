@@ -11,7 +11,7 @@ static LABELS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         .collect()
 });
 
-fn swedish() -> bool {
+pub(crate) fn swedish() -> bool {
     use_context::<Preferences>().is_some_and(|p| p.swedish.get())
 }
 
@@ -47,10 +47,15 @@ pub(crate) fn ui(key: impl AsRef<str>) -> Signal<String> {
 
 /// For a label already inside a reactive view.
 pub(crate) fn text(key: impl AsRef<str>) -> String {
-    if swedish() {
-        translate(key.as_ref())
+    text_in(key.as_ref(), swedish())
+}
+
+/// The same in a language that the caller has already asked for.
+pub(crate) fn text_in(key: &str, swedish: bool) -> String {
+    if swedish {
+        translate(key)
     } else {
-        key.as_ref().to_owned()
+        key.to_owned()
     }
 }
 
@@ -102,16 +107,28 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
 
 // Preview controls and native confirmation dialogs run outside the Leptos owner.
 pub(crate) fn action(key: &str) -> &str {
-    if window().document().is_some_and(|d| {
-        d.body()
-            .is_some_and(|b| b.has_attribute("data-asciidoc-desktop"))
-            && d.document_element()
-                .is_some_and(|e| e.get_attribute("lang").as_deref() == Some("sv"))
-    }) {
-        lookup(key)
+    if swedish_page() { lookup(key) } else { key }
+}
+
+/// The same for a message that can have a name or a number in it, such as the
+/// answer to a request.
+pub(crate) fn message(key: &str) -> String {
+    if swedish_page() {
+        translate(key)
     } else {
-        key
+        key.to_owned()
     }
+}
+
+fn swedish_page() -> bool {
+    // A test on the computer has no page.
+    cfg!(target_arch = "wasm32")
+        && window().document().is_some_and(|d| {
+            d.body()
+                .is_some_and(|b| b.has_attribute("data-asciidoc-desktop"))
+                && d.document_element()
+                    .is_some_and(|e| e.get_attribute("lang").as_deref() == Some("sv"))
+        })
 }
 
 #[cfg(test)]

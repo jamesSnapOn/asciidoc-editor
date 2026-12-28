@@ -104,6 +104,8 @@ const BREAK: &str = "data-edit-break";
 const MARKER: &str = "data-edit-marker";
 const LIST_PREFIX: &str = "data-edit-list-prefix";
 const LIST_SUFFIX: &str = "data-edit-list-suffix";
+/// The sign that is shown after a term of a description list.
+pub(crate) const DESCRIPTION_SEPARATOR: &str = "data-description-separator";
 const DESCRIPTION_DEFINITION: &str = "data-edit-description-definition";
 const DESCRIPTION_TERM: &str = "data-edit-description-term";
 const DESCRIPTION_TERM_SNAPSHOT: &str = "data-edit-description-term-snapshot";
@@ -549,6 +551,42 @@ fn mark_description_list(
     }
 }
 
+/// Shows the signs of the description lists on a page that is only read.
+/// `noted` is the attribute of those with signs, and `settings` reads it.
+pub(crate) fn show_description_signs(
+    content: &Element,
+    noted: &str,
+    settings: impl Fn(&str) -> crate::list_edit::DescriptionSettings,
+) {
+    for container in select(content, &format!("[{noted}]")) {
+        let Ok(Some(group)) = container.query_selector(":scope > dl") else {
+            continue;
+        };
+        let mut entries: Vec<crate::list_projection::DescriptionGroup> = Vec::new();
+        let mut terms = Vec::new();
+        for part in select(&group, ":scope > dt, :scope > dd") {
+            if part.local_name() == "dt" {
+                terms.push(None);
+            } else {
+                entries.push(crate::list_projection::DescriptionGroup {
+                    terms: std::mem::take(&mut terms),
+                    has_description: true,
+                    body: None,
+                });
+            }
+        }
+        if !terms.is_empty() {
+            entries.push(crate::list_projection::DescriptionGroup {
+                terms,
+                has_description: false,
+                body: None,
+            });
+        }
+        let settings = settings(&container.get_attribute(noted).unwrap_or_default());
+        mark_description_presentation(&container, &group, &settings, &entries);
+    }
+}
+
 fn mark_description_presentation(
     container: &Element,
     group: &Element,
@@ -585,7 +623,7 @@ fn mark_description_presentation(
                 .text_content()
                 .is_some_and(|text| text.trim_end().ends_with(['.', '!', '?', ';', ':']))
         {
-            let _ = term.set_attribute("data-description-separator", separator);
+            let _ = term.set_attribute(DESCRIPTION_SEPARATOR, separator);
         }
         let last = (1..entry.terms.len())
             .filter_map(|_| terms.next())

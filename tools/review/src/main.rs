@@ -1,4 +1,5 @@
 //! Build a desktop package in target/review.
+mod git;
 mod mac;
 mod publisher;
 mod web;
@@ -220,7 +221,9 @@ mod tests {
         let lock = build_lock(dir.path())?;
         let refused = build_lock(dir.path()).unwrap_err().to_string();
         assert!(refused.contains("already running"), "{refused}");
-        drop(lock);
+        // Closing the file isn't enough here: a program that another test starts
+        // at this moment has it open too, for an instant.
+        lock.unlock()?;
         build_lock(dir.path())?;
         let cmd = build_command("cargo", 1);
         for key in [

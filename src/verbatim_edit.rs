@@ -19,7 +19,8 @@ const PROJECTED: &str = "data-edit-verbatim-projection";
 const LITERAL_WHITESPACE: &str = "data-edit-literal-whitespace";
 const LITERAL_RENDERED: &str = "data-edit-literal-rendered";
 const MARKERS: &str = ".conum, img[alt]";
-const CODE_GUTTER: &str = "data-edit-code-gutter";
+/// On the numbers beside a listing.
+pub(crate) const CODE_GUTTER: &str = "data-edit-code-gutter";
 const CODE_NUMBERS: &str = "data-edit-code-numbers";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -285,11 +286,9 @@ fn block_layout(block: &Block<'_>, inherited_tabs: Option<u64>) -> Option<Layout
     })
 }
 
-pub(crate) fn from_document(
-    document: &Document<'_>,
-    locations: &SourceLocations<'_>,
-) -> Projections {
-    let mut plans = Projections::default();
+/// Whether the publisher highlights code with the one highlighter that shows
+/// line numbers and highlighted lines.
+pub(crate) fn uses_rouge(document: &Document<'_>) -> bool {
     // The safe HTML preview disables syntax-highlighter execution, but its
     // parser still records the authored header value for the publisher.
     let highlighter = document
@@ -302,7 +301,75 @@ pub(crate) fn from_document(
                 .eq_ignore_ascii_case("source-highlighter")
         })
         .map(|entry| entry.value());
-    let rouge = matches!(highlighter, Some(InterpretedValue::Value(name)) if name == "rouge");
+    matches!(highlighter, Some(InterpretedValue::Value(name)) if name == "rouge")
+}
+
+/// The line numbers and the highlighted lines of a listing.
+#[derive(Default)]
+pub(crate) struct LineFormatting {
+    /// The number of the first line, when it shows numbers.
+    pub(crate) first: Option<u64>,
+    /// Counted from 0, in order.
+    pub(crate) highlighted: Vec<usize>,
+}
+
+impl LineFormatting {
+    /// What rouge shows for a block with the text `source`.
+    pub(crate) fn of(block: &Block<'_>, source: &str) -> Self {
+        if !is_source_block(block) {
+            return Self::default();
+        }
+        // The page leaves out empty lines at the beginning.
+        let blank = |line: &&str| line.trim().is_empty();
+        let empty: usize = source
+            .split_inclusive('\n')
+            .take_while(blank)
+            .map(str::len)
+            .sum();
+        Self {
+            first: source_numbering(block),
+            highlighted: highlighted_lines(block, &source[empty..]),
+        }
+    }
+}
+
+/// Shows line numbers and highlights on a page that is only read.
+/// `formatting` tells them for each listing.
+pub(crate) fn show_line_formatting(
+    content: &Element,
+    formatting: impl Fn(&Element) -> LineFormatting,
+) {
+    let Some(document) = content.owner_document() else {
+        return;
+    };
+    let Ok(listings) = content.query_selector_all(".listingblock") else {
+        return;
+    };
+    let ranges = Array::new();
+    for index in 0..listings.length() {
+        let Some(listing) = listings.item(index) else {
+            continue;
+        };
+        let listing: Element = listing.unchecked_into();
+        let shown = formatting(&listing);
+        if (shown.first.is_some() || !shown.highlighted.is_empty())
+            && let Ok(Some(code)) = listing.query_selector(":scope > .content > pre > code")
+        {
+            if let Some(first) = shown.first {
+                let _ = add_code_gutter(&document, &code, first, &read(&code));
+            }
+            highlight_code_lines(&document, &code, &shown.highlighted, &ranges);
+        }
+    }
+    let _ = register_highlights(&document, &ranges);
+}
+
+pub(crate) fn from_document(
+    document: &Document<'_>,
+    locations: &SourceLocations<'_>,
+) -> Projections {
+    let mut plans = Projections::default();
+    let rouge = uses_rouge(document);
     let mut inherited_tabs = document
         .header()
         .attributes()

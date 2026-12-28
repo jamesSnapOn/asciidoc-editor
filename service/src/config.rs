@@ -67,6 +67,9 @@ pub struct Config {
     /// Ruby executable for a standalone converter script.
     #[arg(long)]
     pub ruby: Option<PathBuf>,
+    /// Git program for versions. Defaults to the one on PATH.
+    #[arg(long)]
+    pub git: Option<PathBuf>,
     /// Use one fixed PDF theme.
     #[arg(long, requires = "project_root")]
     pub theme: Option<String>,
@@ -104,6 +107,9 @@ pub struct Config {
     /// Per-user settings file served at `/api/settings`. Desktop only.
     #[arg(skip)]
     pub settings: Option<PathBuf>,
+    /// A project folder can keep versions. A single file can't.
+    #[arg(skip = true)]
+    pub versions: bool,
     #[arg(skip)]
     pub(crate) runtime: Option<PathBuf>,
     #[arg(skip)]
@@ -170,6 +176,21 @@ pub(crate) fn read_dot_file(root: &Path) -> Result<Option<ProjectConfig>> {
     let text = std::fs::read_to_string(&path)
         .with_context(|| format!("Cannot read {FILE_NAME} as UTF-8 text"))?;
     Ok(Some(project_config::parse(&text)?))
+}
+
+/// What the project is called: by its dot file, or else by its folder.
+pub(crate) fn project_name(root: &Path) -> String {
+    let named = read_dot_file(root).ok().flatten();
+    let named = named.and_then(|settings| settings.name);
+    named
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| folder_name(root))
+}
+
+pub(crate) fn folder_name(root: &Path) -> String {
+    root.file_name()
+        .map_or_else(|| root.to_string_lossy(), |n| n.to_string_lossy())
+        .into_owned()
 }
 
 /// The dot file's main document, when it is a safe path to an existing AsciiDoc
@@ -345,6 +366,7 @@ impl Config {
         let root = file.parent().context("Invalid file")?;
         let mut cfg = self.open(root, name);
         cfg.settings = settings;
+        cfg.versions = false;
         Ok(cfg)
     }
 
@@ -852,11 +874,24 @@ mod tests {
         let cfg = start
             .project(&f.root, None, Some(settings.clone()))
             .unwrap();
+        assert!(cfg.versions);
         assert!(cfg.no_pdf && cfg.read_only && !cfg.start_screen());
         assert_eq!((cfg.port, cfg.document.as_str()), (0, "notes/index.adoc"));
         assert_eq!(cfg.settings, Some(settings));
         assert!(cfg.runtime.is_none());
         let file = start.file(&f.root.join("notes/index.adoc"), None).unwrap();
         assert_eq!((file.port, file.document.as_str()), (0, "index.adoc"));
+        assert!(!file.versions);
+    }
+
+    #[test]
+    fn a_project_opens_without_git() {
+        let f = fixture(None);
+        let mut cfg =
+            Config::for_project(&f.runtime, &f.root, Some("notes/index.adoc"), None).unwrap();
+        cfg.no_pdf = true;
+        cfg.git = Some(f.root.join("gone"));
+        cfg.prepare().unwrap();
+        assert!(cfg.versions);
     }
 }
